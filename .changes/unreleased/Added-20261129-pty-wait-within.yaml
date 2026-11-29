@@ -1,3 +1,0 @@
-kind: Added
-body: 'uitest: Pty.WaitWithin waits for a program at a pty with a deadline, and names the wait it was in when the deadline passes.'
-time: 2026-11-29T03:00:00.000000Z

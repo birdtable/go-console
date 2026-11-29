@@ -1,8 +1,6 @@
 package uitest_test
 
 import (
-	"context"
-	"errors"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -95,41 +93,5 @@ func TestAPtyScrollbackKeepsTheRowsOffTheTopUpToTheCallersCount(t *testing.T) {
 	}
 	if got := run(rows).Scrollback(); got != "" {
 		t.Errorf("with no PtyScrollback, Scrollback is %q, want none", got)
-	}
-}
-
-// A program that never exits, waited on with a short deadline, ends in that deadline with -1 and an error that
-// names the wait it was in, and is killed: ptyprog's menu waits for a key that never comes.
-//
-// What it costs when this fails: a stuck pty test of ui hangs until the test binary's own timeout, and says only
-// that it ran out of time, not what it was waiting for.
-func TestAPtyWaitWithinEndsAStuckProgramAndNamesTheWait(t *testing.T) {
-	t.Parallel()
-	exe := filepath.Join(t.TempDir(), "tool.exe")
-	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", exe, "../ui/testdata/ptyprog").CombinedOutput(); err != nil {
-		t.Fatalf("build: %v: %s", err, out)
-	}
-	cmd := exec.CommandContext(t.Context(), exe)
-	cmd.Env = []string{"TERM=xterm-256color", "LANG=C.UTF-8", "PTYPROG=menu"}
-	p, err := uitest.StartPty(t.Context(), cmd, 60, 50, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.Close()
-	if _, ok := p.WaitFor(20*time.Second, func(s string, _ time.Duration) bool { return strings.Contains(s, "What now?") }); !ok {
-		t.Fatalf("the menu never showed: %q", p.Screen())
-	}
-	const short = 200 * time.Millisecond
-	start := time.Now()
-	code, err := p.WaitWithin(short)
-	took := time.Since(start)
-	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "to exit") {
-		t.Fatalf("WaitWithin(%v) on a program waiting for a key gave %v, want a deadline that names the wait to exit", short, err)
-	}
-	if code != -1 {
-		t.Errorf("the code is %d, want -1", code)
-	}
-	if took > short+10*time.Second {
-		t.Errorf("WaitWithin(%v) took %v", short, took)
 	}
 }

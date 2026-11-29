@@ -36,7 +36,7 @@ func cancelledForm(t *testing.T, mode, title string) (before, after string, code
 		t.Fatalf("the form was not drawn, and quiet, in 20 s:\n%s", p.Screen())
 	}
 	_ = p.Send("\x03")
-	code = waitPty(t, p)
+	code = waitPty(t, p, cmd)
 	return before, p.Screen(), code
 }
 
@@ -100,7 +100,7 @@ func TestACancelledFormKeepsTheCursorMovedInTheSameWrite(t *testing.T) {
 				t.Fatalf("the form was not drawn, and quiet, in 20 s:\n%s", p.Screen())
 			}
 			_ = p.Send("\x1b[B\x03")
-			code := waitPty(t, p)
+			code := waitPty(t, p, cmd)
 			after := p.Screen()
 			if !strings.Contains(after, tc.moved) {
 				t.Errorf("the cursor moved in the same write as ctrl-c is not on the kept frame (%q):\n%s", tc.moved, after)

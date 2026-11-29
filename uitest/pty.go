@@ -250,59 +250,22 @@ func (p *Pty) WaitFor(timeout time.Duration, ok func(screen string, idle time.Du
 }
 
 // Wait waits for the program to exit and for all it wrote to be read, and returns its exit code, or -1 when its
-// context or a signal ended it. It has no deadline of its own: WaitWithin has one.
+// context or a signal ended it.
 func (p *Pty) Wait() int {
-	code, _ := p.wait(nil)
-	return code
-}
-
-// killGrace is how long WaitWithin waits, once its deadline has passed, for the program it killed to be reaped.
-const killGrace = 5 * time.Second
-
-// WaitWithin is Wait with a deadline d over both of its waits: for the program to exit, and for all it wrote to be
-// read. When d passes first it kills the program, closes the pty, and returns -1 and an error that names the wait
-// it was in, which errors.Is matches to context.DeadlineExceeded. A stuck program is then a named failure in d,
-// not a hang that only the test binary's own timeout ends.
-func (p *Pty) WaitWithin(d time.Duration) (int, error) {
-	t := time.NewTimer(d)
-	defer t.Stop()
-	return p.wait(t.C)
-}
-
-// wait is Wait and WaitWithin: deadline is nil for no deadline.
-func (p *Pty) wait(deadline <-chan time.Time) (int, error) {
-	exited := make(chan error, 1)
-	go func() { exited <- xpty.WaitProcess(p.ctx, p.cmd) }()
-	var err error
-	select {
-	case err = <-exited:
-	case <-deadline:
-		_ = p.cmd.Process.Kill()
-		select { // reaped before the error returns, so Close does not read the state while the wait writes it
-		case <-exited:
-		case <-time.After(killGrace):
-		}
-		_ = p.pty.Close()
-		return -1, fmt.Errorf("uitest: waiting for the program at the pty to exit: %w", context.DeadlineExceeded)
-	}
+	err := xpty.WaitProcess(p.ctx, p.cmd)
 	if u, ok := p.pty.(*xpty.UnixPty); ok {
 		_, _ = u.Slave().WriteString(endMark) // the parent holds the slave so a child that exited at once leaves its output to read
 	} else { // a ConPTY gives no end of output while it is open: closing it flushes its last frame, and the reader, on its own copy of the pipe, reads to the end
 		_ = p.pty.Close()
 	}
-	select {
-	case <-p.read:
-	case <-deadline:
-		_ = p.pty.Close()
-		return -1, fmt.Errorf("uitest: waiting for the output of the program at the pty to be read to its end, after it exited: %w", context.DeadlineExceeded)
-	}
+	<-p.read
 	if ee, ok := errors.AsType[*exec.ExitError](err); ok {
-		return ee.ExitCode(), nil
+		return ee.ExitCode()
 	}
 	if err != nil {
-		return -1, nil
+		return -1
 	}
-	return 0, nil
+	return 0
 }
 
 // Close ends the program if it is still running and closes the pty.
