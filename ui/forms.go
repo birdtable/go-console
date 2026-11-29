@@ -26,9 +26,9 @@ func (s *Session) Accessible() bool {
 // WithInput and WithOutput add, huh's stderr default among them.
 func (s *Session) onStreams(f *huh.Form) *huh.Form {
 	if s.out == nil {
-		f = f.WithProgramOptions(s.teaEnv(), tea.WithOutput(s.errW()))
+		f = f.WithProgramOptions(s.teaBase(), tea.WithOutput(s.errW()))
 	} else {
-		f = f.WithProgramOptions(s.teaEnv()).WithOutput(s.out)
+		f = f.WithProgramOptions(s.teaBase()).WithOutput(s.out)
 	}
 	if s.in != nil {
 		f = f.WithInput(s.in)
