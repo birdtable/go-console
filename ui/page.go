@@ -80,7 +80,7 @@ func (m *pagerModel) View() tea.View {
 // streams where they were given (In, Out), bubbletea's own, the process's,
 // where not, and always under the Terminal's environment, never the process's.
 func (s *Session) teaStreams() []tea.ProgramOption {
-	opts := []tea.ProgramOption{s.teaEnv()}
+	opts := []tea.ProgramOption{s.teaBase()}
 	if s.in != nil {
 		opts = append(opts, tea.WithInput(s.in))
 	}
@@ -90,8 +90,15 @@ func (s *Session) teaStreams() []tea.ProgramOption {
 	return opts
 }
 
-// teaEnv runs a bubbletea program under the Terminal's environment. Never nil,
-// since bubbletea reads the process's for a nil one.
-func (s *Session) teaEnv() tea.ProgramOption {
-	return tea.WithEnvironment(append([]string{}, s.term.Env...))
+// teaBase runs a bubbletea program under the Terminal's environment, never nil,
+// since bubbletea reads the process's for a nil one, and with startupAnswers as
+// its filter, so the terminal's answer to bubbletea's startup query is never
+// typed into it. Every bubbletea and huh program ui runs is given it.
+func (s *Session) teaBase() tea.ProgramOption {
+	env := tea.WithEnvironment(append([]string{}, s.term.Env...))
+	answers := withStartupAnswers(s.clock)
+	return func(p *tea.Program) {
+		env(p)
+		answers(p)
+	}
 }

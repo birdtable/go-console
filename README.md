@@ -121,6 +121,7 @@ Every direct requirement in [`go.mod`](go.mod), and what it is for:
 - [fang](https://charm.land/fang) and [cobra](https://github.com/spf13/cobra) with [pflag](https://github.com/spf13/pflag): the command tree, its help, version and error page, and its flags.
 - [log](https://charm.land/log): the logger a session gives a program, returned as a standard library `*slog.Logger`.
 - [colorprofile](https://github.com/charmbracelet/colorprofile) and [x/term](https://github.com/charmbracelet/x/tree/main/term): what colours a terminal takes, and its size.
+- [ultraviolet](https://github.com/charmbracelet/ultraviolet): the type of an input sequence bubbletea passes on unread, so a form is never typed into by the terminal's answer to bubbletea's startup query.
 - [x/ansi](https://github.com/charmbracelet/x/tree/main/ansi): the width of a string in display cells and the stripping of control sequences.
 - [x/vt](https://github.com/charmbracelet/x/tree/main/vt) and [x/xpty](https://github.com/charmbracelet/x/tree/main/xpty): the screen and the pseudo-terminal that `uitest` drives a program with.
 - [go-humanize](https://github.com/dustin/go-humanize): a count's commas.

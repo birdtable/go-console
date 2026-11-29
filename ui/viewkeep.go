@@ -21,7 +21,7 @@ func (s *Session) runKept(f *huh.Form) error {
 	// tea.Quit renders once more on a cancel, tea.Interrupt does not.
 	f.SubmitCmd, f.CancelCmd = tea.Quit, tea.Quit
 	out := s.out
-	opts := []tea.ProgramOption{s.teaEnv(), tea.WithOutput(s.errW())}
+	opts := []tea.ProgramOption{s.teaBase(), tea.WithOutput(s.errW())}
 	if out != nil {
 		opts[1] = tea.WithOutput(out)
 	}

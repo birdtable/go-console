@@ -10,6 +10,15 @@ on:
     branches: [main]
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      repeat:
+        description: 'A go test -run pattern to run on Windows alone, count times in a row, under -race'
+        required: false
+        default: ''
+      count:
+        description: 'How many times the repeat job runs the pattern'
+        required: false
+        default: '50'
 
 permissions:
   contents: read
@@ -132,8 +141,66 @@ jobs:
           passed=$(count pass)
           failed=$(count fail)
           skipped=$(count skip)
-          jq -R -n -r '[inputs | fromjson? | select(.Action == "fail" or .Action == "skip" or (.Action == "output" and (.Output | test("panic: test timed out|FAIL"))))] | .[] | (.Test // .Package) + " " + (.Output // .Action)' "$events" | tr -d '\r'
+          # Each failed or skipped run of a test is printed whole, its t.Fatalf screen included: the output of
+          # the run that failed, from its own "run" event, and not the 19 that passed under the same name. A
+          # test that never ended is printed too: when -timeout ends the binary, its panic, with the tests still
+          # running and every goroutine, is output of those tests, and they get no fail event.
+          jq -R -n -r 'reduce (inputs | fromjson? | select(.Test != null)) as $e ({buf: {}, out: []};
+              ($e.Package + " " + $e.Test) as $k
+              | if $e.Action == "run" then .buf[$k] = []
+                elif $e.Action == "output" then .buf[$k] += [$e.Output]
+                elif $e.Action == "fail" or $e.Action == "skip" then .out += (.buf[$k] // []) + [$k + " " + $e.Action + "\n"] | del(.buf[$k])
+                elif $e.Action == "pass" then del(.buf[$k])
+                else . end)
+            | .out + [.buf | to_entries[] | select(.value | length > 0) | .key + " did not end:\n" + (.value | join(""))] | join("")' "$events" | tr -d '\r'
+          jq -R -n -r '[inputs | fromjson? | select(.Test == null and (.Action == "fail" or (.Action == "output" and (.Output | test("panic: test timed out")))))] | .[] | .Package + " " + (.Output // .Action)' "$events" | tr -d '\r'
           line="ui -race x20: $passed passed, $failed failed, $skipped skipped (exit ${status:-0})"
+          echo "$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${status:-0}" -ne 0 ] || [ "$failed" -ne 0 ] || [ "$skipped" -ne 0 ] || [ "$passed" -eq 0 ]; then
+            exit 1
+          fi
+
+  # By hand only, given a -run pattern: that pattern on Windows, count times in a row under the race detector, as
+  # one run whose counts say how many of the repeats passed. Red on any failure, on any skip, and on a pattern that
+  # matched nothing.
+  repeat-windows:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.repeat != '' }}
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      GOFLAGS: -mod=mod
+      GOPROXY: https://proxy.golang.org
+      REPEAT: ${{ inputs.repeat }}
+      COUNT: ${{ inputs.count }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: the pattern, count times
+        run: |
+          if [ "$(go env CGO_ENABLED)" != 1 ]; then
+            echo "the race detector is off on this runner"
+            exit 1
+          fi
+          case "$COUNT" in ''|*[!0-9]*) echo "count is not a number: $COUNT"; exit 1 ;; esac
+          go test -json -race -shuffle=on -count="$COUNT" -timeout 30m -run "$REPEAT" ./... > "$RUNNER_TEMP/repeat.json" || status=$?
+          events="$RUNNER_TEMP/repeat.json"
+          count() { jq -R -n --arg a "$1" '[inputs | fromjson? | select(.Test != null and .Action == $a)] | length' "$events" | tr -d '\r'; }
+          passed=$(count pass)
+          failed=$(count fail)
+          skipped=$(count skip)
+          jq -R -n -r '[inputs | fromjson? | select(.Test != null)] as $e
+            | ($e | map(select(.Action == "fail" or .Action == "skip") | .Package + " " + .Test)) as $bad
+            | $e[] | select(.Action == "output") | select((.Package + " " + .Test) as $k | any($bad[]; . == $k)) | .Output' "$events" | tr -d '\r'
+          line="repeat $REPEAT x$COUNT: $passed passed, $failed failed, $skipped skipped (exit ${status:-0})"
           echo "$line"
           echo "$line" >> "$GITHUB_STEP_SUMMARY"
           if [ "${status:-0}" -ne 0 ] || [ "$failed" -ne 0 ] || [ "$skipped" -ne 0 ] || [ "$passed" -eq 0 ]; then
