@@ -37,7 +37,7 @@ func main() {
 		Roles: map[string]ui.EndRole{"done": ui.EndGood, "busy": ui.EndAttn, "declined": ui.EndAttn, "failed": ui.EndBad, "usage": ui.EndBad},
 	}
 	opts := []ui.Option{ui.WithSession(ui.Endings(table, kinds), ui.WithMessages(english.Messages()))}
-	os.Exit(ui.Main(context.Background(), func(*ui.Session) *cobra.Command {
+	code := ui.Main(context.Background(), func(*ui.Session) *cobra.Command {
 		root := &cobra.Command{Use: "ctxwait", Short: "waits on its context so a test can cancel it", Args: cobra.ArbitraryArgs, SilenceUsage: true, SilenceErrors: true}
 		root.RunE = func(c *cobra.Command, args []string) error {
 			fmt.Println("READY")
@@ -51,7 +51,14 @@ func main() {
 			return c.Context().Err()
 		}
 		return root
-	}, ui.Brand{Name: "ctxwait"}, opts...))
+	}, ui.Brand{Name: "ctxwait"}, opts...)
+	// A probe, not for merge: with the word late, ui.Main has returned and its listener has
+	// stopped; the helper says so and waits on its standard input, so a Ctrl+Break the test sends now meets no listener.
+	if len(os.Args) > 1 && os.Args[1] == "late" {
+		fmt.Println("LISTENER STOPPED")
+		_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+	}
+	os.Exit(code)
 }
 
 // stopped is the name of the signal ui.Stopped answers for ctx, or none.
