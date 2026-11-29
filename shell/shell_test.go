@@ -51,7 +51,7 @@ func TestQuoteLines(t *testing.T) {
 // What each dialect refuses is named: NUL and a raw newline everywhere, % and ! in cmd alone.
 func TestQuoteRefusals(t *testing.T) {
 	t.Parallel()
-	all := []shell.Dialect{shell.POSIX, shell.PowerShell, shell.Cmd, shell.Windows}
+	all := []shell.Dialect{shell.POSIX, shell.PowerShell, shell.Cmd, shell.Windows, shell.MSYS}
 	cases := []struct {
 		arg  string
 		want error
@@ -75,7 +75,7 @@ func TestQuoteRefusals(t *testing.T) {
 			}
 		}
 	}
-	for _, d := range []shell.Dialect{0, shell.Windows + 1} {
+	for _, d := range []shell.Dialect{0, shell.MSYS + 1} {
 		if _, err := shell.Quote(d, []string{"a"}); !errors.Is(err, shell.ErrDialect) {
 			t.Errorf("Quote(%d) = %v, want ErrDialect", d, err)
 		}

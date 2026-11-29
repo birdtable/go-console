@@ -25,7 +25,8 @@ var ErrNoDialect = errors.New("no dialect")
 // in. Off Windows no known shell in the chain answers shell.POSIX and nil, and cmd, powershell, wsl and wslhost
 // are not shells there and are passed over: a Go tool built as cmd is no Windows shell. On Windows cmd.exe answers shell.Cmd;
 // powershell.exe answers shell.PowerShell, as pwsh, pwsh-preview and pwsh-lts do on every system, as whole names; bash.exe, sh.exe, zsh.exe, dash.exe, ash.exe, ksh.exe,
-// ksh93.exe, mksh.exe and any busybox*.exe answer shell.POSIX, whose quoting is theirs. fish.exe, csh.exe,
+// ksh93.exe, mksh.exe and any busybox*.exe answer shell.MSYS: the quoting is POSIX, which is theirs, and the line begins with the two assignments that stop
+// an MSYS runtime (Git Bash, MSYS2) from rewriting a word that looks like a path on its way to a native program; a Cygwin or busybox shell is not told apart and reads them as two unused variables. fish.exe, csh.exe,
 // tcsh.exe, xonsh.exe, nu.exe, elvish.exe, wsl.exe and wslhost.exe answer 0 and an error wrapping ErrNoDialect
 // that names the image: POSIX single quotes are not literal in the first six, and the image of the last two
 // cannot say which shell runs inside. With no such ancestor, or when the snapshot fails, it answers
@@ -34,7 +35,7 @@ var ErrNoDialect = errors.New("no dialect")
 //
 // The answer is a guess, and a person corrects it with a dialect setting of the program. A shell the kit does
 // not name, in front of a cmd, still answers Cmd. The nearest known shell wins, so a sh.exe that git or make
-// started, not the person, answers POSIX: no image tells a recipe's sh from a person's.
+// started, not the person, answers MSYS (POSIX off Windows): no image tells a recipe's sh from a person's.
 //
 // Shells are matched by the name of the process, and a wrapper script that runs the program without exec is named
 // for its interpreter, sh or bash (on Linux one started by its #! line is named for the script file, which no rule
@@ -112,13 +113,23 @@ func dialectOfChainOr(images []string, def shell.Dialect, windows bool) (shell.D
 		case "pwsh", "pwsh-preview", "pwsh-lts":
 			return shell.PowerShell, nil
 		case "bash", "sh", "zsh", "dash", "ash", "ksh", "ksh93", "mksh":
-			return shell.POSIX, nil
+			return posixHere(windows), nil
 		case "fish", "csh", "tcsh", "xonsh", "nu", "elvish":
 			return 0, fmt.Errorf("here: %s has no dialect shell.Quote writes: %w", image, ErrNoDialect)
 		}
 		if strings.HasPrefix(name, "busybox") {
-			return shell.POSIX, nil
+			return posixHere(windows), nil
 		}
 	}
 	return def, nil
+}
+
+// posixHere is the dialect of a POSIX shell: shell.MSYS on Windows, where the shell may sit on a runtime that rewrites a
+// word that looks like a path (Git Bash, MSYS2), and shell.POSIX everywhere else. No environment variable or loaded module
+// tells an MSYS bash from a Cygwin or busybox one: the MSYS line is harmless in those, and the wrong guess the other way is the unsafe one.
+func posixHere(windows bool) shell.Dialect {
+	if windows {
+		return shell.MSYS
+	}
+	return shell.POSIX
 }

@@ -165,6 +165,7 @@ go-console builds and is tested on Linux, macOS and Windows. These files are the
 | `shell/cmd_windows_test.go` | Windows |
 | `shell/bestfit_windows_test.go` | Windows |
 | `shell/windows_windows_test.go` | Windows |
+| `shell/msys_windows_test.go` | Windows |
 | `uitest/pty_windows_test.go` | Windows |
 | `ui/testdata/ptyprog/utf8_windows.go` | Windows |
 

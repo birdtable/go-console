@@ -1,0 +1,1 @@
+ui	TestHereDialectNamesTheShellOnWindows	windows	HereDialect names the shell the program was started from on Windows: cmd, PowerShell, or POSIX under bash.

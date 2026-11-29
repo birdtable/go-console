@@ -267,7 +267,7 @@ func TestDialectOfGroups(t *testing.T) {
 	// Windows's walk reads no group and its chooser passes nothing over.
 	if chain, _ := walkChain(1, fake(grouped(t, "program.exe:7", "sh.exe:7", "fish.exe:3")), suspectWhenYounger); !slices.Equal(chain, []string{"sh.exe", "fish.exe"}) {
 		t.Errorf("windows: chain %q, want sh.exe fish.exe", chain)
-	} else if got, err := dialectOfWalk(chain, false); got != shell.POSIX || err != nil {
-		t.Errorf("windows: sh.exe in front of fish.exe: %d, %v, want POSIX, nil", got, err)
+	} else if got, err := dialectOfWalk(chain, false); got != shell.MSYS || err != nil {
+		t.Errorf("windows: sh.exe in front of fish.exe: %d, %v, want MSYS, nil", got, err)
 	}
 }

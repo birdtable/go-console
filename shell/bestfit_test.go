@@ -95,3 +95,30 @@ func TestQuoteRefusesAJamoThatBeginsAnArgumentOrFollowsASpace(t *testing.T) {
 		}
 	}
 }
+
+// An MSYS line always starts a native Windows program, so every rune of the table is refused there as in Cmd and
+// PowerShell, with ErrBestFit, the argument's index and the rune as U+XXXX and never the rune itself, and POSIX quotes
+// the same word as it does today.
+//
+// What it costs when this fails: a line pasted into Git Bash gives a program that reads its command line as ANSI
+// U+FF02 as a double quote, and a value ends its own word and adds arguments.
+func TestQuoteMSYSRefusesEveryRuneOfTheBestFitTable(t *testing.T) {
+	t.Parallel()
+	for _, r := range bestFitRunes {
+		arg := "a" + string(r) + "b"
+		if hasHidden(arg) {
+			continue
+		}
+		line, err := Quote(MSYS, []string{"x", arg})
+		if line != "" || !errors.Is(err, ErrBestFit) {
+			t.Errorf("Quote(MSYS, a U+%04X b) = %q, %v; want no line and ErrBestFit", r, line, err)
+			continue
+		}
+		if msg := err.Error(); !strings.Contains(msg, "argument 1") || !strings.Contains(msg, fmt.Sprintf("U+%04X", r)) || strings.ContainsRune(msg, r) {
+			t.Errorf("Quote(MSYS, a U+%04X b) error %q; want the argument's index and the rune as U+XXXX, never the rune", r, msg)
+		}
+		if line, err := Quote(POSIX, []string{"x", arg}); err != nil || line != "x '"+arg+"'" {
+			t.Errorf("Quote(POSIX, a U+%04X b) = %q, %v; want the word in single quotes, as today", r, line, err)
+		}
+	}
+}
