@@ -104,7 +104,7 @@ worker  stopped
 ## What's inside
 
 - [`ui`](ui/README.md): everything a program prints: lines with a role, the banner, tables, charts, menus, forms, a pager, a live view, a wait, a secret read without echo, and the closing words.
-- [`shell`](shell/README.md): quotes an argument list as one line a person can paste into POSIX, PowerShell or cmd, and reads it back as the same list.
+- [`shell`](shell/README.md): quotes an argument list as one line a person can paste into POSIX, PowerShell, cmd, or Git Bash and MSYS2 on Windows, and reads a POSIX, PowerShell or Windows line back as the same list.
 - [`measure`](measure/README.md): pure text and colour measures with no I/O: a string padded to display cells, the WCAG 2.1 luminance of a colour and the contrast ratio of two.
 - [`uitest`](uitest/README.md): drives a screen with keys in a test, at a fixed size, and reads the last frame back.
 - [`uitest/golden`](uitest/golden/README.md): compares a test's bytes with a file under `testdata`, exactly, and a folder of files with a folder.
