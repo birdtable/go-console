@@ -142,13 +142,17 @@ jobs:
           failed=$(count fail)
           skipped=$(count skip)
           # Each failed or skipped run of a test is printed whole, its t.Fatalf screen included: the output of
-          # the run that failed, from its own "run" event, and not the 19 that passed under the same name.
+          # the run that failed, from its own "run" event, and not the 19 that passed under the same name. A
+          # test that never ended is printed too: when -timeout ends the binary, its panic, with the tests still
+          # running and every goroutine, is output of those tests, and they get no fail event.
           jq -R -n -r 'reduce (inputs | fromjson? | select(.Test != null)) as $e ({buf: {}, out: []};
               ($e.Package + " " + $e.Test) as $k
               | if $e.Action == "run" then .buf[$k] = []
                 elif $e.Action == "output" then .buf[$k] += [$e.Output]
-                elif $e.Action == "fail" or $e.Action == "skip" then .out += (.buf[$k] // []) + [$k + " " + $e.Action + "\n"] | .buf[$k] = []
-                else . end) | .out | join("")' "$events" | tr -d '\r'
+                elif $e.Action == "fail" or $e.Action == "skip" then .out += (.buf[$k] // []) + [$k + " " + $e.Action + "\n"] | del(.buf[$k])
+                elif $e.Action == "pass" then del(.buf[$k])
+                else . end)
+            | .out + [.buf | to_entries[] | select(.value | length > 0) | .key + " did not end:\n" + (.value | join(""))] | join("")' "$events" | tr -d '\r'
           jq -R -n -r '[inputs | fromjson? | select(.Test == null and (.Action == "fail" or (.Action == "output" and (.Output | test("panic: test timed out")))))] | .[] | .Package + " " + (.Output // .Action)' "$events" | tr -d '\r'
           line="ui -race x20: $passed passed, $failed failed, $skipped skipped (exit ${status:-0})"
           echo "$line"
