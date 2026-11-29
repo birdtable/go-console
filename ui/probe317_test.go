@@ -15,6 +15,7 @@ import (
 )
 
 func TestProbe317(t *testing.T) {
+	t.Parallel()
 	exe, err := ptyProgram()
 	if err != nil {
 		t.Fatal(err)
