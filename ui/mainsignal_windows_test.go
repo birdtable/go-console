@@ -47,9 +47,13 @@ func TestCtrlBreakCancelsMainsContextAndEndsOnTheFailedEnding(t *testing.T) {
 
 // Stopped answers true with os.Interrupt, which Ctrl+Break is to a Go program on Windows, once it has ended the
 // context of a running command, and a second Ctrl+Break while that command still runs neither ends the program nor
-// changes the answer. The helper prints what Stopped says after the cancel, waits for a line on its standard input,
-// and prints it again: this test sends the second Ctrl+Break and then the line, and reads both answers and the
-// failed ending's code back.
+// changes the answer. The helper prints what Stopped says after the cancel, waits until the second Ctrl+Break has
+// reached it, and prints it again: this test sends the second Ctrl+Break and reads both answers and the failed
+// ending's code back. The helper's own wait is what makes the second break arrive while the command runs: Windows
+// delivers it on a thread of its own after GenerateConsoleCtrlEvent returns, and one that came after ui.Main had
+// stopped listening would take the default handler, 0xC000013A. That wait is a listener too, so on Windows this row
+// does not show that ui's listener alone holds the second break: TestTheListenerStillHoldsTheSecondSignal does, for
+// the listener every system shares.
 //
 // What it costs when this fails: a program on Windows cannot say that a stop was asked for, or a second Ctrl+Break
 // kills it in the middle of the clean stop the first one asked for.
@@ -60,10 +64,6 @@ func TestStoppedNamesCtrlBreakAndASecondOneChangesNothing(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), exe, "again")
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: syscall.CREATE_NEW_PROCESS_GROUP}
 	cmd.Stdout, cmd.Stderr = &out, &errOut
-	in, err := cmd.StdinPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start %s: %v", exe, err)
 	}
@@ -74,9 +74,6 @@ func TestStoppedNamesCtrlBreakAndASecondOneChangesNothing(t *testing.T) {
 	waitForLine(t, &out, "STOPPED interrupt")
 	if err := ctrlBreak(cmd.Process.Pid); err != nil {
 		t.Fatalf("the second GenerateConsoleCtrlEvent(CTRL_BREAK) to %d: %v (stderr %q)", cmd.Process.Pid, err, errOut.String())
-	}
-	if _, err := in.Write([]byte("\n")); err != nil {
-		t.Fatalf("the line to the helper after the second Ctrl+Break: %v (stdout %q, stderr %q)", err, out.String(), errOut.String())
 	}
 	waitForLine(t, &out, "AGAIN interrupt")
 	if code := exitCodeOf(cmd.Wait()); code != 1 {
