@@ -97,3 +97,45 @@ jobs:
           }
           go test ./shell -run '^(TestQuoteMSYSLineGivesAProgramTheArgvInGitBash|TestMSYSProbe)$' -count=1 -v
           exit $LASTEXITCODE
+
+  # Windows only, beside the test job and adding no wall time to it: the ui package 20 times under the race
+  # detector, shuffled, where a pty test once hung under load. Every pty wait in ui's tests has a deadline, so a
+  # stuck row is a named red. go test's 30m leaves a hosted runner room over the 16.5 min the runs once took, so a
+  # slow day is not a red with no hang in it. Red when the race detector is off: a run without it is not this one.
+  # Red on any skip too, as the test job is: a row that skips on Windows proves nothing there.
+  ui-race-windows:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      GOFLAGS: -mod=mod
+      GOPROXY: https://proxy.golang.org
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: ui under -race, 20 runs
+        run: |
+          if [ "$(go env CGO_ENABLED)" != 1 ]; then
+            echo "the race detector is off on this runner"
+            exit 1
+          fi
+          go test -json -race -shuffle=on -count=20 -timeout 30m ./ui > "$RUNNER_TEMP/ui-20.json" || status=$?
+          events="$RUNNER_TEMP/ui-20.json"
+          count() { jq -R -n --arg a "$1" '[inputs | fromjson? | select(.Test != null and .Action == $a)] | length' "$events" | tr -d '\r'; }
+          passed=$(count pass)
+          failed=$(count fail)
+          skipped=$(count skip)
+          jq -R -n -r '[inputs | fromjson? | select(.Action == "fail" or .Action == "skip" or (.Action == "output" and (.Output | test("panic: test timed out|FAIL"))))] | .[] | (.Test // .Package) + " " + (.Output // .Action)' "$events" | tr -d '\r'
+          line="ui -race x20: $passed passed, $failed failed, $skipped skipped (exit ${status:-0})"
+          echo "$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${status:-0}" -ne 0 ] || [ "$failed" -ne 0 ] || [ "$skipped" -ne 0 ] || [ "$passed" -eq 0 ]; then
+            exit 1
+          fi

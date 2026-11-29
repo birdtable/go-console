@@ -7,6 +7,8 @@ package ui
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -34,6 +36,77 @@ var ptyProgram = sync.OnceValues(func() (string, error) { //nolint:gochecknoglob
 	}
 	return exe, nil
 })
+
+// ptyPatience is the most a pty test waits for the program to exit and its output to be read, the same as it
+// waits for a screen: past it the test fails and names the wait, and not the test binary's own timeout.
+const ptyPatience = 20 * time.Second
+
+// killGrace is how long waitWithin gives the program it killed to be reaped and its output read.
+const killGrace = 5 * time.Second
+
+// waitPty waits for cmd, the program at p, to exit and its output to be read, within ptyPatience, and returns its
+// exit code. Past the patience it fails the test with the wait it was in and the screen as it was.
+func waitPty(t *testing.T, p *uitest.Pty, cmd *exec.Cmd) int {
+	t.Helper()
+	code, err := waitWithin(p, cmd, ptyPatience)
+	if err != nil {
+		t.Fatalf("%v; the screen:\n%s", err, p.Screen())
+	}
+	return code
+}
+
+// waitWithin is p.Wait with a deadline d. Past d it kills cmd and returns -1 and an error that names the wait it
+// was in, which errors.Is matches to context.DeadlineExceeded: the exit when the kill ends the wait, and the read of
+// the output when the wait goes on after the kill. p.Wait reads the output to its end only once the program has
+// exited, so a wait the kill ends was a wait for the exit.
+func waitWithin(p *uitest.Pty, cmd *exec.Cmd, d time.Duration) (int, error) {
+	done := make(chan int, 1)
+	go func() { done <- p.Wait() }()
+	select {
+	case code := <-done:
+		return code, nil
+	case <-time.After(d):
+	}
+	_ = cmd.Process.Kill()
+	select {
+	case <-done: // the state is written before p.Close reads it
+		return -1, fmt.Errorf("after %v the program at the pty had not exited: %w", d, context.DeadlineExceeded)
+	case <-time.After(killGrace):
+		return -1, fmt.Errorf("after %v the output of the program at the pty was not read to its end: %w", d, context.DeadlineExceeded)
+	}
+}
+
+// A program that never exits, waited on with a short deadline, ends in that deadline and some seconds more with -1
+// and an error that names the wait it was in: ptyprog's menu waits for a key that never comes.
+//
+// What it costs when this fails: a stuck pty test hangs until the test binary's own timeout, and says only that it
+// ran out of time, not what it was waiting for.
+func TestAStuckPtyWaitIsANamedRedWithinItsDeadline(t *testing.T) {
+	t.Parallel()
+	exe, err := ptyProgram()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), exe)
+	cmd.Env = []string{"TERM=xterm-256color", "LANG=C.UTF-8", "PTYPROG=menu"}
+	p, err := uitest.StartPty(t.Context(), cmd, 60, 50, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	if _, ok := p.WaitFor(ptyPatience, func(s string, _ time.Duration) bool { return strings.Contains(s, "What now?") }); !ok {
+		t.Fatalf("the menu never showed:\n%s", p.Screen())
+	}
+	const short = 200 * time.Millisecond
+	start := time.Now()
+	code, err := waitWithin(p, cmd, short)
+	if took := time.Since(start); took > short+killGrace+time.Second {
+		t.Errorf("a wait of %v took %v", short, took)
+	}
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "had not exited") || code != -1 {
+		t.Fatalf("a wait of %v on a program waiting for a key gave %d, %v: want -1 and a red that names the wait for the exit", short, code, err)
+	}
+}
 
 // helpAt runs the program with args and env on a pty cols wide, or on pipes
 // when cols is 0, and returns what it wrote and how long it took. The pty
@@ -70,7 +143,7 @@ func helpRun(t *testing.T, cols int, env []string, answer bool, args ...string) 
 		t.Fatal(err)
 	}
 	defer p.Close()
-	if code := p.Wait(); code != 0 {
+	if code := waitPty(t, p, cmd); code != 0 {
 		t.Fatalf("exit %d: %s", code, p.Screen())
 	}
 	return p.Styled(), time.Since(start)

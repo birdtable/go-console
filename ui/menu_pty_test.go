@@ -89,7 +89,7 @@ func menuAt(t *testing.T, cols int, env []string, keys ...typed) (final, menu st
 			_ = cmd.Process.Kill() // no menu in time; the screen below says what it wrote
 		}
 	}
-	code = p.Wait()
+	code = waitPty(t, p, cmd)
 	return p.Screen(), menu, code
 }
 
