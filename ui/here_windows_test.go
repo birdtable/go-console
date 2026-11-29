@@ -36,7 +36,7 @@ func shellEnv(t *testing.T) []string {
 }
 
 // HereDialect on Windows names the shell the program was started from: cmd under cmd, PowerShell under Windows
-// PowerShell 5.1. The test builds ui/testdata/heredialect and runs it under each, in a folder of its own and in
+// PowerShell 5.1, MSYS under bash. The test builds ui/testdata/heredialect and runs it under each, in a folder of its own and in
 // an environment a shell can start in. A shell that is not on PATH fails the test, not skips it, except bash (Git for Windows), whose row logs that it did not run when bash is absent or is the WSL launcher in System32, and runs the bash path that LookPath found. pwsh 7 is not
 // run live (no host has it): TestDialectOfChain covers its name.
 //
@@ -64,7 +64,7 @@ func TestHereDialectNamesTheShellOnWindows(t *testing.T) {
 	}{
 		{"cmd", []string{"cmd", "/c", exe}, shell.Cmd, false, ""},
 		{"powershell", []string{"powershell", "-NoProfile", "-NonInteractive", "-Command", "& '" + exe + "'"}, shell.PowerShell, false, ""},
-		{"cmd, then bash", []string{"cmd"}, shell.POSIX, true,
+		{"cmd, then bash", []string{"cmd"}, shell.MSYS, true,
 			// cmd /c strips the outer pair of quotes, so a bash under "Program Files" needs a second pair.
 			`cmd /c ""` + filepath.ToSlash(bash) + `" -c '` + filepath.ToSlash(exe) + `'"`},
 	} {

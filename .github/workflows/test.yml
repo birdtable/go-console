@@ -82,11 +82,27 @@ jobs:
           if [ "$TEST_OUTCOME" != success ] || [ "$failed" -ne 0 ] || [ "$skipped" -ne 0 ] || [ "$passed" -eq 0 ]; then
             exit 1
           fi
+      # On Windows, shell.MSYS is proven in both MSYS runtimes on the image, Git for Windows and MSYS2: the step is
+      # red if either bash is missing, since go test only logs a missing MSYS2. It runs the live row, which pastes each
+      # MSYS line into each bash, and the probe, which prints with -v what a native program is given for each word,
+      # bare and behind each assignment, as the run's table.
+      - name: MSYS
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GOCONSOLE_MSYS_PROBE: '1'
+        run: |
+          foreach ($bash in "$env:ProgramFiles\Git\bin\bash.exe", "$env:SystemDrive\msys64\usr\bin\bash.exe") {
+            if (-not (Test-Path -LiteralPath $bash -PathType Leaf)) { Write-Error "no bash at $bash"; exit 1 }
+          }
+          go test ./shell -run '^(TestQuoteMSYSLineGivesAProgramTheArgvInGitBash|TestMSYSProbe)$' -count=1 -v
+          exit $LASTEXITCODE
 
   # Windows only, beside the test job and adding no wall time to it: the ui package 20 times under the race
   # detector, shuffled, where a pty test once hung under load. Every pty wait in ui's tests has a deadline, so a
   # stuck row is a named red. go test's 30m leaves a hosted runner room over the 16.5 min the runs once took, so a
   # slow day is not a red with no hang in it. Red when the race detector is off: a run without it is not this one.
+  # Red on any skip too, as the test job is: a row that skips on Windows proves nothing there.
   ui-race-windows:
     runs-on: windows-latest
     timeout-minutes: 35
@@ -111,12 +127,15 @@ jobs:
             exit 1
           fi
           go test -json -race -shuffle=on -count=20 -timeout 30m ./ui > "$RUNNER_TEMP/ui-20.json" || status=$?
-          passed=$(jq -R -n '[inputs | fromjson? | select(.Test != null and .Action == "pass")] | length' "$RUNNER_TEMP/ui-20.json" | tr -d '\r')
-          failed=$(jq -R -n '[inputs | fromjson? | select(.Test != null and .Action == "fail")] | length' "$RUNNER_TEMP/ui-20.json" | tr -d '\r')
-          jq -R -n -r '[inputs | fromjson? | select(.Action == "fail" or (.Action == "output" and (.Output | test("panic: test timed out|FAIL"))))] | .[] | (.Test // .Package) + " " + (.Output // "fail")' "$RUNNER_TEMP/ui-20.json" | tr -d '\r'
-          line="ui -race x20: $passed passed, $failed failed (exit ${status:-0})"
+          events="$RUNNER_TEMP/ui-20.json"
+          count() { jq -R -n --arg a "$1" '[inputs | fromjson? | select(.Test != null and .Action == $a)] | length' "$events" | tr -d '\r'; }
+          passed=$(count pass)
+          failed=$(count fail)
+          skipped=$(count skip)
+          jq -R -n -r '[inputs | fromjson? | select(.Action == "fail" or .Action == "skip" or (.Action == "output" and (.Output | test("panic: test timed out|FAIL"))))] | .[] | (.Test // .Package) + " " + (.Output // .Action)' "$events" | tr -d '\r'
+          line="ui -race x20: $passed passed, $failed failed, $skipped skipped (exit ${status:-0})"
           echo "$line"
           echo "$line" >> "$GITHUB_STEP_SUMMARY"
-          if [ "${status:-0}" -ne 0 ] || [ "$failed" -ne 0 ] || [ "$passed" -eq 0 ]; then
+          if [ "${status:-0}" -ne 0 ] || [ "$failed" -ne 0 ] || [ "$skipped" -ne 0 ] || [ "$passed" -eq 0 ]; then
             exit 1
           fi

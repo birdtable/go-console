@@ -3,6 +3,7 @@
 // standard library leaves out, and leaves the Dialect and the argv to the caller. A Dialect has a name (String), and
 // ParseDialect reads one back, in any case, for a setting that holds the name. Quote refuses an argument that is not valid UTF-8 (ErrNotUTF8) or holds a rune that does not show as itself (ErrControl) in every dialect, in Cmd and PowerShell a rune Windows best-fit turns into a quote, a backslash or a space (ErrBestFit), and in PowerShell four kinds of
 // argument that Windows PowerShell 5.1 passes to a program wrong (ErrPowerShellArg). The Windows dialect is one line that cmd and PowerShell both read as the same argv, or a refusal (ErrWindows) that a caller answers by saying the step in words.
+// The MSYS dialect is the POSIX line for a POSIX shell on Windows (Git Bash, MSYS2), behind two assignments that stop the runtime from rewriting a word that looks like a path; its line always starts a Windows program, so it refuses a best-fit rune too (ErrBestFit).
 package shell
 
 import (
@@ -22,16 +23,24 @@ type Dialect int
 // native program that reads its command line by the C runtime's rule, and the price is the four refusals of ErrPowerShellArg.
 // A batch file (.cmd or .bat, run through cmd.exe) is not such a program: Quote does not make a line safe for one.
 // A program that reads its command line as ANSI (main, GetCommandLineA) is given it converted by Windows best-fit: Cmd and PowerShell lines refuse the
-// runes that would change where a word ends (ErrBestFit), and a POSIX line pasted into a POSIX shell on Windows that starts such a program is not covered.
+// runes that would change where a word ends (ErrBestFit), as Windows and MSYS lines do, and a POSIX line pasted into a POSIX shell on Windows that starts such a program is not covered.
 // Windows is one line that cmd and PowerShell (5.1, and 7 in every mode) both read as the same argv, for a program that reads its command line by the C runtime's rule: a word that is plain stays bare, any other is in double quotes with nothing escaped, and what no one line serves is refused (ErrWindows).
 // The first word is the caller's: in Windows PowerShell an alias wins over a program (curl, wget, sc, where, sort, diff, tee), so a caller names a
 // native program with its extension (curl.exe), and Quote does not add it.
+// MSYS is a POSIX shell on Windows: Git Bash, MSYS2, and for safety Cygwin and busybox. An MSYS runtime (Git for Windows, MSYS2) rewrites a word that looks like a POSIX path, /setowner for one, into a
+// Windows path when its shell starts a native program, after the shell's parse, so quoting does not stop it. The line Quote writes for MSYS is the POSIX line behind two assignments,
+// MSYS_NO_PATHCONV=1 for Git for Windows and MSYS2_ARG_CONV_EXCL='*' for MSYS2, which switch the rewriting off for that one command; Cygwin and busybox read them as two variables the program does not look at. The promise is for a line the shell reads: pasted, or from a script. A Windows program that hands it to bash -c sends it over bash's own command line first, where the runtime reads \\ as \ (measured on Git for Windows 2.55), and that road is not covered.
+// Every refusal of POSIX holds, and since an MSYS line always starts a Windows program, a rune Windows best-fit turns into a quote, a backslash or a space is refused as in Cmd and PowerShell (ErrBestFit). ui.HereDialect answers MSYS on Windows where it answers POSIX elsewhere.
 const (
 	POSIX Dialect = iota + 1
 	PowerShell
 	Cmd
 	Windows
+	MSYS
 )
+
+// msysPrefix is the two assignments an MSYS line begins with: each runtime reads its own and passes the other on as a variable.
+const msysPrefix = "MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "
 
 // What Quote refuses, by name; the error it returns wraps one of these and says which argument.
 var (
@@ -50,16 +59,16 @@ var (
 	// ErrPowerShellArg is, in PowerShell, an argument that Windows PowerShell passes to a program wrong whatever the quoting: one that
 	// holds a double quote (the four curly ones too), is empty, is --%, or holds whitespace as Unicode defines it and ends in a backslash.
 	ErrPowerShellArg = errors.New("holds what Windows PowerShell passes to a program wrong")
-	// ErrBestFit is, in Cmd and PowerShell, an argument that holds a rune Windows best-fit turns into a double quote, a backslash, a space or a tab
+	// ErrBestFit is, in Cmd, PowerShell, Windows and MSYS, an argument that holds a rune Windows best-fit turns into a double quote, a backslash, a space or a tab
 	// on a Windows ANSI code page (874, 932, 936, 949, 950 or 1250 to 1258): a program that reads its command line as ANSI (main, GetCommandLineA)
 	// gets such a rune as that byte, so U+FF02 ends a word as a quote does. The error names the argument and the rune as U+XXXX, never the rune.
-	// A rune ErrControl covers answers ErrControl, and a PowerShell curly double quote ErrPowerShellArg. Other runes still reach such a program changed or as ?, which no quoting can help. POSIX passes them.
+	// A rune ErrControl covers answers ErrControl, and a PowerShell curly double quote ErrPowerShellArg. Other runes still reach such a program changed or as ?, which no quoting can help. POSIX alone passes them.
 	ErrBestFit = errors.New("holds a character Windows best-fit turns into a quote, a backslash or a space")
 	// ErrWindows is, in Windows, an argument that cmd and PowerShell do not both read as itself in one line: one that holds a $ or a backtick (PowerShell expands them inside double quotes),
 	// one that has to be quoted and ends in a backslash (cmd hands the program \" where PowerShell passes the word with no quote, so no one spelling serves both), and a first word that is not plain
 	// (PowerShell needs & before a quoted one, which cmd reads as a command separator). A caller says the step in words.
 	ErrWindows = errors.New("holds what cmd and PowerShell do not both read as itself")
-	// ErrDialect is a Dialect that is none of the four.
+	// ErrDialect is a Dialect that is none of the five.
 	ErrDialect = errors.New("shell: unknown dialect")
 )
 
@@ -80,15 +89,16 @@ var (
 // Unicode defines it and ends in a backslash (ErrPowerShellArg): Windows PowerShell 5.1 passes such a word to a
 // program wrong, so the line would not give it the argv. The line gives the argv to a native program that reads its
 // command line by the C runtime's rule; a batch file (.cmd or .bat, run through cmd.exe) is not one, and Quote does
-// not make a line safe for it. A program that reads its command line as ANSI (main, GetCommandLineA) gets it converted by Windows best-fit, so in Cmd and
-// PowerShell Quote also refuses a rune best-fit turns into a double quote, a backslash, a space or a tab on any Windows ANSI code page (ErrBestFit, a table
+// not make a line safe for it. A program that reads its command line as ANSI (main, GetCommandLineA) gets it converted by Windows best-fit, so in Cmd, PowerShell,
+// Windows and MSYS Quote also refuses a rune best-fit turns into a double quote, a backslash, a space or a tab on any Windows ANSI code page (ErrBestFit, a table
 // generated on Windows, the same on every system; U+FF02 and U+FF3C are in it, U+FF01 and U+FF08 are not): such a rune would change where a word ends.
 // Other runes still reach such a program changed or as ?, which no quoting can help (on code pages 932, 936 and 950 a rune that is two bytes, the second 0x5C, such as U+8868 on 932, ending a quoted word reads as a backslash before the quote to a program that reads its line byte by byte and knows no lead bytes; the C runtime knows them), and a POSIX line is not refused: a POSIX line pasted into a POSIX
 // shell on Windows (Git Bash, MSYS, Cygwin) that starts an ANSI program is not covered. An MSYS runtime (Git Bash, MSYS2) may also rewrite a word that looks
-// like a path after the shell's parse, which quoting does not stop; the line that switches it off comes with shell.MSYS.
+// like a path after the shell's parse, which quoting does not stop: a POSIX line does not promise the program the argv there, and the MSYS dialect does. Its line is the POSIX line, word for word, behind
+// MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*', which switch the rewriting off for that command in Git for Windows and in MSYS2, and it refuses what POSIX refuses and, with ErrBestFit, a best-fit rune: the line it writes always starts a Windows program.
 // The refusals hold for every word, the first included. An empty argv is "".
 func Quote(d Dialect, argv []string) (string, error) {
-	if d < POSIX || d > Windows {
+	if d < POSIX || d > MSYS {
 		return "", ErrDialect
 	}
 	words := make([]string, len(argv))
@@ -101,7 +111,7 @@ func Quote(d Dialect, argv []string) (string, error) {
 			words[i] = powerShell(a)
 		case Cmd:
 			words[i] = cmd(a)
-		case POSIX:
+		case POSIX, MSYS:
 			words[i] = posix(a, i == 0)
 		case Windows:
 			words[i] = windows(a)
@@ -111,6 +121,9 @@ func Quote(d Dialect, argv []string) (string, error) {
 	// A quoted word first is a string to PowerShell, not a command: the call operator runs it.
 	if d == PowerShell && len(words) > 0 && words[0][0] == '\'' {
 		line = "& " + line
+	}
+	if d == MSYS && len(words) > 0 {
+		line = msysPrefix + line
 	}
 	return line, nil
 }
