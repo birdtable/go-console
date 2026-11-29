@@ -408,6 +408,14 @@ linters:
       - path: ^shell/windows_windows_test\.go$
         linters: [forbidigo]
         text: "cli\\.config\\.3:"
+      # shell's MSYS test starts the bash of Git for Windows and of MSYS2 to read back the argv a native program is given from the line
+      # Quote writes for MSYS, and reads the environment to find each bash and to put the program it builds on PATH.
+      - path: ^shell/msys_windows_test\.go$
+        linters: [depguard]
+        text: "cli\\.process\\.1:"
+      - path: ^shell/msys_windows_test\.go$
+        linters: [forbidigo]
+        text: "cli\\.config\\.3:"
       # tools/bestfit is a generator a person runs by hand on Windows to write shell's best-fit table:
       # it is a main like those of cmd/, so it writes the process's streams and exits with a code.
       - path: ^tools/bestfit/main\.go$

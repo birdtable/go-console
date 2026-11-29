@@ -82,3 +82,18 @@ jobs:
           if [ "$TEST_OUTCOME" != success ] || [ "$failed" -ne 0 ] || [ "$skipped" -ne 0 ] || [ "$passed" -eq 0 ]; then
             exit 1
           fi
+      # On Windows, shell.MSYS is proven in both MSYS runtimes on the image, Git for Windows and MSYS2: the step is
+      # red if either bash is missing, since go test only logs a missing MSYS2. It runs the live row, which pastes each
+      # MSYS line into each bash, and the probe, which prints with -v what a native program is given for each word,
+      # bare and behind each assignment, as the run's table.
+      - name: MSYS
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GOCONSOLE_MSYS_PROBE: '1'
+        run: |
+          foreach ($bash in "$env:ProgramFiles\Git\bin\bash.exe", "$env:SystemDrive\msys64\usr\bin\bash.exe") {
+            if (-not (Test-Path -LiteralPath $bash -PathType Leaf)) { Write-Error "no bash at $bash"; exit 1 }
+          }
+          go test ./shell -run '^(TestQuoteMSYSLineGivesAProgramTheArgvInGitBash|TestMSYSProbe)$' -count=1 -v
+          exit $LASTEXITCODE

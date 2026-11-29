@@ -39,24 +39,24 @@ func TestDialectOfChain(t *testing.T) {
 		{"the eighth counts", nine[1:], shell.Cmd},
 		{"no match", []string{"explorer.exe"}, shell.PowerShell},
 		{"empty chain", nil, shell.PowerShell},
-		{"ash.exe", []string{"ash.exe"}, shell.POSIX},
-		{"ksh93.exe", []string{"ksh93.exe"}, shell.POSIX},
-		{"ash in front of cmd", []string{"ash.exe", "cmd.exe"}, shell.POSIX},
-		{"ksh93 in front of cmd", []string{"ksh93.exe", "cmd.exe"}, shell.POSIX},
-		{"a versioned busybox", []string{"busybox-w64-FRP-6354-g5f09fb446.exe"}, shell.POSIX},
-		{"a versioned busybox in front of cmd", []string{"BusyBox64.exe", "cmd.exe"}, shell.POSIX},
-		{"a name with no .exe is the same name: busybox", []string{"busybox", "cmd.exe"}, shell.POSIX},
-		{"[zsh login]", []string{"zsh", "login"}, shell.POSIX},
-		{"[bash tmux fish]", []string{"bash", "tmux", "fish"}, shell.POSIX},
+		{"ash.exe", []string{"ash.exe"}, shell.MSYS},
+		{"ksh93.exe", []string{"ksh93.exe"}, shell.MSYS},
+		{"ash in front of cmd", []string{"ash.exe", "cmd.exe"}, shell.MSYS},
+		{"ksh93 in front of cmd", []string{"ksh93.exe", "cmd.exe"}, shell.MSYS},
+		{"a versioned busybox", []string{"busybox-w64-FRP-6354-g5f09fb446.exe"}, shell.MSYS},
+		{"a versioned busybox in front of cmd", []string{"BusyBox64.exe", "cmd.exe"}, shell.MSYS},
+		{"a name with no .exe is the same name: busybox", []string{"busybox", "cmd.exe"}, shell.MSYS},
+		{"[zsh login]", []string{"zsh", "login"}, shell.MSYS},
+		{"[bash tmux fish]", []string{"bash", "tmux", "fish"}, shell.MSYS},
 		{"[tmux sshd] names none and is the default", []string{"tmux", "sshd"}, shell.PowerShell},
-		{"[Zsh] in any case", []string{"Zsh"}, shell.POSIX},
+		{"[Zsh] in any case", []string{"Zsh"}, shell.MSYS},
 		{"an unnamed shell in front of cmd", []string{"rc.exe", "cmd.exe"}, shell.Cmd},
-		{"git, make: the nearest sh wins", []string{"sh.exe", "make.exe", "powershell.exe"}, shell.POSIX},
-		{"bash under cmd", []string{"bash.exe", "cmd.exe"}, shell.POSIX},
-		{"sh under powershell", []string{"sh.exe", "powershell.exe"}, shell.POSIX},
-		{"conhost, bash, cmd", []string{"conhost.exe", "bash.exe", "cmd.exe"}, shell.POSIX},
-		{"BASH under cmd", []string{"BASH.EXE", "cmd.exe"}, shell.POSIX},
-		{"mintty, bash", []string{"mintty.exe", "bash.exe"}, shell.POSIX},
+		{"git, make: the nearest sh wins", []string{"sh.exe", "make.exe", "powershell.exe"}, shell.MSYS},
+		{"bash under cmd", []string{"bash.exe", "cmd.exe"}, shell.MSYS},
+		{"sh under powershell", []string{"sh.exe", "powershell.exe"}, shell.MSYS},
+		{"conhost, bash, cmd", []string{"conhost.exe", "bash.exe", "cmd.exe"}, shell.MSYS},
+		{"BASH under cmd", []string{"BASH.EXE", "cmd.exe"}, shell.MSYS},
+		{"mintty, bash", []string{"mintty.exe", "bash.exe"}, shell.MSYS},
 		{"cmd under bash", []string{"cmd.exe", "bash.exe"}, shell.Cmd},
 	}
 	for _, n := range []string{"bash", "sh", "zsh", "dash", "ash", "ksh", "ksh93", "mksh", "busybox"} {
@@ -64,7 +64,7 @@ func TestDialectOfChain(t *testing.T) {
 			name  string
 			chain []string
 			want  shell.Dialect
-		}{n + ".exe", []string{n + ".exe"}, shell.POSIX})
+		}{n + ".exe", []string{n + ".exe"}, shell.MSYS})
 	}
 	for _, c := range rows {
 		if got, err := dialectOfChain(c.chain); got != c.want || err != nil {
@@ -141,6 +141,26 @@ func TestDialectOfChainOffWindows(t *testing.T) {
 		got, err := dialectOfChainOr(c.chain, shell.POSIX, false)
 		if got != c.want || (err != nil) != c.err || (c.err && !errors.Is(err, ErrNoDialect)) {
 			t.Errorf("%s: %d, %v, want %d, error %v", c.name, got, err, c.want, c.err)
+		}
+	}
+}
+
+// Every name that answers POSIX off Windows answers MSYS on it, and POSIX still off it: the shell may sit on a runtime
+// that rewrites a word that looks like a path, and no name tells Git Bash from another bash.
+//
+// What it costs when this fails: on Windows a line for Git Bash is written without the two assignments and a switch such
+// as /setowner reaches the program as a path; or off Windows a line begins with two assignments nobody needs.
+func TestAPOSIXShellIsMSYSOnWindowsAndPOSIXOffIt(t *testing.T) {
+	t.Parallel()
+	for _, n := range []string{"bash", "sh", "zsh", "dash", "ash", "ksh", "ksh93", "mksh", "busybox", "busybox64", "BASH.EXE", "sh.exe"} {
+		if got, err := dialectOfChainOr([]string{n}, 0, true); got != shell.MSYS || err != nil {
+			t.Errorf("on Windows %s: %d, %v, want MSYS, nil", n, got, err)
+		}
+		if got, err := dialectOfChainOr([]string{n}, 0, false); got != shell.POSIX || err != nil {
+			t.Errorf("off Windows %s: %d, %v, want POSIX, nil", n, got, err)
+		}
+		if got, err := dialectOfGroups([]string{n}, []bool{false}); got != shell.POSIX || err != nil {
+			t.Errorf("off Windows, by groups, %s: %d, %v, want POSIX, nil", n, got, err)
 		}
 	}
 }

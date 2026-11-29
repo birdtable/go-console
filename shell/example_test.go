@@ -17,7 +17,7 @@ func ExampleParseDialect() {
 	// Output:
 	// powershell <nil>
 	// echo 'it''s'
-	// shell: unknown dialect "bash", want posix, powershell, cmd or windows
+	// shell: unknown dialect "bash", want posix, powershell, cmd, windows or msys
 }
 
 func ExampleDialects() {
@@ -29,4 +29,5 @@ func ExampleDialects() {
 	// powershell
 	// cmd
 	// windows
+	// msys
 }

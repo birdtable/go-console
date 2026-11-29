@@ -1,5 +1,9 @@
 measure	TestContrastRatioRows	all	ContrastRatio answers the WCAG ratio of two colours, from 1 for a colour against itself to 21 for black on white.
 shell	TestQuoteCmdIsReadBackByCmdExe	windows	A line Quote writes for Cmd, run by cmd.exe itself, gives a native program the argv that was quoted.
+shell	TestQuoteMSYSIsThePOSIXLineBehindTheTwoAssignments	all	Quote in MSYS writes MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' and then the POSIX line, word for word, and the empty line for an empty argv.
+shell	TestQuoteMSYSLineGivesAProgramTheArgvInGitBash	windows	A line Quote writes for MSYS, run by the bash of Git for Windows, gives a native program the argv that was quoted, a word that starts with a slash among them.
+shell	TestQuoteMSYSRefusesEveryRuneOfTheBestFitTable	all	Quote refuses in MSYS every rune that Windows best-fit turns into a quote, a backslash, a space or a tab, with ErrBestFit, and POSIX quotes the same word.
+shell	TestQuoteMSYSRefusesWhatPOSIXRefuses	all	Quote in MSYS refuses what POSIX refuses, with the same error, and passes what POSIX passes but a best-fit rune.
 shell	TestQuotePowerShellGivesAProgramTheArgv	windows	A line Quote writes for PowerShell, run by Windows PowerShell 5.1, gives a native program the argv that was quoted.
 shell	TestQuoteRefusesEveryControlAndFormatRune	all	Quote refuses every control and format rune but NUL, LF and CR, which keep their own errors, in all three dialects, with ErrControl.
 shell	TestQuoteRefusesEveryRuneOfTheBestFitTable	all	Quote refuses in Cmd and PowerShell every rune that Windows best-fit turns into a quote, a backslash, a space or a tab, with ErrBestFit, and POSIX passes it.
@@ -21,7 +25,7 @@ ui	TestCtrlBreakCancelsMainsContextAndEndsOnTheFailedEnding	windows	Ctrl+Break c
 ui	TestExecuteRefusesASharedNameOnPflagsGlobalSet	all	Execute refuses a flag of a shared name defined on pflag's global set, with AddFlags and without, keeps a global flag of another name, and runs a second time on the same tree with the same session.
 ui	TestExecuteStillRefusesAFlagThatIsNotTheSessionsOwn	all	Execute refuses a flag of a shared name that is the program's own, defined before AddFlags or after, on the root or below, and one that another session's AddFlags gave.
 ui	TestHelpWithTheKitsFlagsIsTheHelpWithTheProgramsOwn	all	Help of a program that names the shared flags is byte for byte the help of the same program registering those flags itself, with [--flags] only on a command that has a flag of its own.
-ui	TestHereDialectNamesTheShellOnWindows	windows	HereDialect names the shell the program was started from on Windows: cmd, PowerShell, or POSIX under bash.
+ui	TestHereDialectNamesTheShellOnWindows	windows	HereDialect names the shell the program was started from on Windows: cmd, PowerShell, or MSYS under bash.
 ui	TestHereDialectPassesOverItsOwnGroup	linux,darwin	HereDialect passes over a POSIX shell in the program's own process group, and answers ErrNoDialect for the shell behind it that it cannot quote for.
 ui	TestHereDialectReadsTheParentChainOffWindows	linux,darwin	HereDialect reads the parent chain and wraps ErrNoDialect for fish, csh and tcsh, so a line is never quoted for POSIX under them.
 ui	TestJSONEndingsOnStderrPrintsTheWordBesideTheDocument	all	With JSONEndingsOnStderr, under --json, End prints the closing word on stderr and stdout holds only the one document, with EndingsOnStdout and without; without it the word prints nowhere.
