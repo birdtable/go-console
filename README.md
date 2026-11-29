@@ -161,6 +161,7 @@ go-console builds and is tested on Linux, macOS and Windows. These files are the
 | `ui/chain_darwin_test.go` | macOS |
 | `ui/mainsignal_unix_test.go` | Unix |
 | `ui/mainsignal_windows_test.go` | Windows |
+| `ui/probe319_windows_test.go` | Windows |
 | `ui/quoter_sh_test.go` | every system but Windows |
 | `shell/powershell_windows_test.go` | Windows |
 | `shell/cmd_windows_test.go` | Windows |
