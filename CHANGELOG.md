@@ -11,6 +11,12 @@ What each release of go-console changed.
 ### Added
 - **shell:** `MSYS`, a dialect for a person who pastes a command into Git Bash or MSYS2 on Windows. Those shells hand a native Windows program a different argument from the one on the line: after the shell has read the line, the runtime turns any word that looks like a POSIX path into a Windows path, and quoting does not stop it. `icacls <path> /setowner ...` pasted into Git Bash gave icacls a path under the MSYS root in place of `/setowner`. A `POSIX` line promises what the shell reads, not what the program gets there; an `MSYS` line promises what the program gets. It is the `POSIX` line, word for word, behind `MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'`, which turn the rewriting off for that one command in Git for Windows and in MSYS2; Cygwin and busybox, also covered for safety, read them as two variables the program ignores. Where `Quote` cannot promise that, it refuses: everything `POSIX` refuses, and, with `ErrBestFit`, a character Windows would turn into a double quote, a backslash, a space or a tab, as `Cmd` and `PowerShell` refuse it. An empty argument list is the empty line. The promise is for a line the shell reads, pasted or from a script, not for one passed to `bash -c`, which goes through another round of reading first. A caller needs no new code: it passes `ui.HereDialect`'s answer to `Quote` and, on an error, says the step in words. Experimental.
 
+### Changed
+- **go.mod:** one requirement moves since v0.18.1: github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4 goes from indirect to direct, as `ui` now imports it for the type of an input sequence bubbletea passes on unread; its version does not move. No other requirement moves, none is added or removed, and the `go` line stays 1.27.1.
+
+### Fixed
+- **ui:** a terminal's answer to the synchronised-output query no longer types into a menu on Windows.
+
 ## v0.18.1 (2026-11-26)
 
 ### Changed
