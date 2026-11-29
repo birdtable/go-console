@@ -1,12 +1,11 @@
 package ui
 
-// A probe, on a throwaway branch: where a stuck wait's time goes after the kill. On
-// Windows it fails on every run by design, so ui-race-windows prints each run's steps; elsewhere it logs them.
+// A probe, on a throwaway branch: where a stuck wait's time goes after the kill. It
+// fails on every run by design, so ui-race-windows prints each run's steps.
 
 import (
 	"fmt"
 	"os/exec"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -90,9 +89,5 @@ func TestProbe319StuckWaitSteps(t *testing.T) {
 	worst := <-lateDone
 	mu.Lock()
 	defer mu.Unlock()
-	report := t.Logf
-	if runtime.GOOS == "windows" {
-		report = t.Errorf
-	}
-	report("PROBE319 outcome=%s total=%v worst-sleep-overshoot=%v\n%s", outcome, time.Since(start), worst, strings.Join(steps, "\n"))
+	t.Errorf("PROBE319 outcome=%s total=%v worst-sleep-overshoot=%v\n%s", outcome, time.Since(start), worst, strings.Join(steps, "\n"))
 }
