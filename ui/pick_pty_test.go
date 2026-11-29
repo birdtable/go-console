@@ -38,7 +38,7 @@ func pickFrames(t *testing.T, cols int) (before, after string) {
 		t.Fatal("the menu was not drawn, and quiet, in 20 s")
 	}
 	_ = p.Send("\x03")
-	p.Wait()
+	waitPty(t, p)
 	return before, p.Screen()
 }
 

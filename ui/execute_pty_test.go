@@ -35,6 +35,21 @@ var ptyProgram = sync.OnceValues(func() (string, error) { //nolint:gochecknoglob
 	return exe, nil
 })
 
+// ptyPatience is the most a pty test waits for the program to exit and its output to be read, the same as it
+// waits for a screen: past it the test fails and names the wait, and not the test binary's own timeout.
+const ptyPatience = 20 * time.Second
+
+// waitPty waits for the program at p to exit and its output to be read, within ptyPatience, and returns its exit
+// code. Past the patience it fails the test with the wait it was in and the screen as it was.
+func waitPty(t *testing.T, p *uitest.Pty) int {
+	t.Helper()
+	code, err := p.WaitWithin(ptyPatience)
+	if err != nil {
+		t.Fatalf("%v after %v; the screen:\n%s", err, ptyPatience, p.Screen())
+	}
+	return code
+}
+
 // helpAt runs the program with args and env on a pty cols wide, or on pipes
 // when cols is 0, and returns what it wrote and how long it took. The pty
 // answers the queries fang and lipgloss send, as a terminal does: left
@@ -70,7 +85,7 @@ func helpRun(t *testing.T, cols int, env []string, answer bool, args ...string) 
 		t.Fatal(err)
 	}
 	defer p.Close()
-	if code := p.Wait(); code != 0 {
+	if code := waitPty(t, p); code != 0 {
 		t.Fatalf("exit %d: %s", code, p.Screen())
 	}
 	return p.Styled(), time.Since(start)

@@ -40,5 +40,6 @@ ui	TestStoppedNamesTheSignalThatStoppedTheRun	linux,darwin	Stopped answers true 
 ui	TestTheEmojiJoinerAndSelectorsAreTheOneExceptionToShellInvisible	all	The joiner between two pictures and the selectors an emoji or a keycap is drawn with stay in a name, and are quoted between letters.
 ui	TestTheSharedFlagCheckMergesNothingIntoACommand	all	After Execute with FlagNames a command that did not run holds no flag it did not define: the shared-flag check merges no parent's persistent flag into it.
 uitest	TestAFixedModelIsTheSameGoldenOnEverySystem	all	A model drawn at a fixed size is the same golden bytes through uitest.Golden on every system, which trims trailing spaces and newlines.
+uitest	TestAPtyWaitWithinEndsAStuckProgramAndNamesTheWait	all	Pty.WaitWithin on a program that never exits returns -1 within its deadline, with an error that names the wait to exit and matches context.DeadlineExceeded.
 uitest/golden	TestAGoldenFileIsTheBytesExactly	all	golden.File compares a file's bytes exactly and names the file and the line that differs.
 uitest/golden	TestAGoldenFileTranslatesNoLineEnds	all	golden.File translates no line ends, so one file is the same bytes on every system.
