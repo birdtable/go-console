@@ -1,11 +1,10 @@
 package ui
 
-// A probe, on a throwaway branch: where a stuck wait's time goes after the kill. In CI on
+// A probe, on a throwaway branch: where a stuck wait's time goes after the kill. On
 // Windows it fails on every run by design, so ui-race-windows prints each run's steps; elsewhere it logs them.
 
 import (
 	"fmt"
-	"os"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -41,7 +40,7 @@ func TestProbe319StuckWaitSteps(t *testing.T) {
 		defer mu.Unlock()
 		steps = append(steps, fmt.Sprintf("%8.3fs %s", time.Since(start).Seconds(), s))
 	}
-	p.Probe = mark
+	p.SetProbe(mark)
 
 	// The scheduler's lateness while the wait runs: a 10ms sleep, the most it overshot.
 	stop := make(chan struct{})
@@ -92,7 +91,7 @@ func TestProbe319StuckWaitSteps(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	report := t.Logf
-	if runtime.GOOS == "windows" && os.Getenv("GITHUB_ACTIONS") == "true" {
+	if runtime.GOOS == "windows" {
 		report = t.Errorf
 	}
 	report("PROBE319 outcome=%s total=%v worst-sleep-overshoot=%v\n%s", outcome, time.Since(start), worst, strings.Join(steps, "\n"))

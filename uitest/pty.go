@@ -41,7 +41,7 @@ type Pty struct {
 	log  *os.File      // PtyLog: every read and write with its time, for a run read afterwards
 	keep bool          // PtyScrollback was given
 
-	Probe func(string) // probe branch only: called at each step of Wait
+	probe *func(string) // probe branch only: called at each step of Wait
 }
 
 // wire is what is written at the pty, in the order it came, in a queue its writers never wait on: a program that
@@ -251,12 +251,15 @@ func (p *Pty) WaitFor(timeout time.Duration, ok func(screen string, idle time.Du
 	}
 }
 
+// SetProbe is for a probe branch only: f is called at each step of Wait.
+func (p *Pty) SetProbe(f func(string)) { p.probe = &f }
+
 // Wait waits for the program to exit and for all it wrote to be read, and returns its exit code, or -1 when its
 // context or a signal ended it.
 func (p *Pty) Wait() int {
 	mark := func(s string) {
-		if p.Probe != nil {
-			p.Probe(s)
+		if p.probe != nil {
+			(*p.probe)(s)
 		}
 	}
 	err := xpty.WaitProcess(p.ctx, p.cmd)
