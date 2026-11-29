@@ -1,111 +1,16 @@
-# Runs go vet and go test on GitHub's hosted runners: Linux and Windows for every pull request, and
-# Linux, macOS and Windows for every push to main, every tag push, and by hand.
-# It holds no secret, and its token reads the repository's contents alone. Every module is fetched through the public Go module proxy, as a program that
-# imports go-console fetches them, and nothing is kept in the Actions cache.
+# A probe, never merged: one Windows run of the menu with its pty byte log.
 name: test
 
 on:
-  pull_request:
-  push:
-    branches: [main]
-    tags: ['v*']
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# One run per ref: a newer push to the same ref cancels the older run.
-concurrency:
-  group: test-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  test:
-    strategy:
-      fail-fast: false
-      matrix:
-        # macOS runs on a push to main, a tag push and by hand; a pull request runs Linux and Windows.
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest","windows-latest","macos-latest"]') }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    env:
-      GOFLAGS: -mod=mod
-      GOPROXY: https://proxy.golang.org
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: go.mod
-          cache: false
-      # GOFLAGS=-mod=mod would let go vet and go test pass on a go.mod or go.sum that is not tidy, so
-      # this step fails first on any change go mod tidy would make, and prints it.
-      - name: go mod tidy
-        run: go mod tidy -diff
-      - name: go vet
-        run: go vet ./...
-      # go test runs as the release tier runs it, with the race detector, in shuffled order and never
-      # from the test cache, and writes its events as JSON for the step after it to count.
-      - name: go test
-        id: test
-        run: |
-          race=-race
-          if [ "$(go env CGO_ENABLED)" != 1 ]; then
-            race=
-          fi
-          echo "GO_TEST_RACE=${race:-off}" >> "$GITHUB_ENV"
-          go test -json $race -shuffle=on -count=1 ./... > "$RUNNER_TEMP/go-test.json"
-      # Counts the passed, failed and skipped tests into the log and the job summary, prints each
-      # failed or skipped test's own output, and is red on any failure and on any skip: a test that
-      # skips on a runner proves nothing there.
-      - name: test counts
-        if: ${{ !cancelled() && steps.test.outcome != 'skipped' }}
-        env:
-          TEST_OUTCOME: ${{ steps.test.outcome }}
-        run: |
-          events="$RUNNER_TEMP/go-test.json"
-          count() { jq -R -n --arg a "$1" '[inputs | fromjson? | select(.Test != null and .Action == $a)] | length' "$events" | tr -d '\r'; }
-          passed=$(count pass)
-          failed=$(count fail)
-          skipped=$(count skip)
-          jq -R -n -r '[inputs | fromjson? | select(.Test != null)] as $e
-            | ($e | map(select(.Action == "fail" or .Action == "skip") | .Package + " " + .Test)) as $bad
-            | $e[] | select(.Action == "output") | select((.Package + " " + .Test) as $k | any($bad[]; . == $k)) | .Output' "$events" | tr -d '\r'
-          jq -R -n -r '[inputs | fromjson? | select(.Test == null and .Action == "fail")] | .[] | "FAIL " + .Package' "$events" | tr -d '\r'
-          line="tests: $passed passed, $failed failed, $skipped skipped (race $GO_TEST_RACE)"
-          echo "$line"
-          echo "$line" >> "$GITHUB_STEP_SUMMARY"
-          if [ "$TEST_OUTCOME" != success ] || [ "$failed" -ne 0 ] || [ "$skipped" -ne 0 ] || [ "$passed" -eq 0 ]; then
-            exit 1
-          fi
-      # On Windows, shell.MSYS is proven in both MSYS runtimes on the image, Git for Windows and MSYS2: the step is
-      # red if either bash is missing, since go test only logs a missing MSYS2. It runs the live row, which pastes each
-      # MSYS line into each bash, and the probe, which prints with -v what a native program is given for each word,
-      # bare and behind each assignment, as the run's table.
-      - name: MSYS
-        if: runner.os == 'Windows'
-        shell: pwsh
-        env:
-          GOCONSOLE_MSYS_PROBE: '1'
-        run: |
-          foreach ($bash in "$env:ProgramFiles\Git\bin\bash.exe", "$env:SystemDrive\msys64\usr\bin\bash.exe") {
-            if (-not (Test-Path -LiteralPath $bash -PathType Leaf)) { Write-Error "no bash at $bash"; exit 1 }
-          }
-          go test ./shell -run '^(TestQuoteMSYSLineGivesAProgramTheArgvInGitBash|TestMSYSProbe)$' -count=1 -v
-          exit $LASTEXITCODE
-
-  # Windows only, beside the test job and adding no wall time to it: the ui package 20 times under the race
-  # detector, shuffled, where a pty test once hung under load. Every pty wait in ui's tests has a deadline, so a
-  # stuck row is a named red. go test's 30m leaves a hosted runner room over the 16.5 min the runs once took, so a
-  # slow day is not a red with no hang in it. Red when the race detector is off: a run without it is not this one.
-  # Red on any skip too, as the test job is: a row that skips on Windows proves nothing there.
-  ui-race-windows:
+  probe:
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 15
     env:
       GOFLAGS: -mod=mod
       GOPROXY: https://proxy.golang.org
@@ -120,22 +25,5 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - name: ui under -race, 20 runs
-        run: |
-          if [ "$(go env CGO_ENABLED)" != 1 ]; then
-            echo "the race detector is off on this runner"
-            exit 1
-          fi
-          go test -json -race -shuffle=on -count=20 -timeout 30m ./ui > "$RUNNER_TEMP/ui-20.json" || status=$?
-          events="$RUNNER_TEMP/ui-20.json"
-          count() { jq -R -n --arg a "$1" '[inputs | fromjson? | select(.Test != null and .Action == $a)] | length' "$events" | tr -d '\r'; }
-          passed=$(count pass)
-          failed=$(count fail)
-          skipped=$(count skip)
-          jq -R -n -r '[inputs | fromjson? | select(.Action == "fail" or .Action == "skip" or (.Action == "output" and (.Output | test("panic: test timed out|FAIL"))))] | .[] | (.Test // .Package) + " " + (.Output // .Action)' "$events" | tr -d '\r'
-          line="ui -race x20: $passed passed, $failed failed, $skipped skipped (exit ${status:-0})"
-          echo "$line"
-          echo "$line" >> "$GITHUB_STEP_SUMMARY"
-          if [ "${status:-0}" -ne 0 ] || [ "$failed" -ne 0 ] || [ "$skipped" -ne 0 ] || [ "$passed" -eq 0 ]; then
-            exit 1
-          fi
+      - name: probe
+        run: go test -race -run '^TestProbe317$' -count=1 -v ./ui
