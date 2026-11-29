@@ -18,11 +18,21 @@ func TestHooksHoldsPrePushAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// An entry that is not a regular file is named with what it is, so a pre-push made a link reads as one.
 	var names []string
 	for _, e := range entries {
-		names = append(names, e.Name())
+		switch {
+		case e.Type().IsRegular():
+			names = append(names, e.Name())
+		case e.Type()&os.ModeSymlink != 0:
+			names = append(names, e.Name()+" (link)")
+		case e.IsDir():
+			names = append(names, e.Name()+" (folder)")
+		default:
+			names = append(names, e.Name()+" ("+e.Type().String()+")")
+		}
 	}
-	if len(names) != 1 || names[0] != "pre-push" || !entries[0].Type().IsRegular() {
-		t.Errorf("hooks/ holds %q; it holds the file pre-push alone", names)
+	if len(names) != 1 || names[0] != "pre-push" {
+		t.Errorf("hooks/ holds %q; it holds the regular file pre-push alone", names)
 	}
 }
