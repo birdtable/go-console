@@ -40,6 +40,8 @@ type Pty struct {
 	wire *wire         // what is written at the pty: the keys sent and the screen's answers
 	log  *os.File      // PtyLog: every read and write with its time, for a run read afterwards
 	keep bool          // PtyScrollback was given
+
+	Probe func(string) // probe branch only: called at each step of Wait
 }
 
 // wire is what is written at the pty, in the order it came, in a queue its writers never wait on: a program that
@@ -252,13 +254,21 @@ func (p *Pty) WaitFor(timeout time.Duration, ok func(screen string, idle time.Du
 // Wait waits for the program to exit and for all it wrote to be read, and returns its exit code, or -1 when its
 // context or a signal ended it.
 func (p *Pty) Wait() int {
+	mark := func(s string) {
+		if p.Probe != nil {
+			p.Probe(s)
+		}
+	}
 	err := xpty.WaitProcess(p.ctx, p.cmd)
+	mark("WaitProcess returned")
 	if u, ok := p.pty.(*xpty.UnixPty); ok {
 		_, _ = u.Slave().WriteString(endMark) // the parent holds the slave so a child that exited at once leaves its output to read
 	} else { // a ConPTY gives no end of output while it is open: closing it flushes its last frame, and the reader, on its own copy of the pipe, reads to the end
 		_ = p.pty.Close()
+		mark("pty.Close returned")
 	}
 	<-p.read
+	mark("read ended")
 	if ee, ok := errors.AsType[*exec.ExitError](err); ok {
 		return ee.ExitCode()
 	}
