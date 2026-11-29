@@ -13,6 +13,8 @@ go tool -modfile=tools/task.mod task pre-push
 
 `pre-commit` is quick: format, build, vet, a scan for secrets and the Taskfile check. `pre-push` adds lint, the tests, the module check, the API and contract gates and the size gate. Run the `hooks` task once per clone, and `pre-push` runs before every push. The `release` task runs everything, the pseudo-terminal tests included.
 
+A clone that points `core.hooksPath` at `hooks/` runs the hooks folder as the checked-out tree has it, so a branch can change what runs on your machine. Check out an outside pull request only in a clone where the hooks aren't installed, or read it on GitHub. A test keeps `hooks/` to `pre-push` alone.
+
 ## Commits and pull requests
 
 - One change to a commit, with a message that says what changed and why. Do not amend a commit after a review began; add a new one.
