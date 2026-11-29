@@ -13,7 +13,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -108,16 +107,15 @@ func boundedWait(wait func() int, kill func(), d time.Duration) (int, error) {
 }
 
 // A wait whose kill blocks and whose read never ends still returns by its deadline plus killGrace, with the red that
-// names the read, and what it started ends once the wait does: the count of goroutines is the same after as before.
+// names the read, the kill and both timers, and the goroutine it started ends once the wait does and the kill is let go.
 //
 // What it costs when this fails: a stuck pty test holds its run for longer than its deadline, as one did for 10.9 s.
 func TestAWaitThatNeverEndsReturnsWithinItsDeadlinePlusTheGrace(t *testing.T) {
-	// not parallel: it counts the goroutines of the whole test binary
-	stuck, release := make(chan struct{}), make(chan struct{})
-	before := runtime.NumGoroutine()
+	t.Parallel()
+	stuck, release, ended, killed := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
 	const short = 100 * time.Millisecond
 	start := time.Now()
-	code, err := boundedWait(func() int { <-stuck; return 0 }, func() { <-release }, short)
+	code, err := boundedWait(func() int { defer close(ended); <-stuck; return 0 }, func() { defer close(killed); <-release }, short)
 	took := time.Since(start)
 	if took > short+killGrace+time.Second {
 		t.Errorf("a wait of %v took %v", short, took)
@@ -127,13 +125,13 @@ func TestAWaitThatNeverEndsReturnsWithinItsDeadlinePlusTheGrace(t *testing.T) {
 	}
 	close(stuck)
 	close(release)
-	for range 100 {
-		if runtime.NumGoroutine() <= before {
-			return
+	for name, c := range map[string]chan struct{}{"the wait": ended, "the kill": killed} {
+		select {
+		case <-c:
+		case <-time.After(5 * time.Second):
+			t.Errorf("%s did not end after it was let go", name)
 		}
-		time.Sleep(20 * time.Millisecond)
 	}
-	t.Errorf("%d goroutines before the wait, %d after it ended", before, runtime.NumGoroutine())
 }
 
 // A program that never exits, waited on with a short deadline, ends in that deadline and some seconds more with -1
