@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -59,21 +60,80 @@ func waitPty(t *testing.T, p *uitest.Pty, cmd *exec.Cmd) int {
 // was in, which errors.Is matches to context.DeadlineExceeded: the exit when the kill ends the wait, and the read of
 // the output when the wait goes on after the kill. p.Wait reads the output to its end only once the program has
 // exited, so a wait the kill ends was a wait for the exit.
+//
+// The call returns by d plus killGrace, counted from its start, whatever stalls: the program's exit, the read of its
+// output or the kill itself. Both timers are armed at the start and the kill runs on its own goroutine, so none of
+// them waits for another.
 func waitWithin(p *uitest.Pty, cmd *exec.Cmd, d time.Duration) (int, error) {
+	return boundedWait(p.Wait, func() { _ = cmd.Process.Kill() }, d)
+}
+
+// boundedWait is waitWithin on any wait and kill. The goroutine of wait is left to end on its own: p.Wait ends once
+// the program is dead and the test's p.Close has closed the pty, which ends its read, so a test that returns
+// early leaves nothing behind it for longer than that.
+func boundedWait(wait func() int, kill func(), d time.Duration) (int, error) {
+	start := time.Now()
+	deadline, grace := time.NewTimer(d), time.NewTimer(d+killGrace)
+	defer deadline.Stop()
+	defer grace.Stop()
 	done := make(chan int, 1)
-	go func() { done <- p.Wait() }()
+	go func() { done <- wait() }()
 	select {
 	case code := <-done:
 		return code, nil
-	case <-time.After(d):
+	case <-deadline.C:
 	}
-	_ = cmd.Process.Kill()
+	deadlineLate := time.Since(start) - d
+	killTook := make(chan time.Duration, 1)
+	go func() {
+		s := time.Now()
+		kill()
+		killTook <- time.Since(s)
+	}()
 	select {
 	case <-done: // the state is written before p.Close reads it
 		return -1, fmt.Errorf("after %v the program at the pty had not exited: %w", d, context.DeadlineExceeded)
-	case <-time.After(killGrace):
-		return -1, fmt.Errorf("after %v the output of the program at the pty was not read to its end: %w", d, context.DeadlineExceeded)
+	case <-grace.C:
+		// What the red says of its own time, so a late one tells a blocked kill from a starved process: how long
+		// the kill took, and how late each timer fired against its schedule.
+		took := "had not returned"
+		select {
+		case k := <-killTook:
+			took = k.String()
+		default:
+		}
+		return -1, fmt.Errorf("after %v the output of the program at the pty was not read to its end (kill took %s; deadline timer fired %v late, grace timer %v late): %w",
+			d, took, deadlineLate, time.Since(start)-d-killGrace, context.DeadlineExceeded)
 	}
+}
+
+// A wait whose kill blocks and whose read never ends still returns by its deadline plus killGrace, with the red that
+// names the read, and what it started ends once the wait does: the count of goroutines is the same after as before.
+//
+// What it costs when this fails: a stuck pty test holds its run for longer than its deadline, as one did for 10.9 s.
+func TestAWaitThatNeverEndsReturnsWithinItsDeadlinePlusTheGrace(t *testing.T) {
+	// not parallel: it counts the goroutines of the whole test binary
+	stuck, release := make(chan struct{}), make(chan struct{})
+	before := runtime.NumGoroutine()
+	const short = 100 * time.Millisecond
+	start := time.Now()
+	code, err := boundedWait(func() int { <-stuck; return 0 }, func() { <-release }, short)
+	took := time.Since(start)
+	if took > short+killGrace+time.Second {
+		t.Errorf("a wait of %v took %v", short, took)
+	}
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "not read to its end") || !strings.Contains(err.Error(), "kill took had not returned") || !strings.Contains(err.Error(), "deadline timer fired") || code != -1 {
+		t.Fatalf("a wait of %v that never ends gave %d, %v: want -1 and a red that names the read, the kill and both timers", short, code, err)
+	}
+	close(stuck)
+	close(release)
+	for range 100 {
+		if runtime.NumGoroutine() <= before {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Errorf("%d goroutines before the wait, %d after it ended", before, runtime.NumGoroutine())
 }
 
 // A program that never exits, waited on with a short deadline, ends in that deadline and some seconds more with -1
