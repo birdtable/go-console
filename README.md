@@ -161,7 +161,6 @@ go-console builds and is tested on Linux, macOS and Windows. These files are the
 | `ui/chain_darwin_test.go` | macOS |
 | `ui/mainsignal_unix_test.go` | Unix |
 | `ui/mainsignal_windows_test.go` | Windows |
-| `ui/probe319_windows_test.go` | Windows |
 | `ui/quoter_sh_test.go` | every system but Windows |
 | `shell/powershell_windows_test.go` | Windows |
 | `shell/cmd_windows_test.go` | Windows |
@@ -169,6 +168,7 @@ go-console builds and is tested on Linux, macOS and Windows. These files are the
 | `shell/windows_windows_test.go` | Windows |
 | `shell/msys_windows_test.go` | Windows |
 | `uitest/pty_windows_test.go` | Windows |
+| `uitest/probe319_windows_test.go` | Windows |
 | `ui/testdata/ptyprog/utf8_windows.go` | Windows |
 
 The code files read the terminal: whether it draws UTF-8, how `$PAGER` is split into words, which shell started the program, and the table Windows uses to fit a character into a code page. The test files send signals, ask for `/bin/sh`, or check what only Windows does. Programs run at a terminal are tested on a Unix pty and on a Windows ConPTY. The look has not yet been checked at a native Windows console, so this page does not promise it.

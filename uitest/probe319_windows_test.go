@@ -1,33 +1,35 @@
-package ui
+package uitest
 
-// A probe, on a throwaway branch: where a stuck wait's time goes after the kill. It
-// fails on every run by design, so ui-race-windows prints each run's steps.
+// A probe, on a throwaway branch: where a stuck wait's time goes after the kill, step by step through Wait's
+// Windows path (the process reaped, the ConPTY closed, the output read to its end). It fails on every run by
+// design, so the repeat job prints each run's steps.
 
 import (
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/birdtable/go-console/uitest"
+	"github.com/charmbracelet/x/xpty"
 )
 
 func TestProbe319StuckWaitSteps(t *testing.T) {
 	t.Parallel()
-	exe, err := ptyProgram()
-	if err != nil {
-		t.Fatal(err)
+	exe := filepath.Join(t.TempDir(), "ptyprog.exe")
+	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", exe, "../ui/testdata/ptyprog").CombinedOutput(); err != nil {
+		t.Fatalf("go build ptyprog: %v: %s", err, out)
 	}
 	cmd := exec.CommandContext(t.Context(), exe)
 	cmd.Env = []string{"TERM=xterm-256color", "LANG=C.UTF-8", "PTYPROG=menu"}
-	p, err := uitest.StartPty(t.Context(), cmd, 60, 50, false)
+	p, err := StartPty(t.Context(), cmd, 60, 50, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer p.Close()
-	if _, ok := p.WaitFor(ptyPatience, func(s string, _ time.Duration) bool { return strings.Contains(s, "What now?") }); !ok {
+	if _, ok := p.WaitFor(20*time.Second, func(s string, _ time.Duration) bool { return strings.Contains(s, "What now?") }); !ok {
 		t.Fatalf("the menu never showed:\n%s", p.Screen())
 	}
 
@@ -39,7 +41,6 @@ func TestProbe319StuckWaitSteps(t *testing.T) {
 		defer mu.Unlock()
 		steps = append(steps, fmt.Sprintf("%8.3fs %s", time.Since(start).Seconds(), s))
 	}
-	p.SetProbe(mark)
 
 	// The scheduler's lateness while the wait runs: a 10ms sleep, the most it overshot.
 	stop := make(chan struct{})
@@ -59,9 +60,19 @@ func TestProbe319StuckWaitSteps(t *testing.T) {
 		}
 	}()
 
-	const short = 200 * time.Millisecond
-	done := make(chan int, 1)
-	go func() { done <- p.Wait() }()
+	// Wait's Windows path, its steps marked.
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = xpty.WaitProcess(p.ctx, p.cmd)
+		mark("WaitProcess returned")
+		_ = p.pty.Close()
+		mark("pty.Close returned")
+		<-p.read
+		mark("read ended")
+	}()
+
+	const short, grace = 200 * time.Millisecond, 5 * time.Second
 	outcome := ""
 	select {
 	case <-done:
@@ -72,16 +83,14 @@ func TestProbe319StuckWaitSteps(t *testing.T) {
 		mark("Kill returned")
 		select {
 		case <-done:
-			mark("Wait returned")
 			outcome = "exit"
-		case <-time.After(killGrace):
-			mark("killGrace timer fired")
+		case <-time.After(grace):
+			mark("grace timer fired")
 			outcome = "grace ran out"
 			select {
 			case <-done:
-				mark("Wait returned, after the grace")
 			case <-time.After(60 * time.Second):
-				mark("Wait still stuck 60s after the grace")
+				mark("still stuck 60s after the grace")
 			}
 		}
 	}
