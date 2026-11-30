@@ -4,15 +4,18 @@
 // SIGTERM elsewhere) once READY is seen, and reads CANCELLED and the failed ending's non-zero code back.
 //
 // After CANCELLED it prints "STOPPED <signal>" when ui.Stopped says a signal ended the context, "STOPPED none" when
-// not. Given the word again, it then waits for a line on its standard input, so a test can send a second stop while
-// the command still runs, and prints "AGAIN <signal>" with what ui.Stopped says then.
+// not. Given the word again, it then waits for a second os.Interrupt while the command still runs, and prints
+// "AGAIN <signal>" with what ui.Stopped says then. It listens for that second one itself, from before STOPPED is
+// printed: a Ctrl+Break reaches a process on a thread of its own, after GenerateConsoleCtrlEvent has returned, so
+// without that wait the command could return, and ui.Main stop listening, before the second break arrived, and the
+// break would then end the process with Windows' default handler.
 package main
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"os"
+	"os/signal"
 
 	"github.com/birdtable/go-run/exit"
 	"github.com/spf13/cobra"
@@ -43,9 +46,15 @@ func main() {
 			fmt.Println("READY")
 			<-c.Context().Done()
 			fmt.Println("CANCELLED")
+			again := len(args) == 1 && args[0] == "again"
+			second := make(chan os.Signal, 1)
+			if again {
+				signal.Notify(second, os.Interrupt) // before STOPPED, which is the test's word to send the second one
+				defer signal.Stop(second)
+			}
 			fmt.Println("STOPPED", stopped(c.Context()))
-			if len(args) == 1 && args[0] == "again" {
-				_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+			if again {
+				<-second
 				fmt.Println("AGAIN", stopped(c.Context()))
 			}
 			return c.Context().Err()
