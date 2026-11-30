@@ -114,7 +114,7 @@ jobs:
   # Red on any skip too, as the test job is: a row that skips on Windows proves nothing there.
   ui-race-windows:
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     env:
       GOFLAGS: -mod=mod
       GOPROXY: https://proxy.golang.org
@@ -130,12 +130,14 @@ jobs:
           go-version-file: go.mod
           cache: false
       - name: ui under -race, 20 runs
+        env:
+          GOTRACEBACK: all
         run: |
           if [ "$(go env CGO_ENABLED)" != 1 ]; then
             echo "the race detector is off on this runner"
             exit 1
           fi
-          go test -json -race -shuffle=on -count=20 -timeout 30m ./ui > "$RUNNER_TEMP/ui-20.json" || status=$?
+          go test -json -race -shuffle=on -count=20 -timeout 32m ./ui > "$RUNNER_TEMP/ui-20.json" || status=$?
           events="$RUNNER_TEMP/ui-20.json"
           count() { jq -R -n --arg a "$1" '[inputs | fromjson? | select(.Test != null and .Action == $a)] | length' "$events" | tr -d '\r'; }
           passed=$(count pass)
@@ -144,7 +146,7 @@ jobs:
           # Each failed or skipped run of a test is printed whole, its t.Fatalf screen included: the output of
           # the run that failed, from its own "run" event, and not the 19 that passed under the same name. A
           # test that never ended is printed too: when -timeout ends the binary, its panic, with the tests still
-          # running and every goroutine, is output of those tests, and they get no fail event.
+          # running and every goroutine, is output of those tests, and they get no fail event. -timeout is 32m (a green run takes 22 to 27 minutes), under the job's 45m, with GOTRACEBACK=all, so a hung binary dumps every goroutine before the runner kills it. The package's own output (that dump included) is printed whole, and the raw output is uploaded.
           jq -R -n -r 'reduce (inputs | fromjson? | select(.Test != null)) as $e ({buf: {}, out: []};
               ($e.Package + " " + $e.Test) as $k
               | if $e.Action == "run" then .buf[$k] = []
@@ -153,13 +155,20 @@ jobs:
                 elif $e.Action == "pass" then del(.buf[$k])
                 else . end)
             | .out + [.buf | to_entries[] | select(.value | length > 0) | .key + " did not end:\n" + (.value | join(""))] | join("")' "$events" | tr -d '\r'
-          jq -R -n -r '[inputs | fromjson? | select(.Test == null and (.Action == "fail" or (.Action == "output" and (.Output | test("panic: test timed out")))))] | .[] | .Package + " " + (.Output // .Action)' "$events" | tr -d '\r'
+          jq -R -n -r '[inputs | fromjson? | select(.Test == null and (.Action == "fail" or .Action == "output"))] | .[] | .Package + " " + (.Output // .Action)' "$events" | tr -d '\r'
           line="ui -race x20: $passed passed, $failed failed, $skipped skipped (exit ${status:-0})"
           echo "$line"
           echo "$line" >> "$GITHUB_STEP_SUMMARY"
           if [ "${status:-0}" -ne 0 ] || [ "$failed" -ne 0 ] || [ "$skipped" -ne 0 ] || [ "$passed" -eq 0 ]; then
             exit 1
           fi
+      - name: raw go test output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-20-json
+          path: ${{ runner.temp }}/ui-20.json
+          if-no-files-found: warn
 
   # By hand only, given a -run pattern: that pattern on Windows, count times in a row under the race detector, as
   # one run whose counts say how many of the repeats passed. Red on any failure, on any skip, and on a pattern that
