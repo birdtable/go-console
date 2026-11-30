@@ -64,7 +64,11 @@ func waitPty(t *testing.T, p *uitest.Pty, cmd *exec.Cmd) int {
 // output or the kill itself. Both timers are armed at the start and the kill runs on its own goroutine, so none of
 // them waits for another.
 func waitWithin(p *uitest.Pty, cmd *exec.Cmd, d time.Duration) (int, error) {
-	return boundedWait(p.Wait, func() { _ = cmd.Process.Kill() }, d)
+	code, err := boundedWait(p.Wait, func() { _ = cmd.Process.Kill() }, d)
+	if err != nil {
+		err = fmt.Errorf("%w; PROBE stage of Wait: %s", err, p.WaitStage())
+	}
+	return code, err
 }
 
 // boundedWait is waitWithin on any wait and kill. The goroutine of wait is left to end on its own: p.Wait ends once
