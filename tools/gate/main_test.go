@@ -22,12 +22,28 @@ func TestATierIsHeldToTheRowOfItsHost(t *testing.T) {
 		{"a Linux session, release", "release", "linux", "amd64", false, "release-budget-session"},
 		{"a Windows session, release", "release", "windows", "amd64", false, "release-budget-session"},
 		{"a Linux session, pre-push has no row", "pre-push", "linux", "amd64", false, ""},
-		{"a hosted runner has no row", "release", "linux", "amd64", true, ""},
+		{"a hosted macOS runner, release has no row", "release", "darwin", "arm64", true, ""},
+		{"a hosted macOS runner, pre-commit has no row", "pre-commit", "darwin", "arm64", true, ""},
+		{"a hosted macOS runner, pre-push has no row", "pre-push", "darwin", "arm64", true, ""},
+		{"a hosted Linux runner, release has no row", "release", "linux", "amd64", true, ""},
+		{"a hosted Windows runner, release has no row", "release", "windows", "amd64", true, ""},
 		{"another kind of host has no row", "release", "linux", "arm64", false, ""},
 	} {
 		if got := row(c.tier, "Darwin-arm64", c.goos, c.goarch, c.hosted); got != c.want {
 			t.Errorf("%s: row %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+// What it costs when this fails: a hosted runner's tier passes with no word on why no budget held it, so a budget
+// that went missing on a Mac or a session looks the same as one that was never meant to apply.
+func TestTheLineForNoBudgetSaysWhy(t *testing.T) {
+	t.Parallel()
+	if got := noBudget("release", true); !strings.Contains(got, "no budget on a hosted runner (GITHUB_ACTIONS is set), whose job's timeout holds it") {
+		t.Errorf("a hosted runner's line is %q", got)
+	}
+	if got := noBudget("release", false); !strings.Contains(got, "no budget for this kind of host") {
+		t.Errorf("another host's line is %q", got)
 	}
 }
 
