@@ -14,7 +14,6 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/charmbracelet/x/vt"
@@ -31,17 +30,16 @@ const endMark = "\x1b]9999;go-console-end\a"
 
 // A Pty is a command started at a pty, its output read into a screen.
 type Pty struct {
-	ctx   context.Context
-	pty   xpty.Pty
-	cmd   *exec.Cmd
-	mu    sync.Mutex // guards em and last: the emulator is not safe to read while it is written
-	em    *vt.Emulator
-	last  time.Time
-	read  chan struct{} // closed when the output has been read to its end
-	wire  *wire         // what is written at the pty: the keys sent and the screen's answers
-	log   *os.File      // PtyLog: every read and write with its time, for a run read afterwards
-	keep  bool          // PtyScrollback was given
-	stage atomic.Value  // PROBE: the stage of Wait
+	ctx  context.Context
+	pty  xpty.Pty
+	cmd  *exec.Cmd
+	mu   sync.Mutex // guards em and last: the emulator is not safe to read while it is written
+	em   *vt.Emulator
+	last time.Time
+	read chan struct{} // closed when the output has been read to its end
+	wire *wire         // what is written at the pty: the keys sent and the screen's answers
+	log  *os.File      // PtyLog: every read and write with its time, for a run read afterwards
+	keep bool          // PtyScrollback was given
 }
 
 // wire is what is written at the pty, in the order it came, in a queue its writers never wait on: a program that
@@ -254,17 +252,13 @@ func (p *Pty) WaitFor(timeout time.Duration, ok func(screen string, idle time.Du
 // Wait waits for the program to exit and for all it wrote to be read, and returns its exit code, or -1 when its
 // context or a signal ended it.
 func (p *Pty) Wait() int {
-	p.mark("WaitProcess")
 	err := xpty.WaitProcess(p.ctx, p.cmd)
-	p.mark("pty.Close or endMark")
 	if u, ok := p.pty.(*xpty.UnixPty); ok {
 		_, _ = u.Slave().WriteString(endMark) // the parent holds the slave so a child that exited at once leaves its output to read
 	} else { // a ConPTY gives no end of output while it is open: closing it flushes its last frame, and the reader, on its own copy of the pipe, reads to the end
 		_ = p.pty.Close()
 	}
-	p.mark("read to its end")
 	<-p.read
-	p.mark("returned")
 	if ee, ok := errors.AsType[*exec.ExitError](err); ok {
 		return ee.ExitCode()
 	}
@@ -272,15 +266,6 @@ func (p *Pty) Wait() int {
 		return -1
 	}
 	return 0
-}
-
-// PROBE (not for merge): the stage Wait is in, and when it entered it.
-func (p *Pty) mark(s string) { p.stage.Store(s + " since " + time.Now().Format("15:04:05.000000")) }
-
-// WaitStage is the probe's reading of the stage.
-func (p *Pty) WaitStage() string {
-	s, _ := p.stage.Load().(string)
-	return s + ", read at " + time.Now().Format("15:04:05.000000")
 }
 
 // Close ends the program if it is still running and closes the pty.

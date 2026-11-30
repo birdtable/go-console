@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/pprof"
 	"strconv"
 	"strings"
 	"sync"
@@ -65,8 +66,16 @@ func waitPty(t *testing.T, p *uitest.Pty, cmd *exec.Cmd) int {
 // them waits for another.
 func waitWithin(p *uitest.Pty, cmd *exec.Cmd, d time.Duration) (int, error) {
 	code, err := boundedWait(p.Wait, func() { _ = cmd.Process.Kill() }, d)
-	if err != nil {
-		err = fmt.Errorf("%w; PROBE stage of Wait: %s", err, p.WaitStage())
+	if err != nil { // PROBE: where the goroutines of uitest are, as they stand when the grace has run out
+		var b bytes.Buffer
+		_ = pprof.Lookup("goroutine").WriteTo(&b, 2)
+		var keep []string
+		for _, g := range strings.Split(b.String(), "\n\n") {
+			if strings.Contains(g, "go-console/uitest.") || strings.Contains(g, "x/xpty.") {
+				keep = append(keep, g)
+			}
+		}
+		err = fmt.Errorf("%w; PROBE goroutines of uitest at %s:\n%s", err, time.Now().Format("15:04:05.000000"), strings.Join(keep, "\n\n"))
 	}
 	return code, err
 }
