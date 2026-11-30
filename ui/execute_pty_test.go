@@ -65,7 +65,7 @@ func waitPty(t *testing.T, p *uitest.Pty, cmd *exec.Cmd) int {
 // output or the kill itself. Both timers are armed at the start and the kill runs on its own goroutine, so none of
 // them waits for another.
 func waitWithin(p *uitest.Pty, cmd *exec.Cmd, d time.Duration) (int, error) {
-	code, err := boundedWait(p.Wait, func() { _ = cmd.Process.Kill() }, d)
+	code, _, err := boundedWait(p.Wait, func() { _ = cmd.Process.Kill() }, d)
 	if err != nil { // PROBE: where the goroutines of uitest are, as they stand when the grace has run out
 		var b bytes.Buffer
 		_ = pprof.Lookup("goroutine").WriteTo(&b, 2)
@@ -83,7 +83,10 @@ func waitWithin(p *uitest.Pty, cmd *exec.Cmd, d time.Duration) (int, error) {
 // boundedWait is waitWithin on any wait and kill. The goroutine of wait is left to end on its own: p.Wait ends once
 // the program is dead and the test's p.Close has closed the pty, which ends its read, so a test that returns
 // early leaves nothing behind it for longer than that.
-func boundedWait(wait func() int, kill func(), d time.Duration) (int, error) {
+//
+// The second result is the instant the grace timer was seen to fire, zero when it did not: a caller judges the return
+// against it, so a runner that starves the timer is told from a return that lags its own timer.
+func boundedWait(wait func() int, kill func(), d time.Duration) (int, time.Time, error) {
 	start := time.Now()
 	deadline, grace := time.NewTimer(d), time.NewTimer(d+killGrace)
 	defer deadline.Stop()
@@ -92,7 +95,7 @@ func boundedWait(wait func() int, kill func(), d time.Duration) (int, error) {
 	go func() { done <- wait() }()
 	select {
 	case code := <-done:
-		return code, nil
+		return code, time.Time{}, nil
 	case <-deadline.C:
 	}
 	deadlineLate := time.Since(start) - d
@@ -104,8 +107,9 @@ func boundedWait(wait func() int, kill func(), d time.Duration) (int, error) {
 	}()
 	select {
 	case <-done: // the state is written before p.Close reads it
-		return -1, fmt.Errorf("after %v the program at the pty had not exited: %w", d, context.DeadlineExceeded)
+		return -1, time.Time{}, fmt.Errorf("after %v the program at the pty had not exited: %w", d, context.DeadlineExceeded)
 	case <-grace.C:
+		firedAt := time.Now()
 		// What the red says of its own time, so a late one tells a blocked kill from a starved process: how long
 		// the kill took, and how late each timer fired against its schedule.
 		took := "had not returned"
@@ -114,8 +118,8 @@ func boundedWait(wait func() int, kill func(), d time.Duration) (int, error) {
 			took = k.String()
 		default:
 		}
-		return -1, fmt.Errorf("after %v the output of the program at the pty was not read to its end (kill took %s; deadline timer fired %v late, grace timer %v late): %w",
-			d, took, deadlineLate, time.Since(start)-d-killGrace, context.DeadlineExceeded)
+		return -1, firedAt, fmt.Errorf("after %v the output of the program at the pty was not read to its end (kill took %s; deadline timer fired %v late, grace timer %v late): %w",
+			d, took, deadlineLate, firedAt.Sub(start)-d-killGrace, context.DeadlineExceeded)
 	}
 }
 
@@ -123,18 +127,23 @@ func boundedWait(wait func() int, kill func(), d time.Duration) (int, error) {
 // names the read, the kill and both timers, and the goroutine it started ends once the wait does and the kill is let go.
 //
 // What it costs when this fails: a stuck pty test holds its run for longer than its deadline, as one did for 10.9 s.
+//
+// The bound it checks is that the call returns when its grace timer fires: the return is judged against the instant
+// the timer fired, with a fixed slack. A runner that starves the timer (main's push run read 7.2 s late under 20 race
+// runs in parallel) is not a bound that does not hold; the red prints the timers' own lateness and the wall clock, so
+// the two can be told apart, and a return that lags its own timer is still red.
 func TestAWaitThatNeverEndsReturnsWithinItsDeadlinePlusTheGrace(t *testing.T) {
 	t.Parallel()
 	stuck, release, ended, killed := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
 	const short = 100 * time.Millisecond
 	start := time.Now()
-	code, err := boundedWait(func() int { defer close(ended); <-stuck; return 0 }, func() { defer close(killed); <-release }, short)
-	took := time.Since(start)
-	if took > short+killGrace+time.Second {
-		t.Errorf("a wait of %v took %v", short, took)
-	}
+	code, firedAt, err := boundedWait(func() int { defer close(ended); <-stuck; return 0 }, func() { defer close(killed); <-release }, short)
+	returned := time.Now()
 	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "not read to its end") || !strings.Contains(err.Error(), "kill took had not returned") || !strings.Contains(err.Error(), "deadline timer fired") || code != -1 {
 		t.Fatalf("a wait of %v that never ends gave %d, %v: want -1 and a red that names the read, the kill and both timers", short, code, err)
+	}
+	if lag := returned.Sub(firedAt); lag > time.Second {
+		t.Errorf("a wait of %v returned %v after its grace timer fired (wall clock %v from the start, limit %v after the timer): %v", short, lag, returned.Sub(start), time.Second, err)
 	}
 	close(stuck)
 	close(release)
