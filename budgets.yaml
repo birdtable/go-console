@@ -1,11 +1,9 @@
 # Each tier's budget, in seconds, held over any ratio of the floor.
 # The floor is the least of three runs of the tier on a quiet host of the kind named below.
 # A tier that runs past its budget fails. On a long-run host (Linux or Windows, x86-64) the budget is the
-# one named for it; on another kind of host no budget is known and none applies. The release run on a hosted
-# runner (GITHUB_ACTIONS set), on every system, is held to release-budget-ci, and by the 20-minute timeout of its job.
-# release-budget-ci is 480, set once from the first release-tier run at 33ad513, whose steps took 332 s on Linux,
-# 400 s on Windows and 189 s on macOS. The tier took 151 s on macOS (judged, at load 21.8 on 5 CPUs); the 38 s the
-# macOS step spent beside it puts the tier at about 360 s on Windows, the largest, and 290 s on Linux. 480 is a third over 360.
+# one named for it; on another kind of host no budget is known and none applies. A hosted runner (GITHUB_ACTIONS
+# set) has no budget on any system, and its job's 20-minute timeout holds the release run: the first release-tier run,
+# at 33ad513, took 332 s on Linux, 400 s on Windows and 189 s on macOS, and hosted macOS is not the named host below.
 # The Taskfile reads this file with awk, so the shape is narrow: a comment line, or a key, a colon and a number.
 # The pre-push tier is judged by pre-push-cpu, its CPU time, user plus system (hatch budget --cpu);
 # its wall row, pre-push-budget, is only hatch's hang guard: a push still running at ten times it is killed.
@@ -32,4 +30,3 @@ pre-push-cpu: 150
 release-floor: 9
 release-budget: 15
 release-budget-session: 60
-release-budget-ci: 480

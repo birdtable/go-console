@@ -356,7 +356,7 @@ func cpuTier(ctx context.Context, members []string, since, loadBefore string, st
 		if code := runMembers(ctx, members, stdout, stderr); code != 0 {
 			return fail(stderr, "gate: "+name+": a member failed")
 		}
-		return say(stdout, stderr, fmt.Sprintf("%s: no budget for this kind of host (%s), so none applies", name, hostKind(runtime.GOOS, runtime.GOARCH)))
+		return say(stdout, stderr, noBudget(name, hosted))
 	}
 	self, err := os.Executable()
 	if err != nil {
@@ -480,20 +480,28 @@ func key(budgets, name string) string {
 	return ""
 }
 
-// row is the row of budgets.yaml a tier is held to on this kind of host, or "" where none applies. A release on a
-// hosted runner, on every system, is held to the CI row: a hosted macOS runner is not the named host, and its
-// time is nothing like the Mac's. The host named there is held to its tier row. A release session, Linux or
-// Windows on x86-64 that is not a hosted runner, is held to the session row; any other kind of host has none.
+// row is the row of budgets.yaml a tier is held to on this kind of host, or "" where none applies. A hosted runner
+// has none, on every system, checked first: a hosted macOS runner is not the named host, and its time is nothing
+// like the Mac's, so its job's timeout holds it. The host named there is held to its tier row. A release session,
+// Linux or Windows on x86-64, is held to the session row; any other kind of host has none.
 func row(tier, host, goos, goarch string, hosted bool) string {
 	switch {
-	case hosted && tier == "release":
-		return tier + "-budget-ci"
+	case hosted:
+		return ""
 	case hostKind(goos, goarch) == host:
 		return tier + "-budget"
-	case (goos == "linux" || goos == "windows") && goarch == "amd64" && !hosted && tier == "release":
+	case (goos == "linux" || goos == "windows") && goarch == "amd64" && tier == "release":
 		return tier + "-budget-session"
 	}
 	return ""
+}
+
+// noBudget is the line a tier prints where no row applies, and says why.
+func noBudget(tier string, hosted bool) string {
+	if hosted {
+		return tier + ": no budget on a hosted runner (GITHUB_ACTIONS is set), whose job's timeout holds it"
+	}
+	return fmt.Sprintf("%s: no budget for this kind of host (%s), so none applies", tier, hostKind(runtime.GOOS, runtime.GOARCH))
 }
 
 // budget is task budget: hatch holds the tier's elapsed seconds, from since, to its row of budgets.yaml. Which row
@@ -507,7 +515,7 @@ func budget(ctx context.Context, tier, since, loadBefore string, stdout, stderr 
 	hosted := os.Getenv("GITHUB_ACTIONS") != ""
 	r := row(tier, key(string(b), "host"), runtime.GOOS, runtime.GOARCH, hosted)
 	if r == "" {
-		return say(stdout, stderr, fmt.Sprintf("%s: no budget for this kind of host (%s), so none applies", tier, hostKind(runtime.GOOS, runtime.GOARCH)))
+		return say(stdout, stderr, noBudget(tier, hosted))
 	}
 	args := []string{
 		"tool", "-modfile=tools/hatch.mod", "hatch", "budget",
