@@ -50,8 +50,13 @@ func applyRunOn(t *testing.T, term Terminal, flags Flags, msgs Messages, args ..
 	fix.Flags().StringSlice("tag", nil, "tags")
 	fix.Flags().String("token", "", "a token")
 	fix.Flags().String("from-env", os.Getenv("APPLY_TEST_FROM_ENV"), "read from the environment")
-	if err := Secret(fix, "token"); err != nil {
-		t.Fatal(err)
+	fix.Flags().String("pass", "", "an optional-value secret")
+	fix.Flags().Lookup("pass").NoOptDefVal = "ask"
+	fix.Flags().StringSlice("key", nil, "secret keys")
+	for _, name := range []string{"token", "pass", "key"} {
+		if err := Secret(fix, name); err != nil {
+			t.Fatal(err)
+		}
 	}
 	show := &cobra.Command{Use: "show", Short: "show things", RunE: func(*cobra.Command, []string) error {
 		return run.End(houseEnds().Done("showed"))
@@ -256,6 +261,21 @@ func TestAFlagMarkedSecretIsNeverInTheLineAndTheOfferKeepsItsValue(t *testing.T)
 	}
 	if err := Secret(&cobra.Command{Use: "x"}, "nope"); err == nil {
 		t.Fatal("Secret accepted a flag the command does not have")
+	}
+}
+
+// A secret flag that takes its value in the same word (--pass=value), and one given more than once, are placeholders too.
+func TestASecretFlagTypedWithItsValueInTheSameWordOrRepeatedIsNeverInTheLine(t *testing.T) { //nolint:paralleltest // serial: Execute sets the process's streams.
+	const planted = "s3cr3t-value-0042"
+	out, run, line := applyRun(t, applyFlags(), applyMessages(), "fix", "--pass="+planted, "--key", planted+"a", "--key", planted+"b")
+	if strings.Contains(out, planted) || strings.Contains(line, planted) {
+		t.Fatalf("the secret is on a stream (line %q):\n%s", line, out)
+	}
+	if want := `prog fix --key '<key>' --key '<key>' '--pass=<pass>' --apply`; line != want {
+		t.Fatalf("ApplyLine = %q, want %q", line, want)
+	}
+	if got := strings.Join(run.applyArgv(false), " "); !strings.Contains(got, "--pass="+planted) || !strings.Contains(got, "--key "+planted+"b") {
+		t.Fatalf("the words the offer runs lost a typed value: %q", got)
 	}
 }
 

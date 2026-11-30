@@ -138,11 +138,7 @@ func (s *Session) applyArgv(redact bool) []string {
 		if v, ok := f.Value.(boolValue); ok && v.of == s && (f.Name == s.flags.JSON || f.Name == s.flags.Apply) {
 			return
 		}
-		words := flagWords(f)
-		if redact && secret(f) && len(words) > 1 {
-			words = []string{words[0], "<" + f.Name + ">"}
-		}
-		argv = append(argv, words...)
+		argv = append(argv, flagWords(f, redact && secret(f))...)
 	})
 	argv = append(argv, dashed(s.flags.Apply))
 	if slices.ContainsFunc(t.args, func(a string) bool { return strings.HasPrefix(a, "-") }) {
@@ -152,12 +148,16 @@ func (s *Session) applyArgv(redact bool) []string {
 }
 
 // flagWords is f as typed: its name alone for a flag given with no value, its name and value, once for each of a
-// repeated flag's values.
-func flagWords(f *pflag.Flag) []string {
+// repeated flag's values. With hide, every value is the flag's placeholder, in the form it was typed in.
+func flagWords(f *pflag.Flag, hide bool) []string {
 	name := "--" + f.Name
+	holder := "<" + f.Name + ">"
 	if sv, ok := f.Value.(pflag.SliceValue); ok {
 		var words []string
 		for _, v := range sv.GetSlice() {
+			if hide {
+				v = holder
+			}
 			words = append(words, name, v)
 		}
 		return words
@@ -166,6 +166,10 @@ func flagWords(f *pflag.Flag) []string {
 	switch {
 	case f.NoOptDefVal != "" && v == f.NoOptDefVal:
 		return []string{name}
+	case hide && f.NoOptDefVal != "":
+		return []string{name + "=" + holder}
+	case hide:
+		return []string{name, holder}
 	case f.NoOptDefVal != "":
 		return []string{name + "=" + v}
 	}
