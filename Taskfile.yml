@@ -73,11 +73,11 @@ tasks:
 
   size:
     silent: true
-    desc: print the non-test Go lines of the module, and fail above the ceiling of 8427
+    desc: print the non-test Go lines of the module, and fail above the ceiling of 8761
     cmds:
       # The measure and its exclusions are tools/gate's: every *.go file git knows that is not
       # *_test.go, outside tools/, ui/testdata and uitest/golden.
-      - cmd: go tool gate size 8427
+      - cmd: go tool gate size 8761
         timeout: 2m
 
   api:
@@ -145,11 +145,11 @@ tasks:
     # A push lets go test reuse the result of a package whose files did not change, which
     # -count=1 and -shuffle=on both prevent; the release tier and the group run keep -race -shuffle=on -count=1.
     cmds:
-      - cmd: go tool gate tier pre-push fmt build vet secrets vet-systems lint test:CACHED=1 tidy size:8427 apigate marks contract
+      - cmd: go tool gate tier pre-push fmt build vet secrets vet-systems lint test:CACHED=1 tidy size:8761 apigate marks contract
         timeout: 30m
 
   release:
     desc: "the tier that runs on a tag: the pre-push members, the module graph verified, and the pty help bound"
     cmds:
-      - cmd: go tool gate tier release fmt build vet secrets vet-systems lint test tidy size:8427 apigate marks contract verify help-pty
+      - cmd: go tool gate tier release fmt build vet secrets vet-systems lint test tidy size:8761 apigate marks contract verify help-pty
         timeout: 30m

@@ -1,0 +1,3 @@
+kind: Added
+body: 'uitest.SVG draws a screen as an SVG terminal window, uitest/uisvg gives it a ui theme''s light halves, and golden.FileIn compares a file in a folder other than testdata.'
+time: 2026-11-30T10:30:00.000000+00:00
