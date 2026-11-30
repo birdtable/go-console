@@ -70,7 +70,7 @@ func applyFlags() Flags {
 	return f
 }
 
-func TestADryRunOfACommandThatWritesEndsOnTheLineThatAppliesIt(t *testing.T) {
+func TestADryRunOfACommandThatWritesEndsOnTheLineThatAppliesIt(t *testing.T) { //nolint:paralleltest // serial: Execute sets the process's streams.
 	out, run, line := applyRun(t, applyFlags(), applyMessages(), "fix", "--name", "a b", "--loud", "--tag", "x", "--tag", "y", "--", "one", "-two")
 	_ = out
 	want := `prog fix --loud --name 'a b' --tag x --tag y --apply -- one -two`
@@ -259,7 +259,7 @@ func TestAFlagMarkedSecretIsNeverInTheLineAndTheOfferKeepsItsValue(t *testing.T)
 	}
 }
 
-func TestOnlyAFlagTheRunSetIsInTheLine(t *testing.T) { //nolint:paralleltest // serial: Execute sets the process's streams.
+func TestOnlyAFlagTheRunSetIsInTheLine(t *testing.T) {
 	t.Setenv("APPLY_TEST_FROM_ENV", "from-the-environment")
 	out, _, line := applyRun(t, applyFlags(), applyMessages(), "fix")
 	if strings.Contains(line, "from-the-environment") || strings.Contains(out, "from-the-environment") {

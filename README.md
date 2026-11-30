@@ -162,6 +162,9 @@ go-console builds and is tested on Linux, macOS and Windows. These files are the
 | `ui/mainsignal_unix_test.go` | Unix |
 | `ui/mainsignal_windows_test.go` | Windows |
 | `ui/quoter_sh_test.go` | every system but Windows |
+| `ui/apply_sh_unix_test.go` | Unix |
+| `ui/apply_exe_unix_test.go` | Unix |
+| `ui/apply_exe_windows_test.go` | Windows |
 | `shell/powershell_windows_test.go` | Windows |
 | `shell/cmd_windows_test.go` | Windows |
 | `shell/bestfit_windows_test.go` | Windows |
