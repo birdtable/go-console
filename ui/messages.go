@@ -73,10 +73,7 @@ func WithMessages(m Messages) SessionOption {
 	return func(s *Session) { s.msgs, s.hasMsgs = m, true }
 }
 
-// missing is the name of the first field of m left empty, or "".
-func (m Messages) missing() string { return m.missingWith(true) }
-
-// missingWith is missing, leaving the apply words out when apply is false: a program that names no apply flag needs none.
+// missingWith is the name of the first field of m left empty, or "", leaving the apply words out when apply is false: a program that names no apply flag needs none.
 func (m Messages) missingWith(apply bool) string {
 	v := reflect.ValueOf(m)
 	for i := range v.NumField() {

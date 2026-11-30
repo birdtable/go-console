@@ -70,7 +70,7 @@ func applyFlags() Flags {
 	return f
 }
 
-func TestADryRunOfACommandThatWritesEndsOnTheLineThatAppliesIt(t *testing.T) { //nolint:paralleltest // serial: Execute sets the process's streams.
+func TestADryRunOfACommandThatWritesEndsOnTheLineThatAppliesIt(t *testing.T) {
 	out, run, line := applyRun(t, applyFlags(), applyMessages(), "fix", "--name", "a b", "--loud", "--tag", "x", "--tag", "y", "--", "one", "-two")
 	_ = out
 	want := `prog fix --loud --name 'a b' --tag x --tag y --apply -- one -two`

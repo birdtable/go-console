@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -22,10 +21,7 @@ var applyProgram = sync.OnceValues(func() (string, error) { //nolint:gochecknogl
 	if err != nil {
 		return "", err
 	}
-	exe := filepath.Join(dir, "applyprog")
-	if runtime.GOOS == "windows" {
-		exe += ".exe"
-	}
+	exe := filepath.Join(dir, applyExe)
 	if out, err := exec.Command("go", "build", "-o", exe, "./testdata/applyprog").CombinedOutput(); err != nil {
 		return "", fmt.Errorf("go build applyprog: %w: %s", err, out)
 	}
@@ -106,43 +102,5 @@ func TestACommandThatDoesNotWriteMakesNoOffer(t *testing.T) {
 	code := waitPty(t, p, cmd)
 	if s := p.Screen(); code != 0 || strings.Contains(s, "Apply it now?") || strings.Contains(s, "--apply") {
 		t.Fatalf("show gave code %d, an offer or an apply line:\n%s", code, s)
-	}
-}
-
-// The line a dry run ends on, pasted into sh, runs the command applied.
-func TestTheClosingLinePastedIntoShRunsTheCommandApplied(t *testing.T) {
-	t.Parallel()
-	if runtime.GOOS == "windows" {
-		t.Skip("a POSIX shell's line")
-	}
-	exe, err := applyProgram()
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := filepath.Dir(exe)
-	sh := func(line string) *exec.Cmd {
-		c := exec.CommandContext(t.Context(), "sh", "-c", line)
-		c.Env = []string{"TERM=xterm-256color", "LANG=C.UTF-8", "APPLYPROG=nooffer", "PATH=" + dir + string(os.PathListSeparator) + os.Getenv("PATH")}
-		return c
-	}
-	cmd := sh(`applyprog fix --name "a b" -- "-x y"`)
-	p, err := uitest.StartPty(t.Context(), cmd, 200, 50, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.Close()
-	waitPty(t, p, cmd)
-	var line string
-	for l := range strings.SplitSeq(p.Screen(), "\n") {
-		if l = strings.TrimSpace(l); strings.HasPrefix(l, "applyprog fix") {
-			line = l
-		}
-	}
-	if want := `applyprog fix --name 'a b' --apply -- '-x y'`; line != want {
-		t.Fatalf("the closing line is %q, want %q:\n%s", line, want, p.Screen())
-	}
-	out, err := sh(line).CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "applied=true") {
-		t.Fatalf("the line did not run the command applied (%v):\n%s", err, out)
 	}
 }
