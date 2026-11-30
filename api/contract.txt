@@ -1,4 +1,8 @@
 measure	TestContrastRatioRows	all	ContrastRatio answers the WCAG ratio of two colours, from 1 for a colour against itself to 21 for black on white.
+measure	TestNearestCountsAKnownNameThatStartsWithGotAsOneEditAndBreaksATieAlphabetically	all	Nearest counts a known name that starts with a got of three runes or more as one edit, not two shorter, and a tie goes to the name that sorts first, in either order of known.
+measure	TestNearestLeavesKnownAsItWas	all	Nearest does not reorder or change the known slice it is given.
+measure	TestNearestOfNoKnownNamesIsNoneAndMinusOne	all	Nearest of no known names, nil or empty, is the empty name and -1.
+measure	TestNearestPicksTheFewestEditsAndCountsASwapAsOne	all	Nearest returns the known name with the fewest edits from got, a swap of two neighbouring runes counting as one and an equal name as none, by rune and not by byte.
 shell	TestQuoteCmdIsReadBackByCmdExe	windows	A line Quote writes for Cmd, run by cmd.exe itself, gives a native program the argv that was quoted.
 shell	TestQuoteMSYSIsThePOSIXLineBehindTheTwoAssignments	all	Quote in MSYS writes MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' and then the POSIX line, word for word, and the empty line for an empty argv.
 shell	TestQuoteMSYSLineGivesAProgramTheArgvInGitBash	windows	A line Quote writes for MSYS, run by the bash of Git for Windows, gives a native program the argv that was quoted, a word that starts with a slash among them.

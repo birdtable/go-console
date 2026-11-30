@@ -11,16 +11,18 @@ import (
 	"testing"
 )
 
-// measure is pure: the standard library and github.com/charmbracelet/x/ansi
+// measure is pure: the standard library, github.com/charmbracelet/x/ansi and
+// github.com/hbollon/go-edlib (the edit distance, itself standard library only)
 // are all its code imports, and it reads no environment and no file, at init
 // or otherwise.
 //
 // What it costs when this fails: a layer that took measure to stay pure takes
 // cobra, lipgloss or a writer set up from the environment with it, which is
 // what the package was made to avoid.
-func TestMeasureImportsOnlyTheStandardLibraryAndAnsi(t *testing.T) {
+func TestMeasureImportsOnlyTheStandardLibraryAnsiAndEdlib(t *testing.T) {
 	t.Parallel()
 	const ansiPath = "github.com/charmbracelet/x/ansi"
+	const edlibPath = "github.com/hbollon/go-edlib"
 	// What reads the environment, a file or a device, whether at init or later.
 	banned := []string{"os", "os/exec", "os/user", "io/fs", "io/ioutil", "embed", "syscall", "net", "plugin", "unsafe", "runtime/debug"}
 	files, err := filepath.Glob("*.go")
@@ -40,11 +42,11 @@ func TestMeasureImportsOnlyTheStandardLibraryAndAnsi(t *testing.T) {
 		for _, imp := range f.Imports {
 			p, _ := strconv.Unquote(imp.Path.Value)
 			switch {
-			case p == ansiPath:
+			case p == ansiPath, p == edlibPath:
 			case slices.Contains(banned, p):
 				t.Errorf("%s imports %s, which reads the environment, a file or a device", name, p)
 			case strings.Contains(strings.Split(p, "/")[0], "."):
-				t.Errorf("%s imports %s: measure takes the standard library and %s only", name, p, ansiPath)
+				t.Errorf("%s imports %s: measure takes the standard library, %s and %s only", name, p, ansiPath, edlibPath)
 			}
 		}
 		src, err := os.ReadFile(name)

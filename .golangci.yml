@@ -149,7 +149,7 @@ linters:
           list-mode: strict
           allow:
             - $gostd
-        # measure, the pure measures of text and colour, takes the standard library and the cell width of charmbracelet/x/ansi
+        # measure, the pure measures of text and colour, takes the standard library, the cell width of charmbracelet/x/ansi and the edit distance of hbollon/go-edlib
         # and does no I/O.
         measure-imports:
           files: ["**/measure/**", "!$test"]
@@ -157,6 +157,7 @@ linters:
           allow:
             - $gostd
             - github.com/charmbracelet/x/ansi
+            - github.com/hbollon/go-edlib
         # slot layer-rows end
         # arch.shared.8: the ban on each shared primitive's import outside its
         # owner is rendered from the project's shared registry, never written here.

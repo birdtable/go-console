@@ -73,5 +73,6 @@ layers:
     may: []
     external:
       - github.com/charmbracelet/x/ansi
-    holds: "pure text and colour measures: a column padded to display cells, the WCAG 2.1 relative luminance of a colour and the contrast ratio of two"
-    why: "a leaf of the standard library and x/ansi's cell width, with no I/O, so a layer that must stay pure takes the measures without taking ui and its cobra, lipgloss and session code"
+      - github.com/hbollon/go-edlib
+    holds: "pure text and colour measures: a column padded to display cells, the WCAG 2.1 relative luminance of a colour and the contrast ratio of two, and the known name nearest to a mistyped one"
+    why: "a leaf of the standard library and x/ansi's cell width and go-edlib's edit distance, with no I/O, so a layer that must stay pure takes the measures without taking ui and its cobra, lipgloss and session code"

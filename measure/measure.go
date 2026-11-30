@@ -1,8 +1,10 @@
 // Package measure holds the pure measures of text and colour: how many cells a
 // string fills and the column it is padded to, and the WCAG 2.1 relative
-// luminance of a colour and the contrast ratio of two. It is built on the
-// standard library and github.com/charmbracelet/x/ansi (StringWidth), adds the
-// column with its gap and the two WCAG formulas, and leaves every threshold, width
+// luminance of a colour and the contrast ratio of two, and the known name
+// nearest to a mistyped one. It is built on the standard library,
+// github.com/charmbracelet/x/ansi (StringWidth) and github.com/hbollon/go-edlib
+// (the edit distance), adds the column with its gap, the two WCAG formulas and
+// the pick of the nearest name, and leaves every threshold, width
 // and colour to the caller. It does no I/O: it reads no environment, file or
 // terminal, at init or at any other time, and imports nothing of Charm but ansi,
 // so a layer that must stay pure takes it without taking ui.
