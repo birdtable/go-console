@@ -21,17 +21,25 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    # task release holds its own commands to 30m; the job's 45m leaves room for the checkout and the module fetch
-    # above that, and above the release budget in budgets.yaml, so a slow runner is a red from the tier's own
-    # timeout and not a cancelled job with no failed step.
-    timeout-minutes: 45
+    # The 20 minutes are budgets.yaml's own line for the release run on a hosted runner, above the release budget. The
+    # tier runs at go's default -mod=readonly, as it does on a session, so a go.mod that is not tidy is a red.
+    timeout-minutes: 20
     env:
-      GOFLAGS: -mod=mod
       GOPROXY: https://proxy.golang.org
     defaults:
       run:
         shell: bash
     steps:
+      # The sha is held to a full commit id before anything is fetched, read through the environment and not an
+      # expression, so a branch, a tag or a short sha is refused and the run proves one fixed commit.
+      - name: sha is a full commit id
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          case "$SHA" in
+            *[!0-9a-f]*|"") echo "sha must be 40 lowercase hex digits"; exit 1 ;;
+          esac
+          if [ "${#SHA}" -ne 40 ]; then echo "sha must be 40 lowercase hex digits"; exit 1; fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.sha }}
