@@ -114,7 +114,7 @@ jobs:
   # Red on any skip too, as the test job is: a row that skips on Windows proves nothing there.
   ui-race-windows:
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     env:
       GOFLAGS: -mod=mod
       GOPROXY: https://proxy.golang.org
@@ -146,7 +146,7 @@ jobs:
           # Each failed or skipped run of a test is printed whole, its t.Fatalf screen included: the output of
           # the run that failed, from its own "run" event, and not the 19 that passed under the same name. A
           # test that never ended is printed too: when -timeout ends the binary, its panic, with the tests still
-          # running and every goroutine, is output of those tests, and they get no fail event. -timeout is 32m (a green run takes 22 to 27 minutes), under the job's 35m, with GOTRACEBACK=all, so a hung binary dumps every goroutine before the runner kills it. The package's own output (that dump included) is printed whole, and the raw output is uploaded.
+          # running and every goroutine, is output of those tests, and they get no fail event. -timeout is 32m (a green run takes 22 to 27 minutes), under the job's 45m, with GOTRACEBACK=all, so a hung binary dumps every goroutine before the runner kills it. The package's own output (that dump included) is printed whole, and the raw output is uploaded.
           jq -R -n -r 'reduce (inputs | fromjson? | select(.Test != null)) as $e ({buf: {}, out: []};
               ($e.Package + " " + $e.Test) as $k
               | if $e.Action == "run" then .buf[$k] = []
