@@ -70,7 +70,7 @@ func waitWithin(p *uitest.Pty, cmd *exec.Cmd, d time.Duration) (int, error) {
 		var b bytes.Buffer
 		_ = pprof.Lookup("goroutine").WriteTo(&b, 2)
 		var keep []string
-		for _, g := range strings.SplitSeq(b.String(), "\n\n") {
+		for g := range strings.SplitSeq(b.String(), "\n\n") {
 			if strings.Contains(g, "go-console/uitest.") || strings.Contains(g, "x/xpty.") {
 				keep = append(keep, g)
 			}
