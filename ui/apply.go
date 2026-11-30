@@ -3,7 +3,7 @@ package ui
 // The apply flow: a command that writes runs dry by default, ends its dry run on the line that applies it, and, at a
 // terminal, offers to run that line.
 //
-// The line is the one place ui prints back what was typed, so it is narrow (go-console#327):
+// The line is the one place ui prints back what was typed, so it is narrow:
 //   - it is built only for a program whose Flags name Apply, and only for a command marked Writes;
 //   - it is written to a terminal only: never under --json, never to a stream that is not a terminal, and never kept in
 //     the session's ending, so the run's result and record never hold it;
