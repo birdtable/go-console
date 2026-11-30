@@ -17,11 +17,13 @@
 # (after a cache clear) that goes red is warmed once and retried, never waived.
 # The row is 150. The first run after a merge is cold, since the merge changes the test cache keys, and it was red on CPU
 # alone at 130 while the retry was green: 148.8 s then 91.4 s, and 144.0 s then 93.6 s.
+# The wall row is 11, so the guard kills at 110 s. Three runs from a fresh clone with an empty GOCACHE, at loads 60.1, 39.3 and 74.0
+# before the tier, took 43, 51 and 67 s; 10 times the row must cover the slowest with half again to spare (1.5 x 67 = 100.5), which 10 did not.
 host: Darwin-arm64
 pre-commit-floor: 0
 pre-commit-budget: 2
 pre-push-floor: 8
-pre-push-budget: 10
+pre-push-budget: 11
 pre-push-cpu-floor: 84
 pre-push-cpu: 150
 release-floor: 9
