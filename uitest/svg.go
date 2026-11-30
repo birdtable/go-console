@@ -3,7 +3,6 @@ package uitest
 import (
 	"bytes"
 	"encoding/hex"
-	"encoding/xml"
 	"fmt"
 	"image/color"
 	"strconv"
@@ -57,8 +56,8 @@ func SVGColour16(n int) color.Color {
 }
 
 func hexColour(s string) color.Color {
-	b, _ := hex.DecodeString(strings.TrimPrefix(s, "#"))
-	if len(b) != 3 {
+	b, err := hex.DecodeString(strings.TrimPrefix(s, "#"))
+	if err != nil || len(b) != 3 {
 		return color.RGBA{A: 0xff}
 	}
 	return color.RGBA{R: b[0], G: b[1], B: b[2], A: 0xff}
@@ -147,11 +146,7 @@ func tenths(n int) string {
 	return fmt.Sprintf("%d.%d", n/10, n%10)
 }
 
-func escape(s string) string {
-	var b bytes.Buffer
-	_ = xml.EscapeText(&b, []byte(s))
-	return b.String()
-}
+var escape = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", "\"", "&quot;").Replace //nolint:gochecknoglobals // a constant
 
 func svgAttrs(s svgStyle) string {
 	var a string

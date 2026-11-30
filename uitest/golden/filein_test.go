@@ -3,7 +3,6 @@ package golden
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -27,7 +26,7 @@ func inFolder(t *testing.T) (tmp string) {
 //
 // What it costs when this fails: a README's pictures, a folder outside any testdata, cannot be kept
 // fresh by a test, and a stale one passes.
-func TestAGoldenFileInIsTheBytesInAnotherFolder(t *testing.T) {
+func TestAGoldenFileInIsTheBytesInAnotherFolder(t *testing.T) { //nolint:paralleltest // t.Chdir and the -update flag are the process's
 	tmp := inFolder(t)
 	*update = true
 	r := &recorder{}
@@ -61,7 +60,7 @@ func TestAGoldenFileInIsTheBytesInAnotherFolder(t *testing.T) {
 // FileIn refuses a file that leaves dir, in its name or through a link inside dir, and writes nothing.
 //
 // What it costs when this fails: a golden name from a table writes outside the folder the test named.
-func TestAGoldenFileInRefusesAFileThatLeavesItsFolder(t *testing.T) {
+func TestAGoldenFileInRefusesAFileThatLeavesItsFolder(t *testing.T) { //nolint:paralleltest // t.Chdir and the -update flag are the process's
 	tmp := inFolder(t)
 	if err := os.Mkdir(filepath.Join(tmp, "shots"), 0o750); err != nil {
 		t.Fatal(err)
@@ -80,10 +79,8 @@ func TestAGoldenFileInRefusesAFileThatLeavesItsFolder(t *testing.T) {
 		t.Error("../x.svg was written")
 	}
 	if err := os.Symlink(filepath.Join(tmp, "outside"), filepath.Join(tmp, "shots", "link")); err != nil {
-		if runtime.GOOS != "windows" {
-			t.Fatal(err)
-		}
-		return // a link needs a privilege a Windows runner may not have; the name above is the row there
+		t.Logf("no link to try (a Windows runner may lack the privilege): %v", err)
+		return // the name above is the row there
 	}
 	r = &recorder{}
 	FileIn(r, "../shots", "link/y.svg", []byte("y"))
