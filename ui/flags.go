@@ -7,7 +7,7 @@ import "fmt"
 // every question before a change), JSON (one JSON document on stdout, the rest on stderr), NoColor
 // (strips the escapes). A name left empty gives no flag: nothing is registered and no message of ui names one.
 // There is no default spelling, since a spelling is one program's policy.
-type Flags struct{ Plain, Accessible, Yes, JSON, NoColor string }
+type Flags struct{ Plain, Accessible, Yes, JSON, NoColor, Apply string }
 
 // FlagNames is the spelling of the flags Execute gives the commands (Flags), which the session's
 // messages and lines to type name. Without it Execute gives none.

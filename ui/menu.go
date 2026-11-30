@@ -48,7 +48,13 @@ func menuMain(ctx context.Context, m bareRun) int {
 	}
 	fresh := m.newRoot(m.run)
 	fresh.SetArgs(argv)
-	return codeOf(m.run, Execute(ctx, fresh, m.run, m.brand, m.opts...))
+	code := codeOf(m.run, Execute(ctx, fresh, m.run, m.brand, m.opts...))
+	if code == 0 {
+		if again := m.run.offerApply(); again != nil {
+			return applyAgain(ctx, again, m.newRoot, m.brand, m.set, m.opts)
+		}
+	}
+	return code
 }
 
 // codeOf is the code a run ended on: the ending's, the error handler's, 0 too, or 1 for an error that ended on none.

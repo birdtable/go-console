@@ -31,6 +31,10 @@ func Messages() ui.Messages {
 
 		DryWould: "would %s",
 
+		ApplyHelp:    "apply the change: without it this is a dry run",
+		ApplyOffer:   "apply it now",
+		ApplyInWords: "run it again with %s to apply it",
+
 		LiveNothingChanged:    "nothing was changed",
 		LiveNotTheName:        "that is not the name, so nothing was changed",
 		LiveNothingSelected:   "nothing is selected",

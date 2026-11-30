@@ -40,5 +40,11 @@ func mainCode(ctx context.Context, newRoot func(*Session) *cobra.Command, b Bran
 	if s.menu != nil && len(processArgs()) == 0 {
 		return menuMain(ctx, bareRun{run: run, root: root, newRoot: newRoot, brand: b, set: s, opts: opts})
 	}
-	return codeOf(run, Execute(ctx, root, run, b, opts...))
+	code := codeOf(run, Execute(ctx, root, run, b, opts...))
+	if code == 0 {
+		if argv := run.offerApply(); argv != nil {
+			return applyAgain(ctx, argv, newRoot, b, s, opts)
+		}
+	}
+	return code
 }
