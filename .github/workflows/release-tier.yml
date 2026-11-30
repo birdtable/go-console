@@ -1,0 +1,53 @@
+# Runs the release tier (task release) at one commit, once on each of Linux, macOS and Windows, on GitHub's
+# hosted runners. It runs by hand only: the person who tags a release dispatches it with the tag's sha and reads
+# the run once. It publishes nothing, holds no secret, and its token reads the repository's contents alone. Every
+# module is fetched through the public Go module proxy, and nothing is kept in the Actions cache.
+name: release-tier
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'The full commit sha to run the release tier at'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    # task release holds its own commands to 30m; the job's 45m leaves room for the checkout and the module fetch
+    # above that, and above the release budget in budgets.yaml, so a slow runner is a red from the tier's own
+    # timeout and not a cancelled job with no failed step.
+    timeout-minutes: 45
+    env:
+      GOFLAGS: -mod=mod
+      GOPROXY: https://proxy.golang.org
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      # The tier's wall time goes into the log and the job summary, for the budget to be read against this runner.
+      - name: task release
+        run: |
+          start=$SECONDS
+          status=0
+          go tool -modfile=tools/task.mod task release || status=$?
+          line="release tier on ${{ matrix.os }}: $((SECONDS - start)) s, exit $status"
+          echo "$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          exit $status
