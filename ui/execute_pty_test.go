@@ -199,8 +199,9 @@ func TestAWaitThatNeverEndsReturnsWhenItsGraceTimerFires(t *testing.T) {
 	<-killed
 }
 
-// A program that never exits, waited on with a short deadline, ends in that deadline and some seconds more with -1
-// and an error that names the wait it was in: ptyprog's menu waits for a key that never comes.
+// A program that never exits, waited on with a short deadline and the production timers, ends with -1 and an error
+// that names the wait it was in: ptyprog's menu waits for a key that never comes. Nothing here is asserted in
+// seconds: the bound's timing is the fake-timer test's, and the test binary's own timeout is the only bound of this one.
 //
 // What it costs when this fails: a stuck pty test hangs until the test binary's own timeout, and says only that it
 // ran out of time, not what it was waiting for.
@@ -221,11 +222,7 @@ func TestAStuckPtyWaitIsANamedRedWithinItsDeadline(t *testing.T) {
 		t.Fatalf("the menu never showed:\n%s", p.Screen())
 	}
 	const short = 200 * time.Millisecond
-	start := time.Now()
 	code, err := waitWithin(p, cmd, short)
-	if took := time.Since(start); took > short+killGrace+time.Second {
-		t.Errorf("a wait of %v took %v", short, took)
-	}
 	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "had not exited") || code != -1 {
 		t.Fatalf("a wait of %v on a program waiting for a key gave %d, %v: want -1 and a red that names the wait for the exit", short, code, err)
 	}
