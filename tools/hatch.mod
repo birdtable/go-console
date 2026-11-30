@@ -1,6 +1,6 @@
 module github.com/birdtable/go-console/tools/hatch
 
-go 1.27.1
+go 1.27.4
 
 tool github.com/birdtable/hatch/cmd/hatch
 
@@ -16,6 +16,7 @@ require (
 	github.com/birdtable/go-testkit v0.3.1
 	github.com/birdtable/go-testkit/taskfile v0.1.1
 	github.com/charmbracelet/colorprofile v0.4.3
+	github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4
 	github.com/charmbracelet/x/ansi v0.11.10
 	github.com/charmbracelet/x/term v0.2.2
 	github.com/charmbracelet/x/vt v0.1.0
@@ -29,11 +30,10 @@ require (
 require (
 	github.com/atotto/clipboard v0.1.4 // indirect
 	github.com/birdtable/go-files v0.16.1 // indirect
-	github.com/birdtable/go-proc v0.16.0 // indirect
-	github.com/birdtable/hatch v0.8.0 // indirect
+	github.com/birdtable/go-proc v0.21.0 // indirect
+	github.com/birdtable/hatch v0.11.1-0.20261130163556-3abcedc467a5 // indirect
 	github.com/bitfield/gotestdox v0.2.2 // indirect
 	github.com/catppuccin/go v0.2.0 // indirect
-	github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4 // indirect
 	github.com/charmbracelet/x/conpty v0.2.0 // indirect
 	github.com/charmbracelet/x/exp/charmtone v0.0.0-20250603201427-c31516f43444 // indirect
 	github.com/charmbracelet/x/exp/ordered v0.1.0 // indirect
@@ -43,6 +43,7 @@ require (
 	github.com/clipperhouse/displaywidth v0.11.0 // indirect
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
 	github.com/creack/pty v1.1.24 // indirect
+	github.com/dlclark/regexp2 v1.12.0 // indirect
 	github.com/ebitengine/purego v0.11.2 // indirect
 	github.com/fatih/color v1.18.0 // indirect
 	github.com/go-logfmt/logfmt v0.6.1 // indirect
