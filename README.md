@@ -125,6 +125,7 @@ Every direct requirement in [`go.mod`](go.mod), and what it is for:
 - [x/ansi](https://github.com/charmbracelet/x/tree/main/ansi): the width of a string in display cells and the stripping of control sequences.
 - [x/vt](https://github.com/charmbracelet/x/tree/main/vt) and [x/xpty](https://github.com/charmbracelet/x/tree/main/xpty): the screen and the pseudo-terminal that `uitest` drives a program with.
 - [go-humanize](https://github.com/dustin/go-humanize): a count's commas.
+- [go-edlib](https://github.com/hbollon/go-edlib): the edit distance behind `measure.Nearest`, the name a mistyped one is nearest to.
 - [x/sys](https://pkg.go.dev/golang.org/x/sys): the few system calls the look makes on macOS and Windows.
 - [go-run](https://github.com/birdtable/go-run): the exit codes and closing words a program gives `ui`.
 - [go-testkit](https://github.com/birdtable/go-testkit) and its `taskfile` package: test only; the checks of the Taskfile and of the API surface.
