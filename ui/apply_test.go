@@ -187,7 +187,7 @@ func TestACommandThatDefinesTheApplyNameItselfIsRefused(t *testing.T) { //nolint
 
 func TestTheOfferIsMadeOnlyWhereItCanBeAnswered(t *testing.T) { //nolint:paralleltest // serial: Execute sets the process's streams.
 	// No terminal: no offer, and Confirm is never reached.
-	_, run, _ := applyRun(t, applyFlags(), applyMessages(), "fix")
+	_, run, _ := applyRunOn(t, Terminal{}, applyFlags(), applyMessages(), "fix")
 	if argv := run.offerApply(); argv != nil {
 		t.Fatalf("an offer off a terminal: %v", argv)
 	}
