@@ -22,7 +22,10 @@ func TestATierIsHeldToTheRowOfItsHost(t *testing.T) {
 		{"a Linux session, release", "release", "linux", "amd64", false, "release-budget-session"},
 		{"a Windows session, release", "release", "windows", "amd64", false, "release-budget-session"},
 		{"a Linux session, pre-push has no row", "pre-push", "linux", "amd64", false, ""},
-		{"a hosted runner has no row", "release", "linux", "amd64", true, ""},
+		{"a hosted Linux runner, release", "release", "linux", "amd64", true, "release-budget-ci"},
+		{"a hosted Windows runner, release", "release", "windows", "amd64", true, "release-budget-ci"},
+		{"a hosted macOS runner, release", "release", "darwin", "arm64", true, "release-budget-ci"},
+		{"a hosted Linux runner, pre-push has no row", "pre-push", "linux", "amd64", true, ""},
 		{"another kind of host has no row", "release", "linux", "arm64", false, ""},
 	} {
 		if got := row(c.tier, "Darwin-arm64", c.goos, c.goarch, c.hosted); got != c.want {

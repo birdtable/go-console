@@ -480,11 +480,14 @@ func key(budgets, name string) string {
 	return ""
 }
 
-// row is the row of budgets.yaml a tier is held to on this kind of host, or "" where none applies. The host named
-// there is held to its tier row. A release session, Linux or Windows on x86-64 that is not a hosted runner, is held
-// to the session row; any other kind of host, and a hosted runner, has none.
+// row is the row of budgets.yaml a tier is held to on this kind of host, or "" where none applies. A release on a
+// hosted runner, on every system, is held to the CI row: a hosted macOS runner is not the named host, and its
+// time is nothing like the Mac's. The host named there is held to its tier row. A release session, Linux or
+// Windows on x86-64 that is not a hosted runner, is held to the session row; any other kind of host has none.
 func row(tier, host, goos, goarch string, hosted bool) string {
 	switch {
+	case hosted && tier == "release":
+		return tier + "-budget-ci"
 	case hostKind(goos, goarch) == host:
 		return tier + "-budget"
 	case (goos == "linux" || goos == "windows") && goarch == "amd64" && !hosted && tier == "release":
