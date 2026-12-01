@@ -100,12 +100,13 @@ linters:
         # arch.ports.23: operating-system packages only in the host layer.
         os-host:
           # slot os-host begin
-          files: ["$all", "!**/ui/detect_windows*.go", "!**/ui/pagersplit_windows.go", "!**/ui/here_windows.go", "!**/ui/chain_darwin.go"]
+          files: ["$all", "!**/ui/detect_windows*.go", "!**/ui/pagersplit_windows.go", "!**/ui/here_windows.go", "!**/ui/chain_darwin.go", "!**/uitest/ptygroup_windows*.go"]
           # per-project: "!**/<host layer>/**"
           # ui asks x/sys in three places, all the console's own call: the Windows code-page read
           # the Windows split of $PAGER by DecomposeCommandLine, and the Windows read of the parent
           # process chain by a toolhelp snapshot, and the macOS read of it by the kern.proc.pid
-          # sysctl.
+          # sysctl. uitest asks it in one place: the Windows job object of a program at a pty, and
+          # its test's look for a process by pid.
           # slot os-host end
           deny:
             - pkg: golang.org/x/sys
@@ -469,3 +470,8 @@ linters:
       # program's: no error of those is a result of a test.
       - path: ^uitest/pty\.go$
         linters: [errcheck]
+      # The group of a program at a pty is ended and closed when it may already be gone: no error of that is a result
+      # of a test.
+      - path: ^uitest/ptygroup_(windows|other)\.go$
+        linters: [errcheck]
+        text: "Error return value of `(syscall\\.Kill|windows\\.(CloseHandle|TerminateJobObject))`"

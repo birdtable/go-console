@@ -149,6 +149,11 @@ jobs:
       - name: contract
         if: ${{ !cancelled() }}
         run: go tool gate contract
+      # The known vulnerabilities the code reaches, with the standard library of the go line, on Windows, where
+      # GO-2026-6604 is. govulncheck is pinned by version.
+      - name: govulncheck
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
       - name: apigate
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: go tool -modfile=tools/task.mod task apigate

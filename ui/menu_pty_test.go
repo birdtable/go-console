@@ -74,7 +74,7 @@ func menuAt(t *testing.T, cols int, env []string, keys ...typed) (final, menu st
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer p.Close()
+	t.Cleanup(p.Close)
 	if len(keys) > 0 {
 		const patience = 20 * time.Second
 		if menu, _ = p.WaitFor(patience, func(s string, _ time.Duration) bool { return menuUp(s) }); menuUp(menu) {

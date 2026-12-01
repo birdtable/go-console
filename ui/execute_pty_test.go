@@ -90,7 +90,7 @@ func realTimer(d time.Duration) (<-chan time.Time, func() bool) {
 }
 
 // boundedWait is waitWithin on any wait and kill. The goroutine of wait is left to end on its own: p.Wait ends once
-// the program is dead and the test's p.Close has closed the pty, which ends its read, so a test that returns
+// the program is dead and the test's Cleanup of p.Close has closed the pty, which ends its read, so a test that returns
 // early leaves nothing behind it for longer than that.
 func boundedWait(wait func() int, kill func(), d time.Duration, newTimer timerFunc) (int, error) {
 	start := time.Now()
@@ -217,7 +217,7 @@ func TestAStuckPtyWaitIsANamedRedWithinItsDeadline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer p.Close()
+	t.Cleanup(p.Close)
 	if _, ok := p.WaitFor(ptyPatience, func(s string, _ time.Duration) bool { return strings.Contains(s, "What now?") }); !ok {
 		t.Fatalf("the menu never showed:\n%s", p.Screen())
 	}
@@ -262,7 +262,7 @@ func helpRun(t *testing.T, cols int, env []string, answer bool, args ...string) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer p.Close()
+	t.Cleanup(p.Close)
 	if code := waitPty(t, p, cmd); code != 0 {
 		t.Fatalf("exit %d: %s", code, p.Screen())
 	}

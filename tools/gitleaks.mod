@@ -1,6 +1,6 @@
 module github.com/birdtable/go-console/tools/gitleaks
 
-go 1.27.1
+go 1.27.4
 
 tool github.com/zricethezav/gitleaks/v8
 

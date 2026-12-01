@@ -30,7 +30,7 @@ func pickFrames(t *testing.T, cols int) (before, after string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer p.Close()
+	t.Cleanup(p.Close)
 	before, ok := p.WaitFor(20*time.Second, func(s string, idle time.Duration) bool {
 		return strings.Contains(s, "What now?") && strings.Contains(s, "--pick") && idle >= 200*time.Millisecond
 	})

@@ -1,6 +1,6 @@
 module github.com/birdtable/go-console/tools/task
 
-go 1.27.1
+go 1.27.4
 
 tool github.com/go-task/task/v3/cmd/task
 

@@ -32,7 +32,7 @@ func TestTheClosingLinePastedIntoShRunsTheCommandApplied(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer p.Close()
+	t.Cleanup(p.Close)
 	waitPty(t, p, cmd)
 	var line string
 	for l := range strings.SplitSeq(p.Screen(), "\n") {

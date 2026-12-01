@@ -1,6 +1,7 @@
 // Command ptyprog is the program the pty tests of ui run: a small tree under
 // ui.Main, so help and a menu are drawn on the streams the test gives it. With
-// PTYPROG=menu a bare run asks a menu first.
+// PTYPROG=menu a bare run asks a menu first. With PTYPROG=tree it starts a copy of itself, which only stays
+// (PTYPROG=hold), says the copy's pid and waits for its input to end.
 package main
 
 import (
@@ -8,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/birdtable/go-run/exit"
 	"github.com/spf13/cobra"
@@ -17,6 +19,14 @@ import (
 )
 
 func main() {
+	switch os.Getenv("PTYPROG") {
+	case "hold":
+		time.Sleep(10 * time.Minute)
+		return
+	case "tree":
+		tree()
+		return
+	}
 	brand := ui.Brand{Name: "tool", Mark: "◗  ▄▀▀▄\n ▐▄▄▄▄▌", MarkGap: 3, Row: "a made-up tagline"}
 	table, err := exit.New(
 		exit.Kind{Name: "done", Word: "done", Code: 0},
