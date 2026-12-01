@@ -26,7 +26,7 @@ func TestAPtyReadsTheScreenWaitsForQuietAndGivesTheExit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer p.Close()
+	t.Cleanup(p.Close)
 	if _, ok := p.WaitFor(20*time.Second, func(s string, _ time.Duration) bool { return strings.Contains(s, "--loud") }); !ok {
 		t.Fatalf("the help never showed --loud: %q", p.Screen())
 	}

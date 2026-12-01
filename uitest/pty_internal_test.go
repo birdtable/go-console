@@ -40,6 +40,7 @@ func TestAProgramThatReadsNoAnswersDoesNotHoldTheDriver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(p.Close)
 	// Two device attributes queries, which the screen answers. The first answer is taken by the reader of the
 	// screen's replies before its write at the pty blocks; the second waits in the screen, and the call that draws
 	// it holds the lock until something reads it. One query is not enough to show it. They are

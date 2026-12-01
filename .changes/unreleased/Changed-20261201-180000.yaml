@@ -1,0 +1,3 @@
+kind: Changed
+body: 'uitest: StartPty starts the program in a process group of its own (on Windows, a job object), and Close ends that group, waits up to 5 s for it to be gone, and does nothing on a second call.'
+time: 2026-12-01T18:00:00.000000+00:00

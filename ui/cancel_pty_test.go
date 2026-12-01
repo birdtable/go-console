@@ -28,7 +28,7 @@ func cancelledForm(t *testing.T, mode, title string) (before, after string, code
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer p.Close()
+	t.Cleanup(p.Close)
 	before, ok := p.WaitFor(20*time.Second, func(s string, idle time.Duration) bool {
 		return strings.Contains(s, title) && idle >= 200*time.Millisecond
 	})
@@ -93,7 +93,7 @@ func TestACancelledFormKeepsTheCursorMovedInTheSameWrite(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer p.Close()
+			t.Cleanup(p.Close)
 			if _, ok := p.WaitFor(20*time.Second, func(s string, idle time.Duration) bool {
 				return strings.Contains(s, tc.title) && idle >= 200*time.Millisecond
 			}); !ok {

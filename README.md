@@ -142,6 +142,12 @@ These files are the only ones limited to some systems, and a test fails when a f
 |---|---|
 | `uitest/ptyout_windows.go` | Windows |
 | `uitest/ptyout_other.go` | every system but Windows |
+| `uitest/ptygroup_windows.go` | Windows |
+| `uitest/ptygroup_other.go` | every system but Windows |
+| `uitest/ptygroup_windows_test.go` | Windows |
+| `uitest/ptygroup_other_test.go` | every system but Windows |
+| `ui/testdata/ptyprog/tree_windows.go` | Windows |
+| `ui/testdata/ptyprog/tree_other.go` | every system but Windows |
 | `ui/detect_windows.go` | Windows |
 | `ui/detect_other.go` | every system but Windows |
 | `ui/pagersplit_windows.go` | Windows |

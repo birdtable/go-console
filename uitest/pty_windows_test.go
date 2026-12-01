@@ -29,7 +29,7 @@ func TestAConPtyLeavesALineWiderThanItsColumnsOneRow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer p.Close()
+	t.Cleanup(p.Close)
 	if code := p.Wait(); code != 0 {
 		t.Fatalf("the program exited %d, want 0", code)
 	}

@@ -1,0 +1,81 @@
+package uitest
+
+import (
+	"fmt"
+	"os/exec"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+)
+
+// jobBasicAccounting is the information class of a job's counts, JobObjectBasicAccountingInformation.
+const jobBasicAccounting = 1
+
+// jobCounts is JOBOBJECT_BASIC_ACCOUNTING_INFORMATION.
+type jobCounts struct {
+	TotalUserTime, TotalKernelTime, ThisPeriodUserTime, ThisPeriodKernelTime       int64
+	TotalPageFaultCount, TotalProcesses, ActiveProcesses, TotalTerminatedProcesses uint32
+}
+
+// group is the job object of a program at a pty: the program and what it starts. The job ends them when its last
+// handle closes, so they end with the process that holds the pty too.
+type group struct{ job windows.Handle } // job is 0 where there is none
+
+// prepare changes nothing: the program is put in its job once it has started.
+func (g *group) prepare(*exec.Cmd) {}
+
+// adopt puts the program started with pid in a job of its own. The ConPTY starts it running, so a process it starts
+// before this call returns is outside the job. A program that has already exited needs no job.
+func (g *group) adopt(_ *exec.Cmd, pid int) error {
+	job, err := windows.CreateJobObject(nil, nil)
+	if err != nil {
+		return fmt.Errorf("make the program's job object: %w", err)
+	}
+	limits := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{
+		BasicLimitInformation: windows.JOBOBJECT_BASIC_LIMIT_INFORMATION{LimitFlags: windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE},
+	}
+	if _, err = windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits))); err != nil {
+		_ = windows.CloseHandle(job)
+		return fmt.Errorf("set the program's job to end it on close: %w", err)
+	}
+	proc, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE|windows.SYNCHRONIZE, false, uint32(pid)) //nolint:gosec // a pid is a DWORD
+	if err != nil {
+		_ = windows.CloseHandle(job)
+		return fmt.Errorf("open the program to put it in its job: %w", err)
+	}
+	defer func() { _ = windows.CloseHandle(proc) }()
+	if err = windows.AssignProcessToJobObject(job, proc); err != nil {
+		_ = windows.CloseHandle(job)
+		if state, werr := windows.WaitForSingleObject(proc, 0); werr == nil && state == windows.WAIT_OBJECT_0 {
+			return nil
+		}
+		return fmt.Errorf("put the program in its job: %w", err)
+	}
+	g.job = job
+	return nil
+}
+
+// kill ends every process of the job.
+func (g *group) kill() {
+	if g.job != 0 {
+		_ = windows.TerminateJobObject(g.job, 1)
+	}
+}
+
+// gone says that no process of the job is left running, or that the job can't say.
+func (g *group) gone() bool {
+	if g.job == 0 {
+		return true
+	}
+	var c jobCounts
+	err := windows.QueryInformationJobObject(g.job, jobBasicAccounting, uintptr(unsafe.Pointer(&c)), uint32(unsafe.Sizeof(c)), nil)
+	return err != nil || c.ActiveProcesses == 0
+}
+
+// release closes the job, which ends what is still in it.
+func (g *group) release() {
+	if g.job != 0 {
+		_ = windows.CloseHandle(g.job)
+		g.job = 0
+	}
+}
