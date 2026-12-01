@@ -61,6 +61,11 @@ type Messages struct {
 	// pager's line (%3.0f: the percent read, which the format keeps).
 	FollowFollowing, FollowPaused, FollowKeys, PageKeys      string
 	HelpFlagHelp, HelpCommandArgs, HelpAnyShort, VersionLine string
+
+	// ApplyHelp is the apply flag's description, ApplyOffer the question that offers to run the apply line (Confirm's 'what', with a question mark after it), and
+	// ApplyInWords the closing line of a dry run when no line can be written, said in words (%s: the apply flag as typed). Execute asks for them
+	// only of a session whose Flags name Apply.
+	ApplyHelp, ApplyOffer, ApplyInWords string
 }
 
 // WithMessages is the option that gives a session its Messages.
@@ -68,10 +73,13 @@ func WithMessages(m Messages) SessionOption {
 	return func(s *Session) { s.msgs, s.hasMsgs = m, true }
 }
 
-// missing is the name of the first field of m left empty, or "".
-func (m Messages) missing() string {
+// missingWith is the name of the first field of m left empty, or "", leaving the apply words out when apply is false: a program that names no apply flag needs none.
+func (m Messages) missingWith(apply bool) string {
 	v := reflect.ValueOf(m)
 	for i := range v.NumField() {
+		if n := v.Type().Field(i).Name; !apply && strings.HasPrefix(n, "Apply") {
+			continue
+		}
 		if strings.TrimSpace(v.Field(i).String()) == "" {
 			return v.Type().Field(i).Name
 		}
@@ -92,7 +100,7 @@ func (s *Session) checkMessages() error {
 	if !s.hasMsgs {
 		return fmt.Errorf("ui: Execute needs the session's messages: make it with ui.New(ui.WithMessages(m))")
 	}
-	if f := s.msgs.missing(); f != "" {
+	if f := s.msgs.missingWith(s.flags.Apply != ""); f != "" {
 		return fmt.Errorf("ui: the session's Messages has no %s: every message is the program's to give", f)
 	}
 	return nil

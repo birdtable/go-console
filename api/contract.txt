@@ -16,8 +16,10 @@ shell	TestShownSaysNothingOfTheOtherRefusals	all	Shown is true for a text that Q
 shell	TestSplitReadsNoCmdAndNoOtherDialect	all	Split answers ErrDialect for Cmd and for a value that is no dialect.
 shell	TestSplitReadsWhatQuoteWrote	all	Split gives back the argv Quote wrote, in POSIX, PowerShell and Windows, for plain, spaced, quoted, empty and quote-holding words.
 shell	TestSplitRefusesWhatQuoteNeverWrites	all	Split refuses with ErrNotQuoted, naming the byte offset, an unclosed quote, an operator, a dollar, a backtick, a glob, a comment, a backslash form, a bare word Quote would quote and a word Quote refuses, per dialect.
+ui	TestAFlagMarkedSecretIsNeverInTheLineAndTheOfferKeepsItsValue	all	A flag marked Secret is a placeholder in the apply line, on every stream and in the run's result, and the words the offer runs keep the value that was typed.
 ui	TestANameHidesWhatShellInvisibleHidesAndNothingElse	all	Name and a followed line hide a rune exactly when shell.Invisible says it is invisible, for every rune in a plain text: an unassigned rune, a space that is not U+0020 and a blank-drawing rune are quoted.
 ui	TestASecondSignalNeitherEndsTheProcessNorChangesTheCause	linux,darwin	A second signal, while the command the first one stopped still runs, does not end the process and does not change what Stopped answers.
+ui	TestASecretFlagTypedWithItsValueInTheSameWordOrRepeatedIsNeverInTheLine	all	A flag marked Secret and typed as --name=value, or given more than once, is a placeholder in the apply line, once for each value, and the words the offer runs keep every value typed.
 ui	TestAddFlagsGivesATreeTheSharedFlagsBeforeExecute	all	After Session.AddFlags, once or twice, a parse of the tree before Execute sets the session, and Execute on that tree runs with no refusal and one flag of each name.
 ui	TestAnErrorHandlerThatHandlesGivesTheCodeAndNoEnding	all	A WithErrorHandler that answers handled gives Main its exit code, held to 0..255, and ui paints no ending.
 ui	TestContrastRatioRows	all	ContrastRatio answers the WCAG ratio of two colours, from 1 for a colour against itself to 21 for black on white.
@@ -41,8 +43,12 @@ ui	TestSignalErrorIsCanceledAndStoppedReadsItFromAChild	all	A SignalError is con
 ui	TestStoppedIsFalseWhenNoSignalEndedTheContext	all	Stopped is false while a command runs, after the run returned, on the caller's own cancel and on a passed deadline, and a run that returned leaves context.Canceled as the cause.
 ui	TestStoppedNamesCtrlBreakAndASecondOneChangesNothing	windows	Stopped answers true with os.Interrupt once Ctrl+Break has ended a running command's context, and a second Ctrl+Break neither ends the program nor changes the answer.
 ui	TestStoppedNamesTheSignalThatStoppedTheRun	linux,darwin	Stopped answers true with the signal, SIGINT or SIGTERM, once it has ended a running command's context, and the cause is a SignalError that is context.Canceled.
+ui	TestTheApplyLineIsWrittenToATerminalOnly	all	The apply line is shown at a terminal and nowhere else: never off a terminal, never under --json, and never in the ending the run keeps or the result it writes.
+ui	TestTheApplyWordsAreAskedOnlyOfAProgramThatNamesTheFlag	all	Execute asks for the apply words of a Messages only when Flags.Apply is set, and names the first one missing; a Messages with none passes when no apply flag is named.
+ui	TestTheClosingLinePastedIntoShRunsTheCommandApplied	linux,darwin	The line a dry run ends on, pasted into sh, runs the same command applied, with a spaced value and a dash-led argument quoted back.
 ui	TestTheEmojiJoinerAndSelectorsAreTheOneExceptionToShellInvisible	all	The joiner between two pictures and the selectors an emoji or a keycap is drawn with stay in a name, and are quoted between letters.
 ui	TestTheSharedFlagCheckMergesNothingIntoACommand	all	After Execute with FlagNames a command that did not run holds no flag it did not define: the shared-flag check merges no parent's persistent flag into it.
+ui	TestYesNeverAnswersTheOffer	all	prog fix --yes at a terminal ends dry, makes no offer and reruns nothing.
 uitest	TestAFixedModelIsTheSameGoldenOnEverySystem	all	A model drawn at a fixed size is the same golden bytes through uitest.Golden on every system, which trims trailing spaces and newlines.
 uitest/golden	TestAGoldenFileIsTheBytesExactly	all	golden.File compares a file's bytes exactly and names the file and the line that differs.
 uitest/golden	TestAGoldenFileTranslatesNoLineEnds	all	golden.File translates no line ends, so one file is the same bytes on every system.
