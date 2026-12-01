@@ -68,10 +68,6 @@ func TestThePushTierIsTheLeakTierAlone(t *testing.T) {
 		`set -eu`,
 		`d=$(cd "$(dirname "$0")" && pwd)`,
 		`h="$d/hatch"`,
-		`if [ "${1:-}" = --tier ]; then`,
-		`"$h" leak --names-list-env GRAGAS_NAMES_FILE`,
-		`exec "$h" fmt`,
-		`fi`,
 		`refuse() {`,
 		`echo "pre-push: $1, so the push is not checked: refused. Arm the clone, then push again: go run github.com/birdtable/hatch/cmd/hatch@v0.13.0 hook arm" >&2`,
 		`exit 2`,
@@ -80,13 +76,22 @@ func TestThePushTierIsTheLeakTierAlone(t *testing.T) {
 		`cd "$(git rev-parse --show-toplevel)"`,
 		`env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR "$h" hook armed >&2 || refuse "this clone is not armed with origin/main's hooks and pin"`,
 		`exec "$h" hook pre-push "$@" \`,
-		`--sources hooks/pre-push,tools/hatch.mod,tools/hatch.sum \`,
+		`--sources hooks/pre-push,hooks/pre-push-tier,tools/hatch.mod,tools/hatch.sum \`,
 		`--keep HATCH_ALLOW_HOOKS,GRAGAS_NAMES_FILE \`,
 		`--timeout 100s \`,
-		`-- sh "$d/pre-push" --tier`,
+		`-- sh "$d/pre-push-tier"`,
 	}
 	if got := commands(read(t, "hooks/pre-push")); !slices.Equal(got, hook) {
 		t.Errorf("hooks/pre-push runs\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(hook, "\n"))
+	}
+	tier := []string{
+		`set -eu`,
+		`h="$(cd "$(dirname "$0")" && pwd)/hatch"`,
+		`"$h" leak --names-list-env GRAGAS_NAMES_FILE`,
+		`exec "$h" fmt`,
+	}
+	if got := commands(read(t, "hooks/pre-push-tier")); !slices.Equal(got, tier) {
+		t.Errorf("hooks/pre-push-tier runs\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(tier, "\n"))
 	}
 }
 

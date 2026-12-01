@@ -12,13 +12,13 @@ import (
 	"github.com/birdtable/go-testkit"
 )
 
-// pushed runs hooks/pre-push as git runs it, from a folder of its own in a repository of its own, with hatch, where it
-// is not empty, as the program beside it. It gives the exit code, what the run printed and the arguments of each call
-// of that program, a line each.
-func pushed(t *testing.T, hatch string) (code int, printed string, calls []string) {
+// pushed runs the file script of hooks/ as git runs a pre-push hook for a push to remote, from a folder of its own in
+// a repository of its own, with hatch, where it is not empty, as the program beside it. It gives the exit code, what the
+// run printed and the arguments of each call of that program, a line each.
+func pushed(t *testing.T, script, remote, hatch string) (code int, printed string, calls []string) {
 	t.Helper()
 	repo, hooks := t.TempDir(), t.TempDir()
-	files := map[string]string{"pre-push": read(t, "hooks/pre-push")}
+	files := map[string]string{"pre-push": read(t, "hooks/"+script)}
 	if hatch != "" {
 		files["hatch"] = hatch
 	}
@@ -34,7 +34,7 @@ func pushed(t *testing.T, hatch string) (code int, printed string, calls []strin
 	if out, err := run("init", "--quiet", repo); err != nil {
 		t.Fatalf("git init: %v: %s", err, out)
 	}
-	out, err := run("-C", repo, "-c", "core.hooksPath="+filepath.ToSlash(hooks), "hook", "run", "pre-push", "--", "origin", "url")
+	out, err := run("-C", repo, "-c", "core.hooksPath="+filepath.ToSlash(hooks), "hook", "run", "pre-push", "--", remote, "url")
 	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) {
 		code = exit.ExitCode()
 	} else if err != nil {
@@ -59,7 +59,7 @@ func standIn(armed string) string {
 // unchecked.
 func TestAPushWithNoHatchBesideTheHookIsRefused(t *testing.T) {
 	t.Parallel()
-	code, printed, calls := pushed(t, "")
+	code, printed, calls := pushed(t, "pre-push", "origin", "")
 	if code != 2 || !strings.Contains(printed, "no armed hatch is beside this hook, so the push is not checked: refused") || len(calls) != 0 {
 		t.Errorf("the push exits %d with calls %q, want 2, the refusal and no call:\n%s", code, calls, printed)
 	}
@@ -69,7 +69,7 @@ func TestAPushWithNoHatchBesideTheHookIsRefused(t *testing.T) {
 // them.
 func TestAPushFromAnUnarmedCloneIsRefused(t *testing.T) {
 	t.Parallel()
-	code, printed, calls := pushed(t, standIn("1"))
+	code, printed, calls := pushed(t, "pre-push", "origin", standIn("1"))
 	if code != 2 || !strings.Contains(printed, "this clone is not armed with origin/main's hooks and pin, so the push is not checked: refused") || !slices.Equal(calls, []string{"hook armed"}) {
 		t.Errorf("the push exits %d with calls %q, want 2, the refusal and the armed call alone:\n%s", code, calls, printed)
 	}
@@ -79,8 +79,39 @@ func TestAPushFromAnUnarmedCloneIsRefused(t *testing.T) {
 // check, whatever the clone's state.
 func TestAPushFromAnArmedCloneReachesTheHookRunner(t *testing.T) {
 	t.Parallel()
-	code, printed, calls := pushed(t, standIn("0"))
+	code, printed, calls := pushed(t, "pre-push", "origin", standIn("0"))
 	if code != 0 || len(calls) != 2 || calls[0] != "hook armed" || !strings.HasPrefix(calls[1], "hook pre-push origin url --sources ") {
 		t.Errorf("the push exits %d with calls %q, want 0, the armed call and then the hook runner:\n%s", code, calls, printed)
+	}
+}
+
+// git passes the remote's name as the hook's first argument, and a config can name a remote --tier.
+//
+// What it costs when this fails: a push to a remote of that name runs the tier at once, with no armed check and no hook
+// runner, so it is checked by an unarmed clone and over the wrong commits.
+func TestAPushToARemoteNamedTierRunsTheArmedCheckAndTheHookRunner(t *testing.T) {
+	t.Parallel()
+	code, printed, calls := pushed(t, "pre-push", "--tier", standIn("0"))
+	if code != 0 || len(calls) != 2 || calls[0] != "hook armed" || !strings.HasPrefix(calls[1], "hook pre-push --tier url --sources ") {
+		t.Errorf("the push exits %d with calls %q, want 0, the armed call and then the hook runner:\n%s", code, calls, printed)
+	}
+}
+
+// What it costs when this fails: the hook runner's task checks less than what leaves and gofmt, and the push passes.
+func TestThePushTierRunsTheLeakCheckAndThenGofmt(t *testing.T) {
+	t.Parallel()
+	code, printed, calls := pushed(t, "pre-push-tier", "origin", standIn("0"))
+	if want := []string{"leak --names-list-env GRAGAS_NAMES_FILE", "fmt"}; code != 0 || !slices.Equal(calls, want) {
+		t.Errorf("the tier exits %d with calls %q, want 0 and %q:\n%s", code, calls, want, printed)
+	}
+}
+
+// What it costs when this fails: a leak check that refuses is followed by a gofmt that passes, and the push leaves.
+func TestARefusedLeakCheckEndsThePushTier(t *testing.T) {
+	t.Parallel()
+	refusing := standIn("0") + "[ \"$1\" != leak ] || exit 1\n"
+	code, printed, calls := pushed(t, "pre-push-tier", "origin", refusing)
+	if code != 1 || !slices.Equal(calls, []string{"leak --names-list-env GRAGAS_NAMES_FILE"}) {
+		t.Errorf("the tier exits %d with calls %q, want 1 and the leak call alone:\n%s", code, calls, printed)
 	}
 }
