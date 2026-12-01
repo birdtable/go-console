@@ -145,6 +145,8 @@ go-console builds and is tested on Linux, macOS and Windows. These files are the
 | `ui/pagersplit_other.go` | every system but Windows |
 | `ui/here_windows.go` | Windows |
 | `ui/here_other.go` | every system but Windows |
+| `ui/queryos_windows.go` | Windows |
+| `ui/queryos_other.go` | every system but Windows |
 | `ui/chain_linux.go` | Linux |
 | `ui/chain_darwin.go` | macOS |
 | `ui/chain_none.go` | every system but Linux, macOS and Windows |
