@@ -1,8 +1,9 @@
 # Each tier's budget, in seconds, held over any ratio of the floor.
 # The floor is the least of three runs of the tier on a quiet host of the kind named below.
 # A tier that runs past its budget fails. On a long-run host (Linux or Windows, x86-64) the budget is the
-# one named for it; on another kind of host, and on a hosted runner (GITHUB_ACTIONS set), no budget is
-# known and none applies. The release run on a hosted runner is held by the 20-minute timeout of its job.
+# one named for it; on another kind of host no budget is known and none applies. A hosted runner (GITHUB_ACTIONS
+# set) has no budget on any system, and its job's 20-minute timeout holds the release run: the first release-tier run,
+# at 33ad513, took 332 s on Linux, 400 s on Windows and 189 s on macOS, and hosted macOS is not the named host below.
 # The Taskfile reads this file with awk, so the shape is narrow: a comment line, or a key, a colon and a number.
 # The pre-push tier is judged by pre-push-cpu, its CPU time, user plus system (hatch budget --cpu);
 # its wall row, pre-push-budget, is only hatch's hang guard: a push still running at ten times it is killed.

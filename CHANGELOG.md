@@ -2,7 +2,7 @@
 
 What each release of go-console changed.
 
-## v0.19.0 (2026-11-29)
+## v0.19.0 (2026-12-01)
 
 ### Breaking
 - **shell:** the list of dialects has a fifth member, `MSYS`, named `msys`. `Dialects()` returns five dialects where it returned four, with `MSYS` last, after `Windows`. `Dialect.String` names the value 5 `msys` where it printed `Dialect(5)`. `ParseDialect("msys")` returns `MSYS` where it refused it, and its refusal now lists five names: `want posix, powershell, cmd, windows or msys`. `Quote(MSYS, ...)` writes a line where it returned `ErrDialect`. `Split` does not read `MSYS` and returns `ErrDialect` for it. A caller that switches over the dialects adds a case for `MSYS`, or lets its default case handle it: a table keyed by dialect, a menu of dialects or a test that counts four needs the fifth row. No exported name is removed or moved.
@@ -13,9 +13,11 @@ What each release of go-console changed.
 
 ### Changed
 - **go.mod:** one requirement moves since v0.18.1: github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4 goes from indirect to direct, as `ui` now imports it for the type of an input sequence bubbletea passes on unread; its version does not move. No other requirement moves, none is added or removed, and the `go` line stays 1.27.1.
+- hooks/ holds pre-push alone, and a test on CI is red on any other file there: a clone that points core.hooksPath at it runs the hooks a checked-out branch carries.
 
 ### Fixed
 - **ui:** a terminal's answer to the synchronised-output query no longer types into a menu on Windows.
+- ui: on Windows outside Windows Terminal, a menu or a question no longer takes the console's own answer as typed text, which left a menu matching nothing and Enter picking nothing. A terminal there whose TERM contains ghostty, wezterm, alacritty, kitty or rio is still asked, and can still show this fault. A fault in the library that reads the Windows console remains until a release of it carries the fix: two pieces of input that arrive close together on Windows, such as a fast paste, can still be cut or mixed. There, a caller of RunLive that passes its own tea.WithFilter also sees an added SSH_TTY= in tea.EnvMsg.
 
 ## v0.18.1 (2026-11-26)
 

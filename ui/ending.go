@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/birdtable/go-run/exit"
+
+	"github.com/birdtable/go-console/shell"
 )
 
 // An Ending is the last thing a run prints: the closing word, the sentence
@@ -46,6 +48,12 @@ type Session struct {
 	// path is the CommandPath of the command Execute last reached, the
 	// command a line to type names (commandLine).
 	path atomic.Pointer[string]
+	// typed is the command Execute last started and its arguments, which the apply line is made from (ApplyLine).
+	typed atomic.Pointer[typedRun]
+	// noApplyOffer is whether the offer to run the apply line is off (NoApplyOffer).
+	noApplyOffer bool
+	// dialect, when set, is the shell the apply line is quoted for in place of HereDialect (a test sets it).
+	dialect func() (shell.Dialect, error)
 
 	plain      atomic.Bool
 	accessible atomic.Bool
@@ -252,7 +260,8 @@ const (
 // (EndKinds). The session builds every ending of its own from them: the refusal of a command line
 // not understood, or of a question with nobody to ask, the failure of an error a command
 // returned, and the endings a menu and a recorder end on. A line to type is the command's path with the flag that
-// answers, never the words a person typed, so no value given to the command is printed back.
+// answers, never the words a person typed, so no value given to the command is printed back. The one exception is the apply
+// line of a dry run of a command marked Writes (ApplyLine), which a terminal shows and no ending keeps.
 // There is no default: Execute refuses a session made without Endings, or with a name that is not
 // a kind of the table, and a method of it that needs an ending panics without them.
 func Endings(t exit.Table, k EndKinds) SessionOption {
@@ -462,6 +471,8 @@ func (s *Session) end(e Ending) {
 			s.ended = e
 			s.mu.Unlock()
 		}
+		// The apply line is shown and never kept: what the run keeps for its result and its record is the ending without it.
+		e = s.withApplyLine(e)
 		w, st := s.endingOut(e)
 		if !s.lastBlank.Load() {
 			_, _ = fmt.Fprintln(w)

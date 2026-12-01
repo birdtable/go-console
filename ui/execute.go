@@ -270,7 +270,8 @@ func watchRuns(root *cobra.Command, run *Session, onStart func()) (ran func() bo
 		run.path.Store(&p)
 	}
 	reach(root)
-	start := func(cmd *cobra.Command, _ []string) error {
+	start := func(cmd *cobra.Command, args []string) error {
+		run.typed.Store(&typedRun{cmd: cmd, args: append([]string(nil), args...)})
 		if !started {
 			onStart()
 		}
@@ -346,7 +347,16 @@ func sharedFlags(root *cobra.Command, run *Session) error {
 	if err := refuseOwnShared(root, run, flags); err != nil {
 		return err
 	}
+	if run.flags.Apply != "" && hasWrites(root) {
+		if pflag.CommandLine.Lookup(run.flags.Apply) != nil {
+			return refuseOwn(root.CommandPath(), run.flags.Apply)
+		}
+		if err := refuseOwnApply(root, run, false); err != nil {
+			return err
+		}
+	}
 	addShared(root, run, flags)
+	addApply(root, run)
 	return nil
 }
 
@@ -362,6 +372,7 @@ func (s *Session) AddFlags(root *cobra.Command) {
 		return
 	}
 	addShared(root, s, sharedFlagsOf(s))
+	addApply(root, s)
 }
 
 // addShared registers on root each of flags that root's persistent set does not hold yet, bound to run.

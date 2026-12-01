@@ -107,7 +107,8 @@ func (s *Session) answerLine(flag string) string {
 // CommandPath gives them; outside it, the program's name (Program). It is never built
 // from the words a person typed, so no value given to the command, a token
 // as a positional word or after a flag, is printed back, to the screen, the
-// run log or a --json document.
+// run log or a --json document. The one exception is ApplyLine, the line a dry run of a command marked Writes
+// ends on, which is built apart from this, for a terminal only.
 func (s *Session) commandLine(flag string) string {
 	path := ""
 	if p := s.path.Load(); p != nil {

@@ -133,7 +133,10 @@ The `tool` lines of `go.mod` are for development only: `tools/gate`, this reposi
 
 ## Systems
 
-go-console builds and is tested on Linux, macOS and Windows. These files are the only ones limited to some systems, and a test fails when a file is limited and not listed here:
+- Tested on CI: Linux and Windows on amd64, and macOS on arm64.
+- Built and vetted by the release tier, not tested: FreeBSD on amd64.
+
+These files are the only ones limited to some systems, and a test fails when a file is limited and not listed here:
 
 | file | builds on |
 |---|---|
@@ -145,6 +148,8 @@ go-console builds and is tested on Linux, macOS and Windows. These files are the
 | `ui/pagersplit_other.go` | every system but Windows |
 | `ui/here_windows.go` | Windows |
 | `ui/here_other.go` | every system but Windows |
+| `ui/queryos_windows.go` | Windows |
+| `ui/queryos_other.go` | every system but Windows |
 | `ui/chain_linux.go` | Linux |
 | `ui/chain_darwin.go` | macOS |
 | `ui/chain_none.go` | every system but Linux, macOS and Windows |
@@ -162,6 +167,9 @@ go-console builds and is tested on Linux, macOS and Windows. These files are the
 | `ui/mainsignal_unix_test.go` | Unix |
 | `ui/mainsignal_windows_test.go` | Windows |
 | `ui/quoter_sh_test.go` | every system but Windows |
+| `ui/apply_sh_unix_test.go` | Unix |
+| `ui/apply_exe_unix_test.go` | Unix |
+| `ui/apply_exe_windows_test.go` | Windows |
 | `shell/powershell_windows_test.go` | Windows |
 | `shell/cmd_windows_test.go` | Windows |
 | `shell/bestfit_windows_test.go` | Windows |
