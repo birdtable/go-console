@@ -9,7 +9,7 @@
 #
 # The two rows may each name the other because of the tests alone: ui's own tests drive its
 # screens with uitest, and uitest's tests drive one of ui's. Neither package's code imports the
-# other.
+# other; uitest/uisvg is the package whose code names both.
 #
 # ui names one package of ours, go-run/exit, whose words and codes an ending is read by; .golangci.yml's
 # ui-imports row holds it there.
@@ -60,6 +60,15 @@ layers:
       - github.com/charmbracelet/x/xpty
     holds: "a screen driven with keys, one message at a time, and its last frame compared with a golden; a program run at a pty, and the screen it draws read back"
     why: "a test drives a bubbletea model and strips the frame's styling, and reads a program's screen through a terminal emulator at a Unix pty or a ConPTY, and needs nothing else of Charm"
+  - layer: themed-driver
+    packages:
+      - uitest/uisvg
+    may:
+      - .
+      - uitest
+    external: []
+    holds: "a screen drawn as an SVG in a ui theme's own colours: its light halves, and the numbered colours of its pairs"
+    why: "uitest cannot name ui, since ui's tests drive their screens with uitest and a package may not import one that imports it back, so the one place that holds both is a package of its own"
   - layer: quoter
     packages:
       - shell

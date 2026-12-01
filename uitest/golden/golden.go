@@ -32,14 +32,26 @@ type T interface {
 // os.Root, so a name cannot leave it. A mismatch names the file and the first line that differs.
 func File(t T, file string, got []byte) {
 	t.Helper()
+	FileIn(t, "testdata", file, got)
+}
+
+// FileIn is File with the folder dir in place of testdata: dir is relative to the test's folder and may
+// leave it (a README's docs/images sits beside the package, as "../docs/images"), and under -update it
+// is made if it is missing. file is the whole name under dir, and both go through dir as an os.Root, so
+// a name, or a link inside dir, cannot leave it: such a file is refused and nothing is written. A mismatch
+// names dir/file and the first line that differs.
+func FileIn(t T, dir, file string, got []byte) {
+	t.Helper()
+	name := filepath.ToSlash(filepath.Join(dir, file))
 	if *update {
-		if err := os.MkdirAll("testdata", 0o750); err != nil {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
 			t.Fatalf("%v", err)
+			return
 		}
 	}
-	root, err := os.OpenRoot("testdata")
+	root, err := os.OpenRoot(dir)
 	if err != nil {
-		t.Fatalf("no testdata folder for the goldens (run the test with -update to write them): %v", err)
+		t.Fatalf("no %s folder for the goldens (run the test with -update to write them): %v", filepath.ToSlash(dir), err)
 		return
 	}
 	defer root.Close() //nolint:errcheck // nothing is buffered
@@ -49,7 +61,7 @@ func File(t T, file string, got []byte) {
 		want = got
 	}
 	if err != nil {
-		t.Fatalf("golden testdata/%s (run the test with -update to write it): %v", file, err)
+		t.Fatalf("golden %s (run the test with -update to write it): %v", name, err)
 		return
 	}
 	g, w := strings.Split(string(got)+"\n", "\n"), strings.Split(string(want)+"\n", "\n") // the extra "" is what a shorter side has to show
@@ -60,9 +72,9 @@ func File(t T, file string, got []byte) {
 	if bytes.Equal(want, got) {
 		return
 	} else if n == len(g) || n == len(w) {
-		t.Errorf("the bytes are not testdata/%s: got %d bytes, want %d, the same lines as far as one goes", file, len(got), len(want))
+		t.Errorf("the bytes are not %s: got %d bytes, want %d, the same lines as far as one goes", name, len(got), len(want))
 	} else {
-		t.Errorf("the bytes are not testdata/%s: line %d is\n  got  %q\n  want %q", file, n+1, g[n], w[n])
+		t.Errorf("the bytes are not %s: line %d is\n  got  %q\n  want %q", name, n+1, g[n], w[n])
 	}
 }
 

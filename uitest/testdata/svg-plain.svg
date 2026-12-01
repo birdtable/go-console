@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="84" viewBox="0 0 200 84">
+<rect width="200" height="84" rx="8" fill="#1e1e1e"/>
+<path d="M0 32V8a8 8 0 0 1 8-8H192a8 8 0 0 1 8 8V32z" fill="#2d2d2d"/>
+<circle cx="16" cy="16" r="6" fill="#ff5f57"/>
+<circle cx="36" cy="16" r="6" fill="#febc2e"/>
+<circle cx="56" cy="16" r="6" fill="#28c840"/>
+<text x="100" y="21" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#d4d4d4">demo</text>
+<g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" fill="#d4d4d4" xml:space="preserve">
+<text x="16" y="63" fill="#cd0000">bad</text>
+<text x="41.2" y="63"> ok</text>
+</g>
+</svg>
