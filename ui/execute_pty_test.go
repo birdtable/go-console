@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/pprof"
 	"strconv"
 	"strings"
 	"sync"
@@ -59,25 +60,148 @@ func waitPty(t *testing.T, p *uitest.Pty, cmd *exec.Cmd) int {
 // was in, which errors.Is matches to context.DeadlineExceeded: the exit when the kill ends the wait, and the read of
 // the output when the wait goes on after the kill. p.Wait reads the output to its end only once the program has
 // exited, so a wait the kill ends was a wait for the exit.
+//
+// The call returns by d plus killGrace, counted from its start, whatever stalls: the program's exit, the read of its
+// output or the kill itself. Both timers are armed at the start and the kill runs on its own goroutine, so none of
+// them waits for another.
 func waitWithin(p *uitest.Pty, cmd *exec.Cmd, d time.Duration) (int, error) {
+	code, err := boundedWait(p.Wait, func() { _ = cmd.Process.Kill() }, d, realTimer)
+	if err != nil { // PROBE: where the goroutines of uitest are, as they stand when the grace has run out
+		var b bytes.Buffer
+		_ = pprof.Lookup("goroutine").WriteTo(&b, 2)
+		var keep []string
+		for g := range strings.SplitSeq(b.String(), "\n\n") {
+			if strings.Contains(g, "go-console/uitest.") || strings.Contains(g, "x/xpty.") {
+				keep = append(keep, g)
+			}
+		}
+		err = fmt.Errorf("%w; PROBE goroutines of uitest at %s:\n%s", err, time.Now().Format("15:04:05.000000"), strings.Join(keep, "\n\n"))
+	}
+	return code, err
+}
+
+// timerFunc arms a timer for d and returns its channel and its stop: boundedWait takes its two timers through it, so a
+// test can hand it timers it fires itself and assert on no clock.
+type timerFunc func(d time.Duration) (c <-chan time.Time, stop func() bool)
+
+func realTimer(d time.Duration) (<-chan time.Time, func() bool) {
+	t := time.NewTimer(d)
+	return t.C, t.Stop
+}
+
+// boundedWait is waitWithin on any wait and kill. The goroutine of wait is left to end on its own: p.Wait ends once
+// the program is dead and the test's p.Close has closed the pty, which ends its read, so a test that returns
+// early leaves nothing behind it for longer than that.
+func boundedWait(wait func() int, kill func(), d time.Duration, newTimer timerFunc) (int, error) {
+	start := time.Now()
+	deadlineC, stopDeadline := newTimer(d)
+	graceC, stopGrace := newTimer(d + killGrace)
+	defer stopDeadline()
+	defer stopGrace()
 	done := make(chan int, 1)
-	go func() { done <- p.Wait() }()
+	go func() { done <- wait() }()
 	select {
 	case code := <-done:
 		return code, nil
-	case <-time.After(d):
+	case <-deadlineC:
 	}
-	_ = cmd.Process.Kill()
+	deadlineLate := time.Since(start) - d
+	killTook := make(chan time.Duration, 1)
+	go func() {
+		s := time.Now()
+		kill()
+		killTook <- time.Since(s)
+	}()
 	select {
 	case <-done: // the state is written before p.Close reads it
 		return -1, fmt.Errorf("after %v the program at the pty had not exited: %w", d, context.DeadlineExceeded)
-	case <-time.After(killGrace):
-		return -1, fmt.Errorf("after %v the output of the program at the pty was not read to its end: %w", d, context.DeadlineExceeded)
+	case <-graceC:
+		// What the red says of its own time, so a late one tells a blocked kill from a starved process: how long
+		// the kill took, and how late each timer fired against its schedule.
+		took := "had not returned"
+		select {
+		case k := <-killTook:
+			took = k.String()
+		default:
+		}
+		return -1, fmt.Errorf("after %v the output of the program at the pty was not read to its end (kill took %s; deadline timer fired %v late, grace timer %v late): %w",
+			d, took, deadlineLate, time.Since(start)-d-killGrace, context.DeadlineExceeded)
 	}
 }
 
-// A program that never exits, waited on with a short deadline, ends in that deadline and some seconds more with -1
-// and an error that names the wait it was in: ptyprog's menu waits for a key that never comes.
+// fakeTimers hands boundedWait timers that the test fires itself. The first it arms is the deadline's and the second
+// the grace's; each arming is reported on armed with its duration. A timer's channel has no buffer, so firing it
+// returns only once the call has received it, and a call that has returned instead is seen.
+type fakeTimers struct {
+	armed chan time.Duration
+	chans [2]chan time.Time
+	n     int
+}
+
+func newFakeTimers() *fakeTimers {
+	return &fakeTimers{armed: make(chan time.Duration, 2), chans: [2]chan time.Time{make(chan time.Time), make(chan time.Time)}}
+}
+
+func (f *fakeTimers) newTimer(d time.Duration) (<-chan time.Time, func() bool) {
+	c := f.chans[f.n]
+	f.n++
+	f.armed <- d
+	return c, func() bool { return true }
+}
+
+// fire delivers timer i to the call, or fails the test if the call returned without it.
+func (f *fakeTimers) fire(t *testing.T, i int, name string, returned <-chan struct{}) {
+	t.Helper()
+	select {
+	case f.chans[i] <- time.Time{}:
+	case <-returned:
+		t.Fatalf("boundedWait returned before the %s timer fired", name)
+	}
+}
+
+// A wait whose kill blocks and whose read never ends returns when its grace timer fires, with the red that names the
+// read, the kill and both timers, and the goroutines it started end once they are let go. The timers are fakes the
+// test fires, so no assertion is on a clock.
+//
+// What it costs when this fails: a stuck pty test holds its run for longer than its deadline, as one did for 10.9 s.
+func TestAWaitThatNeverEndsReturnsWhenItsGraceTimerFires(t *testing.T) {
+	t.Parallel()
+	stuck, release, ended, killStarted, killed := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
+	const short = 100 * time.Millisecond
+	ft := newFakeTimers()
+	type result struct {
+		code int
+		err  error
+	}
+	res, returned := make(chan result, 1), make(chan struct{})
+	go func() {
+		code, err := boundedWait(func() int { defer close(ended); <-stuck; return 0 },
+			func() { close(killStarted); defer close(killed); <-release }, short, ft.newTimer)
+		res <- result{code, err}
+		close(returned)
+	}()
+	if got := <-ft.armed; got != short {
+		t.Fatalf("the deadline timer was armed with %v, want the deadline %v", got, short)
+	}
+	if got := <-ft.armed; got != short+killGrace {
+		t.Fatalf("the grace timer was armed with %v, want the deadline and the grace %v", got, short+killGrace)
+	}
+	ft.fire(t, 0, "deadline", returned)
+	<-killStarted
+	ft.fire(t, 1, "grace", returned)
+	r := <-res
+	if !errors.Is(r.err, context.DeadlineExceeded) || !strings.Contains(r.err.Error(), "not read to its end") || !strings.Contains(r.err.Error(), "kill took had not returned") || !strings.Contains(r.err.Error(), "deadline timer fired") || r.code != -1 {
+		t.Fatalf("a wait of %v that never ends gave %d, %v: want -1 and a red that names the read, the kill and both timers", short, r.code, r.err)
+	}
+	close(stuck)
+	close(release)
+	<-ended
+	<-killed
+}
+
+// A program that never exits, waited on with a short deadline and the production timers, ends with -1 and an error
+// that names the wait it was in: ptyprog's menu waits for a key that never comes. Nothing here is asserted in
+// seconds: the bound's timing is the fake-timer test's, and the test binary's own timeout is the only bound of this one.
 //
 // What it costs when this fails: a stuck pty test hangs until the test binary's own timeout, and says only that it
 // ran out of time, not what it was waiting for.
@@ -98,11 +222,7 @@ func TestAStuckPtyWaitIsANamedRedWithinItsDeadline(t *testing.T) {
 		t.Fatalf("the menu never showed:\n%s", p.Screen())
 	}
 	const short = 200 * time.Millisecond
-	start := time.Now()
 	code, err := waitWithin(p, cmd, short)
-	if took := time.Since(start); took > short+killGrace+time.Second {
-		t.Errorf("a wait of %v took %v", short, took)
-	}
 	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "had not exited") || code != -1 {
 		t.Fatalf("a wait of %v on a program waiting for a key gave %d, %v: want -1 and a red that names the wait for the exit", short, code, err)
 	}
