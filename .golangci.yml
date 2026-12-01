@@ -387,6 +387,10 @@ linters:
       - path: ^(ui|uitest)/
         linters: [forbidigo]
         text: "cli\\.(errors\\.3|config\\.3):"
+      # taskcheck's one test that starts a program runs hooks/pre-push through git, as a push does, to see it refuse.
+      - path: ^internal/taskcheck/prepush_test\.go$
+        linters: [depguard]
+        text: "cli\\.process\\.1:"
       # shell's one Windows test starts Windows PowerShell (and pwsh) to see what a program is given by a pasted line, in the
       # environment it is handed; the shell package has no other test that starts a program.
       - path: ^shell/powershell_windows_test\.go$
