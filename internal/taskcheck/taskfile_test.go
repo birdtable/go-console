@@ -49,8 +49,9 @@ func commands(text string) []string {
 
 // A push runs the leak check and gofmt, by the armed hatch beside the hook, and nothing else.
 //
-// What it costs when this fails: a push runs tests or a build on the machine again and takes minutes, or the check
-// is made by a hatch the pushed branch pins, or a branch changes the hook or the pin and the push does not refuse it.
+// What it costs when this fails: a push runs tests or a build on the machine again and takes minutes, arms the clone
+// in the middle of itself, is checked by a hatch the pushed branch pins, or a branch changes the hook or the pin and
+// the push does not refuse it.
 func TestThePushTierIsTheLeakTierAlone(t *testing.T) {
 	t.Parallel()
 	want := []string{
@@ -71,20 +72,13 @@ func TestThePushTierIsTheLeakTierAlone(t *testing.T) {
 		`"$h" leak --names-list-env GRAGAS_NAMES_FILE`,
 		`exec "$h" fmt`,
 		`fi`,
-		`if [ ! -x "$h" ]; then`,
-		`echo "pre-push: no armed hatch beside this hook, so the push is not checked: refused. Arm the clone (CONTRIBUTING.md, Run the checks)" >&2`,
+		`refuse() {`,
+		`echo "pre-push: $1, so the push is not checked: refused. Arm the clone, then push again: go run github.com/birdtable/hatch/cmd/hatch@v0.13.0 hook arm" >&2`,
 		`exit 2`,
-		`fi`,
+		`}`,
+		`[ -x "$h" ] || refuse "no armed hatch is beside this hook"`,
 		`cd "$(git rev-parse --show-toplevel)"`,
-		`armed() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR "$h" hook armed; }`,
-		`if ! armed >/dev/null 2>&1; then`,
-		`echo "pre-push: this clone's install is not origin/main's, so it is armed again" >&2`,
-		`if ! env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR "$h" hook arm >&2 || ! armed >&2; then`,
-		`echo "pre-push: the clone cannot be armed from origin/main, so the push is not checked: refused" >&2`,
-		`exit 2`,
-		`fi`,
-		`exec "$d/pre-push" "$@"`,
-		`fi`,
+		`env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR "$h" hook armed >&2 || refuse "this clone is not armed with origin/main's hooks and pin"`,
 		`exec "$h" hook pre-push "$@" \`,
 		`--sources hooks/pre-push,tools/hatch.mod,tools/hatch.sum \`,
 		`--keep HATCH_ALLOW_HOOKS,GRAGAS_NAMES_FILE \`,
