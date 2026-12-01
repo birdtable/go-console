@@ -29,7 +29,7 @@ func pushed(t *testing.T, script, remote, url, hatch string) (code int, printed 
 	}
 	git := testkit.GitPath(t)
 	run := func(args ...string) ([]byte, error) {
-		return exec.CommandContext(t.Context(), git, args...).CombinedOutput() //nolint:gosec // the host's git, on this test's own folders
+		return exec.CommandContext(t.Context(), git, args...).CombinedOutput()
 	}
 	if out, err := run("init", "--quiet", repo); err != nil {
 		t.Fatalf("git init: %v: %s", err, out)
