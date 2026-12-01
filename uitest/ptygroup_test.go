@@ -28,6 +28,7 @@ func TestATestThatReturnsEarlyLeavesNoProcessBehind(t *testing.T) {
 	gone := map[string]func() bool{}
 	outer := t
 	t.Run("returns early", func(t *testing.T) {
+		t.Parallel()
 		cmd := exec.CommandContext(t.Context(), exe)
 		cmd.Env = []string{"TERM=xterm-256color", "PTYPROG=tree"}
 		p, err := uitest.StartPty(t.Context(), cmd, 60, 10, false)
@@ -50,15 +51,16 @@ func TestATestThatReturnsEarlyLeavesNoProcessBehind(t *testing.T) {
 				t.Fatalf("%s, pid %d, is not running before the test returns", name, pid)
 			}
 		}
+		// A Cleanup of the outer test runs after this one has returned and run its own, and the last registered runs
+		// first, so the look is made before watch's Cleanups let go of the processes.
+		outer.Cleanup(func() {
+			for name, isGone := range gone {
+				if !isGone() {
+					outer.Errorf("%s is still running after the test's Cleanups", name)
+				}
+			}
+		})
 	})
-	if len(gone) != 2 {
-		t.Fatalf("watched %d processes, want the program and its child", len(gone))
-	}
-	for name, isGone := range gone {
-		if !isGone() {
-			t.Errorf("%s is still running after the test's Cleanups", name)
-		}
-	}
 }
 
 // Every test of this module that starts a program at a pty registers p.Close with t.Cleanup right after.

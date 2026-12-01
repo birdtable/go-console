@@ -10,7 +10,7 @@ import (
 // waits up to 10 s for the process to be signalled, which follows its leaving the job.
 func watch(t *testing.T, pid int) func() bool {
 	t.Helper()
-	h, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid)) //nolint:gosec // a pid is a DWORD
+	h, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid))
 	if err != nil {
 		t.Fatalf("open pid %d: %v", pid, err)
 	}

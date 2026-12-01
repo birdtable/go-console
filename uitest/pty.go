@@ -152,19 +152,10 @@ func startOn(ctx context.Context, cmd *exec.Cmd, pty xpty.Pty, rows int, mute bo
 		_ = pty.Close()
 		return nil, err
 	}
-	p.group.prepare(cmd)
-	if err := pty.Start(cmd); err != nil {
+	if err := p.start(); err != nil {
 		_ = out.Close()
 		_ = pty.Close()
-		return nil, err //nolint:wrapcheck // exec's words say it
-	}
-	if cmd.Process != nil {
-		if err := p.group.adopt(cmd, cmd.Process.Pid); err != nil {
-			p.end()
-			_ = out.Close()
-			_ = pty.Close()
-			return nil, err
-		}
+		return nil, err
 	}
 	go p.wire.run(func(b []byte) error {
 		p.trace("write", b)
@@ -202,6 +193,22 @@ func startOn(ctx context.Context, cmd *exec.Cmd, pty xpty.Pty, rows int, mute bo
 		}
 	}()
 	return p, nil
+}
+
+// start runs the program at the pty in a group of its own, and ends it where it can't have one.
+func (p *Pty) start() error {
+	p.group.prepare(p.cmd)
+	if err := p.pty.Start(p.cmd); err != nil {
+		return err //nolint:wrapcheck // exec's words say it
+	}
+	if p.cmd.Process == nil {
+		return nil
+	}
+	if err := p.group.adopt(p.cmd, p.cmd.Process.Pid); err != nil {
+		p.end()
+		return err
+	}
+	return nil
 }
 
 // Send types s at the program: it queues the keys and returns, and its error is that of a write that failed before.

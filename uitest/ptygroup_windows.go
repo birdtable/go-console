@@ -34,7 +34,7 @@ func (g *group) adopt(_ *exec.Cmd, pid int) error {
 	limits := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{
 		BasicLimitInformation: windows.JOBOBJECT_BASIC_LIMIT_INFORMATION{LimitFlags: windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE},
 	}
-	if _, err = windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits))); err != nil {
+	if _, err = windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits))); err != nil { //nolint:gosec // G103: the struct the call reads, alive for the call
 		_ = windows.CloseHandle(job)
 		return fmt.Errorf("set the program's job to end it on close: %w", err)
 	}
@@ -68,7 +68,7 @@ func (g *group) gone() bool {
 		return true
 	}
 	var c jobCounts
-	err := windows.QueryInformationJobObject(g.job, jobBasicAccounting, uintptr(unsafe.Pointer(&c)), uint32(unsafe.Sizeof(c)), nil)
+	err := windows.QueryInformationJobObject(g.job, jobBasicAccounting, uintptr(unsafe.Pointer(&c)), uint32(unsafe.Sizeof(c)), nil) //nolint:gosec // G103: the struct the call writes, alive for the call
 	return err != nil || c.ActiveProcesses == 0
 }
 
