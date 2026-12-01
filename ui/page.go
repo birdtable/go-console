@@ -8,6 +8,7 @@ package ui
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 
 	"charm.land/bubbles/v2/viewport"
@@ -93,12 +94,8 @@ func (s *Session) teaStreams() []tea.ProgramOption {
 // teaBase runs a bubbletea program under the Terminal's environment, never nil,
 // since bubbletea reads the process's for a nil one, and with startupAnswers as
 // its filter, so the terminal's answer to bubbletea's startup query is never
-// typed into it. Every bubbletea and huh program ui runs is given it.
+// typed into it. On the Windows console the query is not sent (programBase).
+// Every bubbletea and huh program ui runs is given it.
 func (s *Session) teaBase() tea.ProgramOption {
-	env := tea.WithEnvironment(append([]string{}, s.term.Env...))
-	answers := withStartupAnswers(s.clock)
-	return func(p *tea.Program) {
-		env(p)
-		answers(p)
-	}
+	return programBase(runtime.GOOS, s.term.Env, s.clock)
 }
