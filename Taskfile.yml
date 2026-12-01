@@ -93,7 +93,7 @@ tasks:
     desc: go-testkit's API gate, from this module's top
     cmds:
       - cmd: go tool apigate
-        timeout: 5m
+        timeout: 10m # 5m ran out on a slow hosted Windows runner (release-tier.yml run 46570631276)
 
   marks:
     internal: true
