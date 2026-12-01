@@ -8,7 +8,6 @@ package ui
 import (
 	"errors"
 	"fmt"
-	"runtime"
 	"strings"
 
 	"charm.land/bubbles/v2/viewport"
@@ -97,5 +96,5 @@ func (s *Session) teaStreams() []tea.ProgramOption {
 // typed into it. On the Windows console the query is not sent (programBase).
 // Every bubbletea and huh program ui runs is given it.
 func (s *Session) teaBase() tea.ProgramOption {
-	return programBase(runtime.GOOS, s.term.Env, s.clock)
+	return programBase(hostOS, s.term.Env, s.clock)
 }
