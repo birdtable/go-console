@@ -11,6 +11,7 @@ package ui
 // whole, split, or split across reads, in the startup window alone, and lets every other message through.
 
 import (
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -47,14 +48,14 @@ func newStartupAnswers(now func() time.Time, after func(time.Duration) tea.Cmd) 
 }
 
 // withStartupAnswers is the option that gives a program a startupAnswers of its own, its window started by now
-// when the program is made. An EnvMsg is passed on as env.
-func withStartupAnswers(now func() time.Time, env []string) tea.ProgramOption {
+// when the program is made. An EnvMsg that holds added is passed on as env, and any other as it came.
+func withStartupAnswers(now func() time.Time, added, env []string) tea.ProgramOption {
 	return func(p *tea.Program) {
 		a := newStartupAnswers(now, func(d time.Duration) tea.Cmd {
 			return tea.Tick(d, func(time.Time) tea.Msg { return answersDeadline{} })
 		})
 		tea.WithFilter(func(m tea.Model, msg tea.Msg) tea.Msg {
-			if _, ok := msg.(tea.EnvMsg); ok {
+			if got, ok := msg.(tea.EnvMsg); ok && slices.Equal(got, added) {
 				msg = tea.EnvMsg(env)
 			}
 			return a.filter(m, msg)
