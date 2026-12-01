@@ -4,7 +4,6 @@
 //
 //	go run ./tools/gate fmt                  gofmt finds nothing to change
 //	go run ./tools/gate size <ceiling>       the non-test Go lines of the module, red above the ceiling
-//	go run ./tools/gate hooks                the pre-push hook, copied into this clone's hooks folder
 //	go run ./tools/gate help-pty             the pty help bound and the exits-at-once stress, each held to a PASS line
 //	go run ./tools/gate marks                no name of api/marks.txt has a doc that says Experimental
 //	go run ./tools/gate contract             api/contract.txt against the last tag's, by internal/contract/removed
@@ -48,8 +47,6 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return gofmt(ctx, stdout, stderr)
 	case args[0] == "size" && len(rest) == 1:
 		return size(ctx, rest[0], stdout, stderr)
-	case args[0] == "hooks" && len(rest) == 0:
-		return hooks(ctx, stderr)
 	case args[0] == "help-pty" && len(rest) == 0:
 		return helpPty(ctx, stdout, stderr)
 	case args[0] == "marks" && len(rest) == 0:
@@ -58,15 +55,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return contract(ctx, stdout, stderr)
 	case args[0] == "tier" && len(rest) >= 2:
 		return tier(ctx, rest[0], rest[1:], stdout, stderr)
-	case args[0] == "members" && len(rest) >= 1:
-		return runMembers(ctx, rest, stdout, stderr)
 	}
 	return usage(stderr)
 }
 
 // usage is the refusal of arguments the command does not take.
 func usage(stderr io.Writer) int {
-	say(stderr, stderr, "usage: gate fmt | size <ceiling> | hooks | help-pty | marks | contract | tier <tier> <member>... | members <member>...")
+	say(stderr, stderr, "usage: gate fmt | size <ceiling> | help-pty | marks | contract | tier <tier> <member>...")
 	return 2
 }
 
@@ -159,30 +154,6 @@ func size(ctx context.Context, ceiling string, stdout, stderr io.Writer) int {
 	}
 	if n > limit {
 		return fail(stderr, fmt.Sprintf("size %d is over the ceiling of %d", n, limit))
-	}
-	return 0
-}
-
-// hooks is task hooks: hooks/pre-push is copied into this clone's hooks folder, executable.
-func hooks(ctx context.Context, stderr io.Writer) int {
-	dir, err := output(ctx, "git", "rev-parse", "--git-path", "hooks")
-	if err != nil {
-		return fail(stderr, fmt.Sprintf("hooks: git cannot name the hooks folder: %v", err))
-	}
-	dir = strings.TrimSpace(dir)
-	body, err := os.ReadFile(filepath.Join("hooks", "pre-push"))
-	if err != nil {
-		return fail(stderr, fmt.Sprintf("hooks: %v", err))
-	}
-	if err := os.MkdirAll(dir, 0o750); err != nil {
-		return fail(stderr, fmt.Sprintf("hooks: %v", err))
-	}
-	to := filepath.Join(dir, "pre-push")
-	if err := os.WriteFile(to, body, 0o600); err != nil {
-		return fail(stderr, fmt.Sprintf("hooks: %v", err))
-	}
-	if err := os.Chmod(to, 0o700); err != nil { //nolint:gosec // G302: a hook is run by git, so the owner executes it
-		return fail(stderr, fmt.Sprintf("hooks: %v", err))
 	}
 	return 0
 }
@@ -329,50 +300,13 @@ func loadBefore(ctx context.Context) string {
 func tier(ctx context.Context, name string, members []string, stdout, stderr io.Writer) int {
 	since := strconv.FormatInt(time.Now().Unix(), 10)
 	before := ""
-	if name == "pre-push" || name == "pre-commit" {
+	if name == "pre-commit" {
 		before = loadBefore(ctx)
-	}
-	if name == "pre-push" {
-		return cpuTier(ctx, members, since, before, stdout, stderr)
 	}
 	if code := runMembers(ctx, members, stdout, stderr); code != 0 {
 		return fail(stderr, "gate: "+name+": a member failed")
 	}
 	return budget(ctx, name, since, before, stdout, stderr)
-}
-
-// cpuTier is the pre-push tier judged by its CPU time: hatch runs this program's members in a tree
-// of its own and holds the user plus system time of that tree to the pre-push-cpu row of budgets.yaml, which is the
-// same on a quiet host and a loaded one. The pre-push-budget row, the wall row, is hatch's hang guard only: a tier
-// still running at ten times it is killed. Where no row applies to this host the members run and no budget is judged.
-func cpuTier(ctx context.Context, members []string, since, loadBefore string, stdout, stderr io.Writer) int {
-	const name = "pre-push"
-	b, err := os.ReadFile("budgets.yaml")
-	if err != nil {
-		return fail(stderr, fmt.Sprintf("budget: %v", err))
-	}
-	hosted := os.Getenv("GITHUB_ACTIONS") != ""
-	if row(name, key(string(b), "host"), runtime.GOOS, runtime.GOARCH, hosted) == "" {
-		if code := runMembers(ctx, members, stdout, stderr); code != 0 {
-			return fail(stderr, "gate: "+name+": a member failed")
-		}
-		return say(stdout, stderr, noBudget(name, hosted))
-	}
-	self, err := os.Executable()
-	if err != nil {
-		return fail(stderr, fmt.Sprintf("gate: %v", err))
-	}
-	args := []string{
-		"tool", "-modfile=tools/hatch.mod", "hatch", "budget", "--cpu",
-		"--budgets", "budgets.yaml", "--tier", name, "--since", since, "--window", "1", "--noun", name,
-		"--row", `(?m)^(?P<id>pre-push)-budget: *(?P<limit>[0-9]+) *$`,
-		"--cpu-row", `(?m)^(?P<id>pre-push)-cpu: *(?P<limit>[0-9]+) *$`,
-	}
-	if loadBefore != "" {
-		args = append(args, "--load-before", loadBefore)
-	}
-	args = append(args, "--", self, "members")
-	return start(ctx, stdout, stderr, nil, "go", append(args, members...)...)
 }
 
 // runMembers runs a tier's members side by side, as go-task's deps did, each one's output held and written when it
@@ -505,8 +439,8 @@ func noBudget(tier string, hosted bool) string {
 }
 
 // budget is task budget: hatch holds the tier's elapsed seconds, from since, to its row of budgets.yaml. Which row
-// applies to this host is go-console's own: hatch holds no project policy, so this names the row. A pre-commit or
-// pre-push tier past its budget is noted, not failed, when the one-minute load read before it was above 15.
+// applies to this host is go-console's own: hatch holds no project policy, so this names the row. A pre-commit
+// tier past its budget is noted, not failed, when the one-minute load read before it was above 15.
 func budget(ctx context.Context, tier, since, loadBefore string, stdout, stderr io.Writer) int {
 	b, err := os.ReadFile("budgets.yaml")
 	if err != nil {
@@ -522,7 +456,7 @@ func budget(ctx context.Context, tier, since, loadBefore string, stdout, stderr 
 		"--budgets", "budgets.yaml", "--row", `(?m)^(?P<id>[a-z-]+): *(?P<limit>[0-9]+) *$`,
 		"--tier", r, "--since", since, "--window", "1", "--noun", tier, "--excused", "noted, not failed",
 	}
-	if tier == "pre-push" || tier == "pre-commit" {
+	if tier == "pre-commit" {
 		args = append(args, "--limit", "15", "--loaded-when", "before")
 		if loadBefore != "" {
 			args = append(args, "--load-before", loadBefore)

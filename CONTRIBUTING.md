@@ -11,9 +11,17 @@ go tool -modfile=tools/task.mod task pre-commit
 go tool -modfile=tools/task.mod task pre-push
 ```
 
-`pre-commit` is quick: format, build, vet, a scan for secrets and the Taskfile check. `pre-push` adds lint, the tests, the module check, the API and contract gates and the size gate. Run the `hooks` task once per clone, and `pre-push` runs before every push. The `release` task runs everything, the pseudo-terminal tests included.
+`pre-commit` is quick: format, build, vet, a scan for secrets and the Taskfile check. `pre-push` is what a push runs: a check of what leaves (the hooks, the public text, private names and secrets) and `gofmt`. It runs no test, build or lint: a pull request runs those in CI, on Linux, macOS and Windows. The `release` task runs everything, the pseudo-terminal tests included.
 
-A clone that points `core.hooksPath` at `hooks/` runs the hooks folder as the checked-out tree has it, so a branch can change what runs on your machine. Check out an outside pull request only in a clone where the hooks aren't installed, or read it on GitHub. A test keeps `hooks/` to `pre-push` alone.
+Arm a clone once, and `pre-push` runs before every push:
+
+```sh
+go run github.com/birdtable/hatch/cmd/hatch@v0.13.0 hook arm
+```
+
+It installs the `hooks/` folder of `origin/main` into the git directory, with the [hatch](https://github.com/birdtable/hatch) that `origin/main` pins, and points `core.hooksPath` there, so no branch you check out changes what runs. The install arms itself again when `origin/main` moves it, and the `hooks` task does the same by hand. A push that changes `hooks/`, `tools/hatch.mod` or `tools/hatch.sum` is refused unless `HATCH_ALLOW_HOOKS=1` is set: read that diff first. The private-names check reads the list whose path is in `GRAGAS_NAMES_FILE`.
+
+A clone that points `core.hooksPath` at the tracked `hooks/` runs the hooks folder as the checked-out tree has it, so a branch can change what runs on your machine: arm it instead. A test keeps `hooks/` to `pre-push` alone.
 
 ## Commits and pull requests
 

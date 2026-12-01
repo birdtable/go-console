@@ -2,46 +2,134 @@ package taskcheck
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/birdtable/go-testkit/taskfile"
 )
 
-// The release tier and the group run keep -race -shuffle=on -count=1: only the pre-push tier passes CACHED to the
-// test task, and the task drops -count=1 and -shuffle=on for CACHED alone.
-//
-// What it costs when this fails: a pre-push that carries -shuffle reuses no result (go test does not cache a
-// shuffled run), and a release or a group run that loses either flag reuses an earlier result or stops proving
-// the tests do not depend on their order.
-func TestOnlyPrePushLetsGoTestReuseAResult(t *testing.T) {
-	t.Parallel()
-	b, err := os.ReadFile("../../Taskfile.yml")
+// read is a file of the repository, with the line ends of a Windows checkout made plain.
+func read(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile("../../" + name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var prePush, release, testLine string
-	for l := range strings.SplitSeq(string(b), "\n") {
-		switch {
-		case strings.Contains(l, "hatch tests"):
-			testLine = l
-		case strings.HasPrefix(l, "      - cmd: go tool gate tier ") && strings.Contains(l, "vet-systems") && strings.Contains(l, "help-pty"):
-			release = l
-		case strings.HasPrefix(l, "      - cmd: go tool gate tier ") && strings.Contains(l, "vet-systems"):
-			prePush = l
+	return strings.ReplaceAll(string(b), "\r\n", "\n")
+}
+
+// block is the lines under head in text, up to the first line that is no deeper than head.
+func block(text, head string) string {
+	_, rest, ok := strings.Cut("\n"+text, "\n"+head+"\n")
+	if !ok {
+		return ""
+	}
+	depth := len(head) - len(strings.TrimLeft(head, " "))
+	var b strings.Builder
+	for l := range strings.SplitSeq(rest, "\n") {
+		if l != "" && len(l)-len(strings.TrimLeft(l, " ")) <= depth {
+			break
+		}
+		b.WriteString(l + "\n")
+	}
+	return b.String()
+}
+
+// commands are the lines of text that are neither blank nor a comment, without their indent.
+func commands(text string) []string {
+	var out []string
+	for l := range strings.SplitSeq(text, "\n") {
+		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "#") {
+			out = append(out, l)
 		}
 	}
-	if !strings.Contains(testLine, "{{if not .CACHED}}-count=1 -shuffle=on {{end}}") {
-		t.Errorf("the test task does not hold -count=1 and -shuffle=on back for CACHED alone:\n%s", testLine)
+	return out
+}
+
+// A push runs the leak check and gofmt, by the armed hatch beside the hook, and nothing else.
+//
+// What it costs when this fails: a push runs tests or a build on the machine again and takes minutes, or the check
+// is made by a hatch the pushed branch pins, or a branch changes the hook or the pin and the push does not refuse it.
+func TestThePushTierIsTheLeakTierAlone(t *testing.T) {
+	t.Parallel()
+	want := []string{
+		"- cmd: go tool -modfile=tools/hatch.mod hatch leak --names-list-env GRAGAS_NAMES_FILE",
+		"timeout: 5m",
+		"- cmd: go tool -modfile=tools/hatch.mod hatch fmt",
+		"timeout: 1m",
 	}
-	if strings.Count(testLine, "-shuffle") != 1 || strings.Count(testLine, "-count=1") != 1 || !strings.Contains(testLine, "-race") {
-		t.Errorf("the test task carries -shuffle or -count=1 outside the CACHED guard, or lost -race:\n%s", testLine)
+	_, cmds, _ := strings.Cut(block(read(t, "Taskfile.yml"), "  pre-push:"), "    cmds:\n")
+	if got := commands(cmds); !slices.Equal(got, want) {
+		t.Errorf("task pre-push runs %q, want %q", got, want)
 	}
-	if !strings.Contains(prePush, " test:CACHED=1 ") {
-		t.Errorf("pre-push does not pass CACHED to the test task:\n%s", prePush)
+	hook := []string{
+		`set -eu`,
+		`d=$(cd "$(dirname "$0")" && pwd)`,
+		`h="$d/hatch"`,
+		`if [ "${1:-}" = --tier ]; then`,
+		`"$h" leak --names-list-env GRAGAS_NAMES_FILE`,
+		`exec "$h" fmt`,
+		`fi`,
+		`if [ ! -x "$h" ]; then`,
+		`echo "pre-push: no armed hatch beside this hook, so the push is not checked: refused. Arm the clone (CONTRIBUTING.md, Run the checks)" >&2`,
+		`exit 2`,
+		`fi`,
+		`cd "$(git rev-parse --show-toplevel)"`,
+		`armed() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR "$h" hook armed; }`,
+		`if ! armed >/dev/null 2>&1; then`,
+		`echo "pre-push: this clone's install is not origin/main's, so it is armed again" >&2`,
+		`if ! env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR "$h" hook arm >&2 || ! armed >&2; then`,
+		`echo "pre-push: the clone cannot be armed from origin/main, so the push is not checked: refused" >&2`,
+		`exit 2`,
+		`fi`,
+		`exec "$d/pre-push" "$@"`,
+		`fi`,
+		`exec "$h" hook pre-push "$@" \`,
+		`--sources hooks/pre-push,tools/hatch.mod,tools/hatch.sum \`,
+		`--keep HATCH_ALLOW_HOOKS,GRAGAS_NAMES_FILE \`,
+		`--timeout 100s \`,
+		`-- sh "$d/pre-push" --tier`,
 	}
-	if release == "" || !strings.Contains(release, " test ") || strings.Contains(release, "CACHED") {
-		t.Errorf("release does not run the plain test task, which keeps -count=1:\n%s", release)
+	if got := commands(read(t, "hooks/pre-push")); !slices.Equal(got, hook) {
+		t.Errorf("hooks/pre-push runs\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(hook, "\n"))
+	}
+}
+
+// What left the push runs on a pull request: test.yml's checks job on all three systems, apigate and vet-systems on
+// Linux alone, and the tests in the test job.
+//
+// What it costs when this fails: a check that no push runs any more is run by no job either, and nothing is red.
+func TestWhatLeftThePushRunsOnAPullRequest(t *testing.T) {
+	t.Parallel()
+	workflow := read(t, ".github/workflows/test.yml")
+	checks := block(workflow, "  checks:")
+	const matrix = "os: [ubuntu-latest, windows-latest, macos-latest]"
+	for _, want := range []string{matrix, "fetch-depth: 0"} {
+		if !strings.Contains(checks, want) {
+			t.Errorf("the checks job has no %q", want)
+		}
+	}
+	const task = "go tool -modfile=tools/task.mod task "
+	for run, linux := range map[string]bool{
+		task + "fmt": false, task + "lint": false, task + "size": false, task + "secrets": false,
+		"go tool gate marks": false, "go tool gate contract": false,
+		task + "apigate": true, task + "vet-systems": true,
+	} {
+		cond := "!cancelled()"
+		if linux {
+			cond += " && runner.os == 'Linux'"
+		}
+		step := "        if: ${{ " + cond + " }}\n        run: " + run + "\n"
+		if !strings.Contains(checks, step) {
+			t.Errorf("the checks job has no step that runs %q under %q", run, cond)
+		}
+	}
+	test := block(workflow, "  test:")
+	for _, want := range []string{matrix, "run: go mod tidy -diff", "run: go vet ./...", "go test -json $race -shuffle=on -count=1 ./..."} {
+		if !strings.Contains(test, want) {
+			t.Errorf("the test job has no %q", want)
+		}
 	}
 }
 
@@ -60,7 +148,7 @@ func TestTheTaskfileCallsGo(t *testing.T) {
 
 // A tier's members are the Taskfile's tasks: the tiers name their members in one line each, which the
 // go tool gate tier call reads, so a task the line does not name is run by no tier, and a name that is no task fails
-// at the run. The members of task api, which is none of the tiers' own, are in both pre-push and release.
+// at the run. The members of task api, which is none of the tiers' own, are in release.
 //
 // What it costs when this fails: a member added to api and not to the tier is run by neither, so a gate stops
 // holding what it held and nothing is red.
@@ -104,7 +192,7 @@ func TestTheMembersOfATierAreTheTaskfilesTasks(t *testing.T) {
 			}
 		}
 	}
-	if len(tiers) != 3 || len(api) != 3 {
-		t.Errorf("read %d tiers and %d members of api, want 3 and 3", len(tiers), len(api))
+	if len(tiers) != 2 || len(api) != 3 {
+		t.Errorf("read %d tiers and %d members of api, want 2 and 3", len(tiers), len(api))
 	}
 }

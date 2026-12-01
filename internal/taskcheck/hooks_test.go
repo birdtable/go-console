@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// hooks/ holds pre-push and nothing else: the one hook task hooks installs. A clone whose core.hooksPath
+// hooks/ holds pre-push and nothing else: the one hook task hooks arms a clone with. A clone whose core.hooksPath
 // names the tracked hooks/ runs the hooks of whatever tree it has checked out, so a branch that adds a
 // post-checkout, a post-merge or any other hook there runs it on the machine of whoever checks it out,
 // merges it or rebases onto it.

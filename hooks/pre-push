@@ -1,3 +1,35 @@
 #!/bin/sh
-# Installed by `task hooks`. A push runs the pre-push tier and stops on the first failure.
-exec go tool -modfile=tools/task.mod task pre-push
+# The pre-push tier: what leaves, and gofmt. No test, build or lint runs here: those are CI's. Git runs this from the
+# install `hatch hook arm` makes in the git dir from origin/main's hooks/, with the hatch that origin/main's
+# tools/hatch.mod and tools/hatch.sum pin beside it, never one the branch being pushed pins. The whole push is meant
+# to take 10 s at most (budgets.yaml, pre-push-budget); the --timeout below, ten times that, is only a hang guard.
+# GRAGAS_NAMES_FILE names the private-names list hatch leak reads.
+set -eu
+d=$(cd "$(dirname "$0")" && pwd)
+h="$d/hatch"
+# The task of the hook runner below, run in the tree being pushed. A remote cannot be named --tier by git's own call.
+if [ "${1:-}" = --tier ]; then
+  "$h" leak --names-list-env GRAGAS_NAMES_FILE
+  exec "$h" fmt
+fi
+if [ ! -x "$h" ]; then
+  echo "pre-push: no armed hatch beside this hook, so the push is not checked: refused. Arm the clone (CONTRIBUTING.md, Run the checks)" >&2
+  exit 2
+fi
+cd "$(git rev-parse --show-toplevel)"
+# origin/main moved a hook or the pin since the last arm: arm again, then run the hooks that arm installed. arm and
+# armed refuse the git variables a hook is given in a linked worktree.
+armed() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR "$h" hook armed; }
+if ! armed >/dev/null 2>&1; then
+  echo "pre-push: this clone's install is not origin/main's, so it is armed again" >&2
+  if ! env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR "$h" hook arm >&2 || ! armed >&2; then
+    echo "pre-push: the clone cannot be armed from origin/main, so the push is not checked: refused" >&2
+    exit 2
+  fi
+  exec "$d/pre-push" "$@"
+fi
+exec "$h" hook pre-push "$@" \
+  --sources hooks/pre-push,tools/hatch.mod,tools/hatch.sum \
+  --keep HATCH_ALLOW_HOOKS,GRAGAS_NAMES_FILE \
+  --timeout 100s \
+  -- sh "$d/pre-push" --tier

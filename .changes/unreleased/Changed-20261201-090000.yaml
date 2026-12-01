@@ -1,0 +1,3 @@
+kind: Changed
+body: 'For contributors: a push runs the leak check and gofmt alone, from a hook that hatch hook arm installs from main; tests, lint and the API gates run in CI on the pull request.'
+time: 2026-12-01T09:00:00.000000+00:00
