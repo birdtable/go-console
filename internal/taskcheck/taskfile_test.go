@@ -72,6 +72,8 @@ func TestThePushTierIsTheLeakTierAlone(t *testing.T) {
 		`echo "pre-push: $1, so the push is not checked: refused. Arm the clone, then push again: go run github.com/birdtable/hatch/cmd/hatch@v0.13.0 hook arm" >&2`,
 		`exit 2`,
 		`}`,
+		`case "${1:-}" in -*) refuse "a remote named as a flag" ;; esac`,
+		`case "${2:-}" in -*) refuse "a remote named as a flag" ;; esac`,
 		`[ -x "$h" ] || refuse "no armed hatch is beside this hook"`,
 		`cd "$(git rev-parse --show-toplevel)"`,
 		`env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR "$h" hook armed >&2 || refuse "this clone is not armed with origin/main's hooks and pin"`,
