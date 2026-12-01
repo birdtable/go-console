@@ -17,6 +17,7 @@ What each release of go-console changed.
 
 ### Fixed
 - **ui:** a terminal's answer to the synchronised-output query no longer types into a menu on Windows.
+- ui: on Windows outside Windows Terminal, a menu or a question no longer takes the console's own answer as typed text, which left a menu matching nothing and Enter picking nothing. A terminal there whose TERM contains ghostty, wezterm, alacritty, kitty or rio is still asked, and can still show this fault. A fault in the library that reads the Windows console remains until a release of it carries the fix: two pieces of input that arrive close together on Windows, such as a fast paste, can still be cut or mixed. There, a caller of RunLive that passes its own tea.WithFilter also sees an added SSH_TTY= in tea.EnvMsg.
 
 ## v0.18.1 (2026-11-26)
 
