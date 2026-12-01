@@ -18,7 +18,8 @@ import (
 // queryEnv is the environment bubbletea is given on the system goos: env, and on Windows outside Windows
 // Terminal an SSH_TTY, under which bubbletea does not ask for synchronised output. Nothing else of bubbletea's
 // or of what it calls reads it. The console host answers that it has none, so nothing is lost. Windows Terminal
-// (WT_SESSION) is still asked.
+// (WT_SESSION) is still asked, and so is a TERM that contains ghostty, wezterm, alacritty, kitty or rio, which
+// bubbletea asks whatever SSH_TTY says.
 func queryEnv(goos string, env []string) []string {
 	out := append([]string{}, env...)
 	if goos != "windows" || slices.ContainsFunc(out, func(e string) bool { return strings.HasPrefix(e, "WT_SESSION=") }) {
@@ -28,10 +29,11 @@ func queryEnv(goos string, env []string) []string {
 }
 
 // programBase runs a program on goos under queryEnv, with startupAnswers as its filter, which also gives the
-// program's EnvMsg env as it is here, without what queryEnv added.
+// program's EnvMsg env as it is here, without what queryEnv added. A caller's own environment passes as it is.
 func programBase(goos string, env []string, now func() time.Time) tea.ProgramOption {
-	asks := tea.WithEnvironment(queryEnv(goos, env))
-	answers := withStartupAnswers(now, append([]string{}, env...))
+	added := queryEnv(goos, env)
+	asks := tea.WithEnvironment(added)
+	answers := withStartupAnswers(now, added, append([]string{}, env...))
 	return func(p *tea.Program) {
 		asks(p)
 		answers(p)
