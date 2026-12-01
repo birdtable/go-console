@@ -17,14 +17,13 @@ func TestATierIsHeldToTheRowOfItsHost(t *testing.T) {
 		hosted       bool
 		want         string
 	}{
-		{"the named host, pre-push", "pre-push", "darwin", "arm64", false, "pre-push-budget"},
+		{"the named host, pre-commit", "pre-commit", "darwin", "arm64", false, "pre-commit-budget"},
 		{"the named host, release", "release", "darwin", "arm64", false, "release-budget"},
 		{"a Linux session, release", "release", "linux", "amd64", false, "release-budget-session"},
 		{"a Windows session, release", "release", "windows", "amd64", false, "release-budget-session"},
-		{"a Linux session, pre-push has no row", "pre-push", "linux", "amd64", false, ""},
+		{"a Linux session, pre-commit has no row", "pre-commit", "linux", "amd64", false, ""},
 		{"a hosted macOS runner, release has no row", "release", "darwin", "arm64", true, ""},
 		{"a hosted macOS runner, pre-commit has no row", "pre-commit", "darwin", "arm64", true, ""},
-		{"a hosted macOS runner, pre-push has no row", "pre-push", "darwin", "arm64", true, ""},
 		{"a hosted Linux runner, release has no row", "release", "linux", "amd64", true, ""},
 		{"a hosted Windows runner, release has no row", "release", "windows", "amd64", true, ""},
 		{"another kind of host has no row", "release", "linux", "arm64", false, ""},
@@ -50,8 +49,8 @@ func TestTheLineForNoBudgetSaysWhy(t *testing.T) {
 // What it costs when this fails: the host row of budgets.yaml is read as another value, so no host is the named one.
 func TestAKeyIsReadAsAwkReadsIt(t *testing.T) {
 	t.Parallel()
-	const file = "# host: Linux-x86_64\nhost: Darwin-arm64\npre-push-budget: 10\n release-budget: 99\n"
-	for name, want := range map[string]string{"host": "Darwin-arm64", "pre-push-budget": "10", "release-budget": "", "none": ""} {
+	const file = "# host: Linux-x86_64\nhost: Darwin-arm64\npre-commit-budget: 10\n release-budget: 99\n"
+	for name, want := range map[string]string{"host": "Darwin-arm64", "pre-commit-budget": "10", "release-budget": "", "none": ""} {
 		if got := key(file, name); got != want {
 			t.Errorf("key %q is %q, want %q", name, got, want)
 		}
@@ -72,7 +71,7 @@ func TestATestThatDidNotPassIsNamed(t *testing.T) {
 // What it costs when this fails: a gate is given arguments it does not take and runs another one, or none.
 func TestArgumentsItDoesNotTakeAreRefused(t *testing.T) {
 	t.Parallel()
-	for _, args := range [][]string{nil, {"nope"}, {"fmt", "x"}, {"size"}, {"size", "many"}, {"size", "-1"}, {"tier"}, {"tier", "pre-push"}, {"now"}} {
+	for _, args := range [][]string{nil, {"nope"}, {"fmt", "x"}, {"size"}, {"size", "many"}, {"size", "-1"}, {"tier"}, {"tier", "release"}, {"hooks"}, {"members", "size:1"}, {"now"}} {
 		var out, errOut bytes.Buffer
 		if code := run(t.Context(), args, &out, &errOut); code != 2 {
 			t.Errorf("gate %q exits %d, want 2", args, code)
@@ -123,23 +122,5 @@ func TestARefusalExitsRedAndAFailedMemberHoldsTheTierBack(t *testing.T) {
 	errOut.Reset()
 	if code := run(t.Context(), []string{"tier", "release", "size:1"}, &out, &errOut); code != 1 || strings.Contains(out.String(), "budget") {
 		t.Errorf("a tier with a refusing member exits %d with %q, want 1 and no budget line", code, out.String())
-	}
-}
-
-// What it costs when this fails: hatch runs `gate members` under --cpu and reads its exit code, so a members run that
-// exits 0 over a failed member passes the pre-push tier red, and one that is refused as usage never runs the tier.
-func TestMembersExitsRedOnAFailedMemberAndRunsNoBudget(t *testing.T) {
-	t.Chdir("../..")
-	var out, errOut bytes.Buffer
-	if code := run(t.Context(), []string{"members", "size:1"}, &out, &errOut); code != 1 || strings.Contains(out.String(), "budget") {
-		t.Errorf("a members run with a refusing member exits %d with %q, want 1 and no budget line", code, out.String())
-	}
-	out.Reset()
-	errOut.Reset()
-	if code := run(t.Context(), []string{"members", "size:99999999"}, &out, &errOut); code != 0 {
-		t.Errorf("a members run that passes exits %d, want 0: %s%s", code, out.String(), errOut.String())
-	}
-	if code := run(t.Context(), []string{"members"}, &out, &errOut); code != 2 {
-		t.Errorf("members with no member exits %d, want 2", code)
 	}
 }

@@ -1,9 +1,8 @@
-# go-console's checks, in the three tiers every project's gate has (pre-commit, pre-push, release).
+# go-console's checks: pre-commit, pre-push (the leak check and gofmt alone) and release. CI runs the rest on a pull request.
 # Run one with `go tool -modfile=tools/task.mod task <tier>`; each tool is pinned in tools/<tool>.mod
 # and built by go tool on first use, so nothing is installed on the machine.
-# A tier is a task whose members run together (deps:), each member with a timeout: on its cmds line. A member
-# waits only for one it needs; none of these needs another, so none waits. A tier's elapsed time is held to
-# its budget in budgets.yaml.
+# pre-commit and release run their members together, each member with a timeout: on its cmds line, and their
+# elapsed time is held to the tier's budget in budgets.yaml.
 version: "3"
 
 env:
@@ -58,9 +57,9 @@ tasks:
         timeout: 10m
 
   test:
-    desc: "every test, with the race detector, in a random order, judged by hatch tests: red on a failed test, on no test passed or skipped, and on any test skipped (pre-push and release both run it)"
+    desc: "every test, with the race detector, in a random order, judged by hatch tests: red on a failed test, on no test passed or skipped, and on any test skipped (release runs it; test.yml runs go test itself)"
     cmds:
-      - cmd: go tool -modfile=tools/hatch.mod hatch tests --timeout 10m --red-when failed,none-ran,any-skipped --green-word green --red-word red {{if not .CACHED}}-count=1 -shuffle=on {{end}}-race ./...
+      - cmd: go tool -modfile=tools/hatch.mod hatch tests --timeout 10m --red-when failed,none-ran,any-skipped --green-word green --red-word red -count=1 -shuffle=on -race ./...
         timeout: 10m
     env:
       CGO_ENABLED: "1"
@@ -81,7 +80,7 @@ tasks:
         timeout: 2m
 
   api:
-    desc: "the exported surface against the last tag on each system, the three systems against each other, the marks, and the contract index (pre-push and release)"
+    desc: "the exported surface against the last tag on each system, the three systems against each other, the marks, and the contract index (release; test.yml's checks job on a pull request)"
     # Three members that run side by side, each red by itself:
     #   apigate is go-testkit's cmd/apigate: the head's surface on darwin, linux and windows, the three held to api/systems.txt, the
     #   incompatible lines since the last tag held to api/breaks/<tag>.txt byte for byte, and api/marks.txt held to go doc.
@@ -116,10 +115,11 @@ tasks:
         timeout: 10m
 
   hooks:
-    desc: install the pre-push hook, once per clone
+    desc: arm the clone with origin/main's pre-push hook, once per clone
     cmds:
-      - cmd: go tool gate hooks
-        timeout: 1m
+      # hatch installs origin/main's hooks/ into the git dir and points core.hooksPath there (CONTRIBUTING.md).
+      - cmd: go tool -modfile=tools/hatch.mod hatch hook arm
+        timeout: 5m
   verify:
     desc: the module graph verified
     cmds:
@@ -141,15 +141,15 @@ tasks:
         timeout: 30m
 
   pre-push:
-    desc: the tier that runs on every push, and the only claim that counts as done
-    # A push lets go test reuse the result of a package whose files did not change, which
-    # -count=1 and -shuffle=on both prevent; the release tier and the group run keep -race -shuffle=on -count=1.
+    desc: "what a push runs: the leak check and gofmt, no test, build or lint (hooks/pre-push-tier runs the same two)"
     cmds:
-      - cmd: go tool gate tier pre-push fmt build vet secrets vet-systems lint test:CACHED=1 tidy size:9101 apigate marks contract
-        timeout: 30m
+      - cmd: go tool -modfile=tools/hatch.mod hatch leak --names-list-env GRAGAS_NAMES_FILE
+        timeout: 5m
+      - cmd: go tool -modfile=tools/hatch.mod hatch fmt
+        timeout: 1m
 
   release:
-    desc: "the tier that runs on a tag: the pre-push members, the module graph verified, and the pty help bound"
+    desc: "the tier that runs on a tag: every check and test, the module graph verified, and the pty help bound"
     cmds:
       - cmd: go tool gate tier release fmt build vet secrets vet-systems lint test tidy size:9101 apigate marks contract verify help-pty
         timeout: 30m

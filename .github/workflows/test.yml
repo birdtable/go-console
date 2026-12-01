@@ -1,5 +1,5 @@
-# Runs go vet and go test on GitHub's hosted runners: Linux, macOS and Windows for every pull request, every push to main,
-# every tag push, and by hand.
+# Runs go vet, go test and the repository's other checks on GitHub's hosted runners: Linux, macOS and Windows for every
+# pull request, every push to main, every tag push, and by hand. A push runs the leak check and gofmt alone.
 # It holds no secret, and its token reads the repository's contents alone. Every module is fetched through the public Go module proxy, as a program that
 # imports go-console fetches them, and nothing is kept in the Actions cache.
 name: test
@@ -105,6 +105,56 @@ jobs:
           }
           go test ./shell -run '^(TestQuoteMSYSLineGivesAProgramTheArgvInGitBash|TestMSYSProbe)$' -count=1 -v
           exit $LASTEXITCODE
+
+  # What a push does not run, beside the test job: the format, the lint, the size ceiling, a scan of the tree for
+  # secrets, the marks and the contract index on all three systems, and on Linux alone the two that cover every system
+  # from one: apigate and vet-systems. Each step runs even where one before it failed. The history and its tags are
+  # fetched, which apigate and the contract check read. go runs at its default -mod=readonly.
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      GOPROXY: https://proxy.golang.org
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: fmt
+        if: ${{ !cancelled() }}
+        run: go tool -modfile=tools/task.mod task fmt
+      - name: lint
+        if: ${{ !cancelled() }}
+        run: go tool -modfile=tools/task.mod task lint
+      - name: size
+        if: ${{ !cancelled() }}
+        run: go tool -modfile=tools/task.mod task size
+      - name: secrets
+        if: ${{ !cancelled() }}
+        run: go tool -modfile=tools/task.mod task secrets
+      - name: marks
+        if: ${{ !cancelled() }}
+        run: go tool gate marks
+      - name: contract
+        if: ${{ !cancelled() }}
+        run: go tool gate contract
+      - name: apigate
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: go tool -modfile=tools/task.mod task apigate
+      - name: vet-systems
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: go tool -modfile=tools/task.mod task vet-systems
 
   # Windows only, beside the test job and adding no wall time to it: the ui package 20 times under the race
   # detector, shuffled, where a pty test once hung under load. Every pty wait in ui's tests has a deadline, so a

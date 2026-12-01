@@ -1,0 +1,8 @@
+#!/bin/sh
+# The pre-push tier: what leaves, and gofmt. No test, build or lint runs here: those are CI's. pre-push beside it has
+# the hook runner run this by path, in the tree being pushed. It is a file of its own so that pre-push chooses nothing
+# by its arguments, which are the remote's name and URL. git runs no hook of this name.
+set -eu
+h="$(cd "$(dirname "$0")" && pwd)/hatch"
+"$h" leak --names-list-env GRAGAS_NAMES_FILE
+exec "$h" fmt

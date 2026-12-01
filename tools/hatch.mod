@@ -30,8 +30,8 @@ require (
 require (
 	github.com/atotto/clipboard v0.1.4 // indirect
 	github.com/birdtable/go-files v0.16.1 // indirect
-	github.com/birdtable/go-proc v0.21.0 // indirect
-	github.com/birdtable/hatch v0.11.1-0.20261130163556-3abcedc467a5 // indirect
+	github.com/birdtable/go-proc v0.24.0 // indirect
+	github.com/birdtable/hatch v0.13.0 // indirect
 	github.com/bitfield/gotestdox v0.2.2 // indirect
 	github.com/catppuccin/go v0.2.0 // indirect
 	github.com/charmbracelet/x/conpty v0.2.0 // indirect
