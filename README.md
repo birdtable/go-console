@@ -22,7 +22,7 @@ A command-line program prints lines, tables, charts, forms, menus and a closing 
 go get github.com/birdtable/go-console@latest
 ```
 
-It needs Go 1.27.1 or later.
+It needs Go 1.27.4 or later.
 
 ## Quick start
 

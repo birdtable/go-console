@@ -1,8 +1,6 @@
 module github.com/birdtable/go-console
 
-go 1.27.1
-
-toolchain go1.27.4
+go 1.27.4
 
 require (
 	charm.land/bubbles/v2 v2.2.1

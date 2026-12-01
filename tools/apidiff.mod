@@ -1,6 +1,6 @@
 module github.com/birdtable/go-console/tools/apidiff
 
-go 1.27.1
+go 1.27.4
 
 tool golang.org/x/exp/cmd/apidiff
 
