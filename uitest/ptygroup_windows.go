@@ -3,6 +3,7 @@ package uitest
 import (
 	"fmt"
 	"os/exec"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -25,7 +26,7 @@ type group struct{ job windows.Handle } // job is 0 where there is none
 func (g *group) prepare(*exec.Cmd) {}
 
 // adopt puts the program started with pid in a job of its own. The ConPTY starts it running, so a process it starts
-// before this call returns is outside the job. A program that has already exited needs no job.
+// before this call returns is outside the job. A program that has exited, or is on its way out, needs no job.
 func (g *group) adopt(_ *exec.Cmd, pid int) error {
 	job, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
@@ -46,7 +47,8 @@ func (g *group) adopt(_ *exec.Cmd, pid int) error {
 	defer func() { _ = windows.CloseHandle(proc) }()
 	if err = windows.AssignProcessToJobObject(job, proc); err != nil {
 		_ = windows.CloseHandle(job)
-		if state, werr := windows.WaitForSingleObject(proc, 0); werr == nil && state == windows.WAIT_OBJECT_0 {
+		// Windows refuses a program that is exiting before it signals the exit, so the signal is waited for.
+		if state, werr := windows.WaitForSingleObject(proc, uint32(closeWait/time.Millisecond)); werr == nil && state == windows.WAIT_OBJECT_0 {
 			return nil
 		}
 		return fmt.Errorf("put the program in its job: %w", err)
