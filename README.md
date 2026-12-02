@@ -107,7 +107,8 @@ worker  stopped
 - [`shell`](shell/README.md): quotes an argument list as one line a person can paste into POSIX, PowerShell, cmd, or Git Bash and MSYS2 on Windows, and reads a POSIX, PowerShell or Windows line back as the same list.
 - [`measure`](measure/README.md): pure text and colour measures with no I/O: a string padded to display cells, the WCAG 2.1 luminance of a colour and the contrast ratio of two.
 - [`uitest`](uitest/README.md): drives a screen with keys in a test, at a fixed size, and reads the last frame back.
-- [`uitest/golden`](uitest/golden/README.md): compares a test's bytes with a file under `testdata`, exactly, and a folder of files with a folder.
+- [`uitest/golden`](uitest/golden/README.md): compares a test's bytes with a file under `testdata` or in another folder, exactly, and a folder of files with a folder.
+- [`uitest/uisvg`](uitest/uisvg/README.md): draws a screen as an SVG terminal window in a `ui` theme's own colours, for a README's pictures.
 
 Each package's README and its package comment say what it is built on, what it adds that was missing, and what the calling program configures.
 

@@ -7,8 +7,8 @@
 // (the live view, the pager), huh (forms and menus), fang with cobra (help,
 // version and errors) and go-run's exit (endings and codes). It adds what those
 // leave out: a line with its role, plain in a pipe, the banner, tables, Pick,
-// Strip and Main. The program configures it: Brand, Theme, EnvRules, Endings,
-// WithMessages and FlagNames.
+// Strip, Main and the apply flow (Writes, Session.ApplyLine). The program configures it: Brand, Theme,
+// EnvRules, Endings, WithMessages and FlagNames, and Flags.Apply, which names the apply flag.
 //
 // The look is written down once for every tool that uses it. A change to a
 // role, the layout or the closing words is made there and in every tool,
