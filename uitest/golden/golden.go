@@ -1,6 +1,6 @@
 // Package golden compares a test's bytes with a file under testdata, or a folder of files with a folder
 // under testdata. It is built on the standard library alone (io/fs and os.Root) and adds File, an
-// exact-byte compare with no trimming, and Tree, the same for a folder, listing every difference. The test
+// exact-byte compare with no trimming, FileIn, the same for another folder, and Tree, the same for a folder, listing every difference. The test
 // configures it with the name and the -update flag that writes it.
 package golden
 

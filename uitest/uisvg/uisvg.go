@@ -1,5 +1,5 @@
-// Package uisvg draws a screen as an SVG in a ui theme's own colours: it is uitest.SVG with the light halves
-// of a ui.Theme. It is a package of its own because uitest cannot name ui: ui's tests drive their screens
+// Package uisvg draws a screen as an SVG in a ui theme's own colours. It is built on ui and uitest.SVG, adds SVGTheme and SVGLight (the light halves of a ui.Theme), and the program configures its theme and a map of its own colours after it.
+// It is a package of its own because uitest cannot name ui: ui's tests drive their screens
 // with uitest, and a package may not import one that imports it back.
 package uisvg
 
