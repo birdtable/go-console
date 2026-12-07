@@ -29,4 +29,4 @@ A clone that points `core.hooksPath` at the tracked `hooks/` runs the hooks fold
 - A pull request says what it changes, and closes the issue it answers. Open an issue first for anything large.
 - A change to behaviour comes with a test that fails without it. A change to an exported name comes with a line in `api/contract.txt`, and an entry in `api/breaks/` when it takes a promise back.
 - Add a file to `.changes/unreleased` for anything a user of the library would notice: `go tool -modfile=tools/changie.mod changie new`.
-- The code is written for Linux, macOS and Windows alike. A file limited to some systems is listed in the README's Systems table.
+- The code is written for Linux, macOS and Windows alike. A file limited to some systems says so in its name or its build line.
