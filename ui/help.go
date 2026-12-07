@@ -33,6 +33,9 @@ const (
 	helpMinText  = 12 // the least a description gets beside its key, else the key takes a line
 )
 
+// ownHelp annotates the help command ui adds, which help does not list.
+const ownHelp = "go-console/own-help"
+
 // wireHelp makes every help of root's tree this file's. fang sets root's help func inside Execute, after this
 // runs, so root's own is put in place from three places fang's func is reached by: the --help flag, which sets
 // it as the flags are read; the help command; and a root that has no run of its own, which draws it as its run.
@@ -63,8 +66,9 @@ func wireHelp(root *cobra.Command, run *Session) {
 		root.RunE = func(c *cobra.Command, _ []string) error { drawHelp(c, run); return nil }
 	}
 	root.SetHelpCommand(&cobra.Command{
-		Use:   "help " + run.messages().HelpCommandArgs,
-		Short: run.messages().HelpAnyShort,
+		Use:         "help " + run.messages().HelpCommandArgs,
+		Short:       run.messages().HelpAnyShort,
+		Annotations: map[string]string{ownHelp: ""},
 		RunE: func(c *cobra.Command, args []string) error {
 			cmd, _, err := c.Root().Find(args)
 			if cmd == nil || err != nil {
@@ -141,7 +145,7 @@ func newHelpPaint(cs fang.ColorScheme) helpPaint {
 		desc:  on(cs.Description, false),
 		def:   on(cs.FlagDefault, false),
 		flag:  on(cs.Flag, false),
-		block: lipgloss.NewStyle().Background(cs.Codeblock).Foreground(cs.Base).MarginLeft(helpShortPad).Padding(1, helpShortPad),
+		block: lipgloss.NewStyle().Background(cs.Codeblock).Foreground(cs.Base).MarginLeft(helpShortPad).Padding(0, helpShortPad),
 		code:  useStyle{on(cs.Program, true), on(cs.Command, true), on(cs.DimmedArgument, true)},
 		row:   useStyle{on(cs.Program, false), on(cs.Command, false), on(cs.DimmedArgument, false)},
 		// A comment, a plain word and the space between words, in an example on the code ground.
@@ -285,16 +289,23 @@ var (
 
 func bare(m string) string { return strings.Join(styling.FindAllString(m, -1), "") }
 
-// commandRows is the rows of c's commands by group, with the titles and the order of the groups.
+// commandRows is the rows of c's commands by group, with the titles and the order of the groups. A command with no
+// group is listed in the program's own group titled "commands" when it has one, so no title is printed twice.
 func commandRows(c *cobra.Command, p helpPaint) (groups map[string][]helpRow, titles map[string]string, ids []string) {
 	groups, titles, ids = map[string][]helpRow{}, map[string]string{"": "commands"}, []string{""}
+	ungrouped := ""
 	for _, g := range c.Groups() {
 		titles[g.ID], ids = g.Title, append(ids, g.ID)
+		if strings.EqualFold(g.Title, titles[""]) {
+			ungrouped = g.ID
+		}
 	}
 	for _, sc := range c.Commands() {
-		if !sc.Hidden {
-			groups[sc.GroupID] = append(groups[sc.GroupID], helpRow{key: p.use(sc, false, p.row), desc: sc.Short})
+		if _, own := sc.Annotations[ownHelp]; own || sc.Hidden {
+			continue
 		}
+		id := cmp.Or(sc.GroupID, ungrouped)
+		groups[id] = append(groups[id], helpRow{key: p.use(sc, false, p.row), desc: sc.Short})
 	}
 	return groups, titles, ids
 }

@@ -20,7 +20,14 @@ type jobCounts struct {
 
 // group is the job object of a program at a pty: the program and what it starts. The job ends them when its last
 // handle closes, so they end with the process that holds the pty too.
-type group struct{ job windows.Handle } // job is 0 where there is none
+//
+// x/sys takes the address of what a job call reads or writes as a uintptr, which a goroutine's stack moving leaves
+// behind, so the calls are given fields of the group: it is part of a Pty, which is on the heap.
+type group struct {
+	job    windows.Handle                               // 0 where there is none
+	limits windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION // what adopt sets the job's limits from
+	counts jobCounts                                    // what gone reads the job's counts into
+}
 
 // prepare changes nothing: the program is put in its job once it has started.
 func (g *group) prepare(*exec.Cmd) {}
@@ -32,10 +39,8 @@ func (g *group) adopt(_ *exec.Cmd, pid int) error {
 	if err != nil {
 		return fmt.Errorf("make the program's job object: %w", err)
 	}
-	limits := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{
-		BasicLimitInformation: windows.JOBOBJECT_BASIC_LIMIT_INFORMATION{LimitFlags: windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE},
-	}
-	if _, err = windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits))); err != nil { //nolint:gosec // G103: the struct the call reads, alive for the call
+	g.limits.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+	if _, err = windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&g.limits)), uint32(unsafe.Sizeof(g.limits))); err != nil { //nolint:gosec // G103: the struct the call reads, on the heap with its Pty
 		_ = windows.CloseHandle(job)
 		return fmt.Errorf("set the program's job to end it on close: %w", err)
 	}
@@ -69,9 +74,8 @@ func (g *group) gone() bool {
 	if g.job == 0 {
 		return true
 	}
-	var c jobCounts
-	err := windows.QueryInformationJobObject(g.job, jobBasicAccounting, uintptr(unsafe.Pointer(&c)), uint32(unsafe.Sizeof(c)), nil) //nolint:gosec // G103: the struct the call writes, alive for the call
-	return err != nil || c.ActiveProcesses == 0
+	err := windows.QueryInformationJobObject(g.job, jobBasicAccounting, uintptr(unsafe.Pointer(&g.counts)), uint32(unsafe.Sizeof(g.counts)), nil) //nolint:gosec // G103: the struct the call writes, on the heap with its Pty
+	return err != nil || g.counts.ActiveProcesses == 0
 }
 
 // release closes the job, which ends what is still in it.

@@ -21,6 +21,7 @@ func Exempt(name, reason string) CommandOption {
 // EveryCommand fails t once for each runnable command of the tree under root, root included, that has no --json flag
 // of its own or inherited, and names it by its path. A command with no Run and no RunE is passed over, and the commands
 // below it are still read. A flag a ui.Session gives is on the tree only after Session.AddFlags, so call that first.
+// Hand it a tree that has not run: cobra adds its own help and completion commands at Execute, and they would be named.
 func EveryCommand(t CommandT, root *cobra.Command, opts ...CommandOption) {
 	t.Helper()
 	exempt := map[string]string{}
