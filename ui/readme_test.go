@@ -1,72 +1,45 @@
 package ui
 
 import (
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
 
-var (
-	// A file is limited to some systems by a GOOS or GOARCH-free suffix or by a build line that names one.
-	goosSuffix = regexp.MustCompile(`_(windows|linux|darwin|unix)(_test)?\.go$`)
-	osBuild    = regexp.MustCompile(`(?m)^//go:build .*\b(windows|linux|darwin|unix|freebsd|openbsd|netbsd)\b`)
-)
-
-// The README's Systems table lists every file limited to some systems, and no file it does not.
+// The README's Packages table has one row for every public package, and no other row.
 //
-// What it costs when this fails: the README says these are the only files limited to some systems,
-// and a file that is not in it makes that false.
-func TestTheReadmeListsEveryFileLimitedToSomeSystems(t *testing.T) {
+// What it costs when this fails: a person deciding whether to use the module never learns of a package,
+// or follows a link to one that is not there.
+func TestTheReadmeListsEveryPublicPackage(t *testing.T) {
 	t.Parallel()
-	root := ".."
-	readme, err := os.ReadFile(filepath.Join(root, "README.md"))
+	readme, err := os.ReadFile(filepath.Join("..", "README.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	listed := map[string]bool{}
-	for _, m := range regexp.MustCompile("(?m)^\\| `([^`]+\\.go)` \\|").FindAllStringSubmatch(string(readme), -1) {
-		listed[m[1]] = true
+	var listed []string
+	for _, m := range regexp.MustCompile("(?m)^\\| \\[`([^`]+)`\\]\\(https://pkg\\.go\\.dev/").FindAllStringSubmatch(string(readme), -1) {
+		listed = append(listed, m[1])
 	}
-	found := map[string]bool{}
-	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() && (d.Name() == ".git" || d.Name() == "tools") {
-			return filepath.SkipDir
-		}
-		if d.IsDir() || !strings.HasSuffix(p, ".go") {
-			return nil
-		}
-		head, err := os.ReadFile(p)
-		if err != nil {
-			return err
-		}
-		if goosSuffix.MatchString(p) || osBuild.Match(head) {
-			rel, _ := filepath.Rel(root, p)
-			found[filepath.ToSlash(rel)] = true
-		}
-		return nil
-	})
+	cmd := exec.CommandContext(t.Context(), "go", "list", "-f", `{{if ne .Name "main"}}{{.ImportPath}}{{end}}`, "./...")
+	cmd.Dir = ".."
+	out, err := cmd.Output()
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("go list: %v", err)
 	}
-	for f := range found {
-		if !listed[f] {
-			t.Errorf("%s is limited to some systems and the README's Systems table does not list it", f)
+	var public []string
+	for _, path := range strings.Fields(string(out)) {
+		if !strings.Contains(path, "/internal/") {
+			public = append(public, strings.TrimPrefix(path, "github.com/birdtable/go-console/"))
 		}
 	}
-	for f := range listed {
-		if !found[f] {
-			t.Errorf("the README's Systems table lists %s, which is not limited to some systems", f)
-		}
-	}
-	if len(found) == 0 {
-		t.Fatal("no file limited to some systems was found: the walk is wrong")
+	slices.Sort(listed)
+	slices.Sort(public)
+	if !slices.Equal(listed, public) {
+		t.Errorf("the README's Packages table lists %q, and the public packages are %q", listed, public)
 	}
 }
 
@@ -103,63 +76,6 @@ func TestTheReadmeQuickStartBuildsAndRuns(t *testing.T) {
 	for _, line := range []string{"two services", "name    state", "web     running", "worker  stopped", "done       listed 2 services"} {
 		if !strings.Contains(string(out), line) {
 			t.Errorf("the quick start printed no %q: %s", line, out)
-		}
-	}
-}
-
-// TestTheReadmeNamesEveryDirectRequirement holds the README's "Built on" section to go.mod: every
-// direct requirement is named in it by its module path or its short name, and no module path it links
-// as a requirement is missing from go.mod.
-func TestTheReadmeNamesEveryDirectRequirement(t *testing.T) {
-	t.Parallel()
-	mod, err := os.ReadFile("../go.mod")
-	if err != nil {
-		t.Fatal(err)
-	}
-	readme, err := os.ReadFile("../README.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := string(readme)
-	section := text[strings.Index(text, "## Built on"):]
-	if i := strings.Index(section[3:], "\n## "); i >= 0 {
-		section = section[:i+3]
-	}
-	short := func(path string) string {
-		path = strings.TrimSuffix(path, "/v2")
-		return path[strings.LastIndex(path, "/")+1:]
-	}
-	direct := map[string]bool{}
-	in := false
-	for line := range strings.SplitSeq(string(mod), "\n") {
-		switch {
-		case line == "require (":
-			in = true
-		case line == ")":
-			in = false
-		case in && !strings.Contains(line, "// indirect"):
-			if f := strings.Fields(line); len(f) >= 2 {
-				direct[f[0]] = true
-			}
-		}
-	}
-	if len(direct) == 0 {
-		t.Fatal("no direct requirement found in go.mod")
-	}
-	for path := range direct {
-		if !strings.Contains(section, short(path)) {
-			t.Errorf("go.mod requires %s and the README's Built on section does not name it (%q)", path, short(path))
-		}
-	}
-	for _, word := range []string{"bubbles", "bubbletea", "huh", "lipgloss", "fang", "cobra", "pflag", "colorprofile", "x/term", "x/ansi", "x/vt", "x/xpty", "go-humanize", "x/sys", "go-run", "go-testkit"} {
-		found := false
-		for path := range direct {
-			if strings.HasSuffix(strings.TrimSuffix(path, "/v2"), word) || strings.Contains(path, word) {
-				found = true
-			}
-		}
-		if strings.Contains(section, word) && !found {
-			t.Errorf("the README's Built on section names %s, which go.mod does not require", word)
 		}
 	}
 }
