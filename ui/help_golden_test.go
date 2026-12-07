@@ -20,7 +20,8 @@ func TestHelpReadsTheSamePipedAndAtAPty(t *testing.T) {
 	}{{"piped", 0}, {"at a pty", 80}} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			got, _ := helpAt(t, c.cols, []string{"TERM=xterm-256color", "PTYPROG=grouped"}, "--help")
+			// COLUMNS gives the pipe the pty's width; without it a pipe's help is laid out at 120.
+			got, _ := helpAt(t, c.cols, []string{"TERM=xterm-256color", "PTYPROG=grouped", "COLUMNS=80"}, "--help")
 			rows := strings.Split(ansi.Strip(got), "\n")
 			for i, r := range rows {
 				rows[i] = strings.TrimRight(r, " \r")
