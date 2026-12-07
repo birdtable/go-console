@@ -18,5 +18,28 @@ func Exempt(name, reason string) CommandOption {
 	return func(exempt map[string]string) { exempt[name] = reason }
 }
 
-// EveryCommand checks nothing yet: its tests are seen red first.
-func EveryCommand(CommandT, *cobra.Command, ...CommandOption) {}
+// EveryCommand fails t once for each runnable command of the tree under root, root included, that has no --json flag
+// of its own or inherited, and names it by its path. A command with no Run and no RunE is passed over, and the commands
+// below it are still read. A flag a ui.Session gives is on the tree only after Session.AddFlags, so call that first.
+func EveryCommand(t CommandT, root *cobra.Command, opts ...CommandOption) {
+	t.Helper()
+	exempt := map[string]string{}
+	for _, opt := range opts {
+		opt(exempt)
+	}
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		t.Helper()
+		if c.Runnable() && c.Flag("json") == nil {
+			if reason := exempt[c.CommandPath()]; reason != "" {
+				t.Logf("%s: exempt from --json: %s", c.CommandPath(), reason)
+			} else {
+				t.Errorf("%s: a runnable command with no --json flag", c.CommandPath())
+			}
+		}
+		for _, sub := range c.Commands() {
+			walk(sub)
+		}
+	}
+	walk(root)
+}

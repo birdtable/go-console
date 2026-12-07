@@ -50,6 +50,9 @@ ui	TestTheEmojiJoinerAndSelectorsAreTheOneExceptionToShellInvisible	all	The join
 ui	TestTheSharedFlagCheckMergesNothingIntoACommand	all	After Execute with FlagNames a command that did not run holds no flag it did not define: the shared-flag check merges no parent's persistent flag into it.
 ui	TestYesNeverAnswersTheOffer	all	prog fix --yes at a terminal ends dry, makes no offer and reruns nothing.
 uitest	TestAFixedModelIsTheSameGoldenOnEverySystem	all	A model drawn at a fixed size is the same golden bytes through uitest.Golden on every system, which trims trailing spaces and newlines.
+uitest	TestEveryCommandNamesARunnableCommandWithoutJSON	all	EveryCommand fails once for each runnable command with no --json flag, its own or inherited, and names it by its path.
+uitest	TestEveryCommandPassesAnExemptedCommandAndLogsItsReason	all	A command named to Exempt with a reason passes EveryCommand and its reason is logged; an empty reason exempts nothing.
+uitest	TestEveryCommandSkipsAGroupWithNoRun	all	EveryCommand passes over a command with no Run and no RunE and still reads the commands below it.
 uitest	TestSVGDrawsAKnownStringByteForByte	all	SVG draws a known string byte for byte, the sixteen numbered colours by the xterm palette with or without an option, and SVGColours moves a colour.
 uitest	TestSVGDrawsTheStylesAndEscapesTheText	all	SVG draws bold, faint, underline, 256 and true colour and a background as they are, escapes the text, and ignores any other sequence.
 uitest/golden	TestAGoldenFileInIsTheBytesInAnotherFolder	all	golden.FileIn writes dir/file under -update, even where dir is beside the test's folder, and holds the bytes exactly, naming dir/file and the line that differs.

@@ -58,7 +58,8 @@ layers:
       - github.com/charmbracelet/x/ansi
       - github.com/charmbracelet/x/vt
       - github.com/charmbracelet/x/xpty
-    holds: "a screen driven with keys, one message at a time, and its last frame compared with a golden; a program run at a pty, and the screen it draws read back"
+      - github.com/spf13/cobra
+    holds: "a screen driven with keys, one message at a time, and its last frame compared with a golden; a program run at a pty, and the screen it draws read back; a cobra tree checked for --json"
     why: "a test drives a bubbletea model and strips the frame's styling, and reads a program's screen through a terminal emulator at a Unix pty or a ConPTY, and needs nothing else of Charm"
   - layer: themed-driver
     packages:
