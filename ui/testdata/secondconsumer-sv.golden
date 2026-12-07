@@ -4,9 +4,7 @@
 
   USAGE
 
-
     other [command] [--flags]
-
 
   COMMANDS
 
@@ -50,9 +48,7 @@ Släppa allt? ja, genom --ja
 
   USAGE
 
-
     other put [--flags]
-
 
   FLAGS
 
@@ -68,9 +64,7 @@ Släppa allt? ja, genom --ja
 
   USAGE
 
-
     other [command] [--flags]
-
 
   COMMANDS
 

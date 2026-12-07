@@ -145,7 +145,7 @@ func newHelpPaint(cs fang.ColorScheme) helpPaint {
 		desc:  on(cs.Description, false),
 		def:   on(cs.FlagDefault, false),
 		flag:  on(cs.Flag, false),
-		block: lipgloss.NewStyle().Background(cs.Codeblock).Foreground(cs.Base).MarginLeft(helpShortPad).Padding(1, helpShortPad),
+		block: lipgloss.NewStyle().Background(cs.Codeblock).Foreground(cs.Base).MarginLeft(helpShortPad).Padding(0, helpShortPad),
 		code:  useStyle{on(cs.Program, true), on(cs.Command, true), on(cs.DimmedArgument, true)},
 		row:   useStyle{on(cs.Program, false), on(cs.Command, false), on(cs.DimmedArgument, false)},
 		// A comment, a plain word and the space between words, in an example on the code ground.
