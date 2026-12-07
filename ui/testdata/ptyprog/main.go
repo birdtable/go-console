@@ -59,6 +59,12 @@ func main() {
 			loud, _ := c.Flags().GetBool("loud")
 			fmt.Printf("ran loud=%v\n", loud)
 		}
+		if os.Getenv("PTYPROG") == "grouped" {
+			root.CompletionOptions.DisableDefaultCmd = true
+			root.Example = "tool go"
+			root.AddGroup(&cobra.Group{ID: "own", Title: "commands"})
+			root.AddCommand(&cobra.Command{Use: "go", Short: "goes", GroupID: "own", Run: func(*cobra.Command, []string) {}})
+		}
 		return root
 	}, brand, opts...))
 }
