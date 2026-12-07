@@ -79,3 +79,60 @@ func TestTheReadmeQuickStartBuildsAndRuns(t *testing.T) {
 		}
 	}
 }
+
+// TestTheReadmeNamesEveryDirectRequirement holds the README's Packages section to go.mod: every
+// direct requirement is named in it by its module path or its short name, and no module path it links
+// as a requirement is missing from go.mod.
+func TestTheReadmeNamesEveryDirectRequirement(t *testing.T) {
+	t.Parallel()
+	mod, err := os.ReadFile("../go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readme, err := os.ReadFile("../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(readme)
+	section := text[strings.Index(text, "## Packages"):]
+	if i := strings.Index(section[3:], "\n## "); i >= 0 {
+		section = section[:i+3]
+	}
+	short := func(path string) string {
+		path = strings.TrimSuffix(path, "/v2")
+		return path[strings.LastIndex(path, "/")+1:]
+	}
+	direct := map[string]bool{}
+	in := false
+	for line := range strings.SplitSeq(string(mod), "\n") {
+		switch {
+		case line == "require (":
+			in = true
+		case line == ")":
+			in = false
+		case in && !strings.Contains(line, "// indirect"):
+			if f := strings.Fields(line); len(f) >= 2 {
+				direct[f[0]] = true
+			}
+		}
+	}
+	if len(direct) == 0 {
+		t.Fatal("no direct requirement found in go.mod")
+	}
+	for path := range direct {
+		if !strings.Contains(section, short(path)) {
+			t.Errorf("go.mod requires %s and the README's Packages section does not name it (%q)", path, short(path))
+		}
+	}
+	for _, word := range []string{"bubbles", "bubbletea", "huh", "lipgloss", "fang", "cobra", "pflag", "colorprofile", "x/term", "x/ansi", "x/vt", "x/xpty", "go-humanize", "x/sys", "go-run", "go-testkit"} {
+		found := false
+		for path := range direct {
+			if strings.HasSuffix(strings.TrimSuffix(path, "/v2"), word) || strings.Contains(path, word) {
+				found = true
+			}
+		}
+		if strings.Contains(section, word) && !found {
+			t.Errorf("the README's Packages section names %s, which go.mod does not require", word)
+		}
+	}
+}

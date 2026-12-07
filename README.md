@@ -88,6 +88,11 @@ At a terminal, the same table is drawn and painted. To run it, add
 | [`uitest/golden`](https://pkg.go.dev/github.com/birdtable/go-console/uitest/golden) | Compares test output with saved files, byte for byte. |
 | [`uitest/uisvg`](https://pkg.go.dev/github.com/birdtable/go-console/uitest/uisvg) | Draws a screen as an SVG, for the pictures in your docs. |
 
+Under the hood: `bubbletea`, `bubbles`, `huh` and `lipgloss` draw the screens, `fang`, `cobra` and `pflag` run
+your commands and flags, and `log` is your logger. `colorprofile`, `x/term`, `x/ansi` and `ultraviolet` handle
+the terminal and text widths, `x/vt` and `x/xpty` power `uitest`, `go-humanize` formats counts, `x/sys` makes
+system calls and `go-run` supplies exit codes. Our tests also use `go-testkit` and its `taskfile` package.
+
 ## Platforms
 
 go-console is tested on Linux, macOS (arm64) and Windows. It's also built for FreeBSD, but not
