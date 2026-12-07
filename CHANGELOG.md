@@ -9,6 +9,9 @@ No exported name is removed or moved, so a program on v0.20.0 builds as it did. 
 ### Added
 - **uitest:** `uitest.EveryCommand(t, root)` fails a test for each runnable command of a cobra tree that has no `--json` flag, its own or inherited, and names it. `uitest.Exempt(name, reason)` lets one command off, and `go test -v` prints the reason.
 
+### Changed
+- **Size:** the non-test Go lines are 9362, at the ceiling of 9362, where v0.20.0 had 9301: 61 more, 46 from `uitest.EveryCommand`, 11 from help and 4 from the Windows job calls. CI's size step printed 9362 at f1b5694331da8933cf20a759f3b3fb6bbec2657f, whose tree is that of main at f9bc7c05993599bad9aefbd1dacecfe82a665daa.
+
 ### Fixed
 - **ui:** help no longer lists the built-in `help` command, and a command with no group, `completion` among them, is listed under the program's own "commands" group when it has one, so that heading is printed once. A program that passed `WithoutBuiltins` only to work around this no longer needs to.
 - **ui:** help has one blank line on each side of the usage and examples blocks, piped and at a terminal, where piped help had two. At a terminal each block loses the painted row above and below its text.
