@@ -2,6 +2,18 @@
 
 What each release of go-console changed.
 
+## v0.21.0 (2026-12-07)
+
+No exported name is removed or moved, so a program on v0.20.0 builds as it did. The help text `ui` prints changes, so a golden file of it needs updating.
+
+### Added
+- **uitest:** `uitest.EveryCommand(t, root)` fails a test for each runnable command of a cobra tree that has no `--json` flag, its own or inherited, and names it. `uitest.Exempt(name, reason)` lets one command off, and `go test -v` prints the reason.
+
+### Fixed
+- **ui:** help no longer lists the built-in `help` command, and a command with no group, `completion` among them, is listed under the program's own "commands" group when it has one, so that heading is printed once. A program that passed `WithoutBuiltins` only to work around this no longer needs to.
+- **ui:** help has one blank line on each side of the usage and examples blocks, piped and at a terminal, where piped help had two. At a terminal each block loses the painted row above and below its text.
+- **uitest:** on Windows, `StartPty` and `Close` no longer hand a job call the address of a variable on the stack, which could fail `StartPty` with "set the program's job to end it on close: The parameter is incorrect."
+
 ## v0.20.0 (2026-12-02)
 
 No exported name is removed or moved, and nothing breaks: every change is an addition, so a program on v0.19.0 builds and runs as it did.
