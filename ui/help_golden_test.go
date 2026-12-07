@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/spf13/cobra"
 
 	"github.com/birdtable/go-console/uitest"
 )
@@ -26,5 +27,26 @@ func TestHelpReadsTheSamePipedAndAtAPty(t *testing.T) {
 			}
 			uitest.Golden(t, "help-grouped", strings.Join(rows, "\n"))
 		})
+	}
+}
+
+// A grouped root with cobra's completion command on: completion is listed under the program's own commands
+// heading, which is the only one of that title, and ui's help command is not listed.
+func TestAGroupedRootHasOneCommandsHeadingWithCompletionInIt(t *testing.T) {
+	t.Parallel()
+	root := &cobra.Command{Use: "demo", Short: "A demo"}
+	root.AddGroup(&cobra.Group{ID: "own", Title: "Commands"})
+	root.AddCommand(&cobra.Command{Use: "go", Short: "goes", GroupID: "own", Run: func(*cobra.Command, []string) {}})
+	got, err := sharedRun(t, root, runner(), "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(got, "COMMANDS"); n != 1 {
+		t.Fatalf("%d commands headings, want 1, in\n%s", n, got)
+	}
+	_, rows, _ := strings.Cut(got, "COMMANDS")
+	rows, _, _ = strings.Cut(rows, "FLAGS")
+	if !strings.Contains(rows, "completion [command]") || !strings.Contains(rows, "Goes") || strings.Contains(rows, "help [command]") {
+		t.Errorf("want completion and go, and no help, under the heading in\n%s", got)
 	}
 }
