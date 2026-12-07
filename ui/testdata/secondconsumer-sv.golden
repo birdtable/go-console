@@ -12,7 +12,6 @@
 
     completion [command]  Generate the autocompletion script for the specified shell
     drop                  Släpp något
-    help [kommando]       Hjälp om vilket kommando som helst
     put                   Lägg något
     wipe                  Radera
 
@@ -75,18 +74,17 @@ Släppa allt? ja, genom --ja
 
   COMMANDS
 
-    completion [command]       Generate the autocompletion script for the specified shell
-    drop                       Släpp något
-    help [kommando] [--flags]  Hjälp om vilket kommando som helst
-    put                        Lägg något
-    wipe                       Radera
+    completion [command]  Generate the autocompletion script for the specified shell
+    drop                  Släpp något
+    put                   Lägg något
+    wipe                  Radera
 
   FLAGS
 
-    --bare                     Ingen levande vy eller bläddrare, och frågor som vanliga rader
-    -h --help                  Hjälp för other
-    --ja                       Svara ja på varje fråga före en ändring
-    --machine                  Ett JSON-dokument på stdout, resten på stderr
+    --bare                Ingen levande vy eller bläddrare, och frågor som vanliga rader
+    -h --help             Hjälp för other
+    --ja                  Svara ja på varje fråga före en ändring
+    --machine             Ett JSON-dokument på stdout, resten på stderr
 
 
 ## other help nope
