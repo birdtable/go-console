@@ -95,9 +95,9 @@ system calls and `go-run` supplies exit codes. Our tests also use `go-testkit` a
 
 ## Platforms
 
-go-console is tested on Linux, macOS (arm64) and Windows. It's also built for FreeBSD, but not
-tested there. On Windows, programs are tested through ConPTY; the look hasn't been checked in a
-native console window yet.
+go-console is tested on Linux (amd64), macOS (arm64) and Windows (amd64). It's also built for
+FreeBSD, but not tested there. On Windows, programs are tested through ConPTY; the look hasn't been
+checked in a native console window yet.
 
 ## Compared with
 

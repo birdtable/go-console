@@ -93,11 +93,11 @@ func TestTheReadmeNamesEveryDirectRequirement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := string(readme)
-	section := text[strings.Index(text, "## Packages"):]
-	if i := strings.Index(section[3:], "\n## "); i >= 0 {
-		section = section[:i+3]
+	_, section, ok := strings.Cut(string(readme), "\n## Packages\n")
+	if !ok {
+		t.Fatal("the README has no Packages section")
 	}
+	section, _, _ = strings.Cut(section, "\n## ")
 	short := func(path string) string {
 		path = strings.TrimSuffix(path, "/v2")
 		return path[strings.LastIndex(path, "/")+1:]
@@ -119,8 +119,13 @@ func TestTheReadmeNamesEveryDirectRequirement(t *testing.T) {
 	if len(direct) == 0 {
 		t.Fatal("no direct requirement found in go.mod")
 	}
+	// A name counts only inside backticks and whole, so "log" is not found in "logger".
+	named := map[string]bool{}
+	for parts, i := strings.Split(section, "`"), 1; i < len(parts); i += 2 {
+		named[short(parts[i])] = true
+	}
 	for path := range direct {
-		if !strings.Contains(section, short(path)) {
+		if !named[short(path)] {
 			t.Errorf("go.mod requires %s and the README's Packages section does not name it (%q)", path, short(path))
 		}
 	}
@@ -131,7 +136,7 @@ func TestTheReadmeNamesEveryDirectRequirement(t *testing.T) {
 				found = true
 			}
 		}
-		if strings.Contains(section, word) && !found {
+		if named[short(word)] && !found {
 			t.Errorf("the README's Packages section names %s, which go.mod does not require", word)
 		}
 	}

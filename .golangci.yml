@@ -22,6 +22,9 @@ issues:
   max-same-issues: 0
   # gates.plants.10: a second hit on one line still shows.
   uniq-by-line: false
+  # gates.ratchets.1, go-console: the first lint with this preset found more than one change could fix, so it
+  # holds the lines changed since the commit the preset was taken on.
+  new-from-rev: 9f70c81c9ba29e106a363b08fb101d7ddeafeda3
 
 linters:
   default: standard # errcheck, govet, ineffassign, staticcheck, unused
