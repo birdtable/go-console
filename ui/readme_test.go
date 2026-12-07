@@ -31,7 +31,7 @@ func TestTheReadmeListsEveryPublicPackage(t *testing.T) {
 		t.Fatalf("go list: %v", err)
 	}
 	var public []string
-	for _, path := range strings.Fields(string(out)) {
+	for path := range strings.FieldsSeq(string(out)) {
 		if !strings.Contains(path, "/internal/") {
 			public = append(public, strings.TrimPrefix(path, "github.com/birdtable/go-console/"))
 		}
