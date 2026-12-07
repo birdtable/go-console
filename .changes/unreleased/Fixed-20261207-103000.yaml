@@ -1,0 +1,3 @@
+kind: Fixed
+body: '**uitest:** on Windows, `StartPty` and `Close` no longer hand a job call the address of a variable on the stack, which could fail `StartPty` with "set the program''s job to end it on close: The parameter is incorrect."'
+time: 2026-12-07T10:30:00+01:00
