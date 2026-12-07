@@ -8,7 +8,7 @@
 
 # go-console
 
-Give your Go CLI one look at the terminal, plain text in a pipe and JSON for scripts.
+Give your Go CLI one style: painted at a terminal, plain in a pipe, JSON for scripts.
 
 [![Latest release](https://img.shields.io/github/v/release/birdtable/go-console)](https://github.com/birdtable/go-console/releases)
 [![Go reference](https://pkg.go.dev/badge/github.com/birdtable/go-console.svg)](https://pkg.go.dev/github.com/birdtable/go-console)
@@ -19,8 +19,8 @@ Give your Go CLI one look at the terminal, plain text in a pipe and JSON for scr
 - Write your output once: it's painted at a terminal, plain in a pipe and one document with `--json`.
 - Commands that change things can run dry first, then offer you the line that applies them.
 - Tables, charts, menus, forms, a pager and a live view, all in the same style.
-- Every run ends with a closing word and the exit code that goes with it.
-- Every sentence is yours, so your program speaks your language.
+- Every run ends with a one-line result and the exit code that goes with it.
+- No built-in English: every message comes from you, so you can translate it.
 - Test your screens: press keys at a fixed size and check what's drawn.
 
 ## Install
