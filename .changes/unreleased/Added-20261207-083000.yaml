@@ -1,3 +1,0 @@
-kind: Added
-body: '**uitest:** `uitest.EveryCommand(t, root)` fails a test for each runnable command of a cobra tree that has no `--json` flag, its own or inherited, and names it. `uitest.Exempt(name, reason)` lets one command off, and `go test -v` prints the reason.'
-time: 2026-12-07T08:30:00+01:00

@@ -1,3 +1,0 @@
-kind: Fixed
-body: '**ui:** help no longer lists the built-in `help` command, and a command with no group, `completion` among them, is listed under the program''s own "commands" group when it has one, so that heading is printed once. A program that passed `WithoutBuiltins` only to work around this no longer needs to.'
-time: 2026-12-07T09:30:00+01:00
