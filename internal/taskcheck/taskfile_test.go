@@ -97,39 +97,61 @@ func TestThePushTierIsTheLeakTierAlone(t *testing.T) {
 	}
 }
 
-// What left the push runs on a pull request: test.yml's checks job on all three systems, apigate and vet-systems on
-// Linux alone, and the tests in the test job.
+// What left the push runs on a pull request: the checks job's steps, the lint of all three systems in the gragas job,
+// and the tests in the test job, under the race detector on Linux.
 //
 // What it costs when this fails: a check that no push runs any more is run by no job either, and nothing is red.
 func TestWhatLeftThePushRunsOnAPullRequest(t *testing.T) {
 	t.Parallel()
 	workflow := read(t, ".github/workflows/test.yml")
 	checks := block(workflow, "  checks:")
-	const matrix = "os: [ubuntu-latest, windows-latest, macos-latest]"
-	for _, want := range []string{matrix, "fetch-depth: 0"} {
-		if !strings.Contains(checks, want) {
-			t.Errorf("the checks job has no %q", want)
-		}
+	if !strings.Contains(checks, "fetch-depth: 0") {
+		t.Error("the checks job does not fetch the history and its tags")
 	}
 	const task = "go tool -modfile=tools/task.mod task "
-	for run, linux := range map[string]bool{
-		task + "fmt": false, task + "lint": false, task + "size": false, task + "secrets": false,
-		"go tool gate marks": false, "go tool gate contract": false,
-		task + "apigate": true, task + "vet-systems": true,
+	for _, run := range []string{
+		task + "fmt", task + "size", task + "secrets", "go tool gate marks", "go tool gate contract",
+		task + "apigate", task + "vet-systems",
 	} {
-		cond := "!cancelled()"
-		if linux {
-			cond += " && runner.os == 'Linux'"
-		}
-		step := "        if: ${{ " + cond + " }}\n        run: " + run + "\n"
+		step := "        if: ${{ !cancelled() }}\n        run: " + run + "\n"
 		if !strings.Contains(checks, step) {
-			t.Errorf("the checks job has no step that runs %q under %q", run, cond)
+			t.Errorf("the checks job has no step that runs %q after a failed one", run)
+		}
+	}
+	lint := block(workflow, "  gragas:")
+	for _, want := range []string{"for os in linux darwin windows; do", `GOOS=$os "$lint" run`, "the lint's verdict"} {
+		if !strings.Contains(lint, want) {
+			t.Errorf("the gragas job has no %q", want)
 		}
 	}
 	test := block(workflow, "  test:")
-	for _, want := range []string{matrix, "run: go mod tidy -diff", "run: go vet ./...", "go test -json $race -shuffle=on -count=1 ./..."} {
+	for _, want := range []string{
+		"os: [ubuntu-latest, windows-latest, macos-latest]", "run: go mod tidy -diff", "run: go vet ./...",
+		`if [ "$RUNNER_OS" = Linux ]; then`, "race=-race", "go test -json $race -shuffle=on -count=1 ./...",
+	} {
 		if !strings.Contains(test, want) {
 			t.Errorf("the test job has no %q", want)
+		}
+	}
+}
+
+// verdict is the one job of test.yml that main requires, so it needs every other job and runs when one failed.
+//
+// What it costs when this fails: a job that verdict does not need is red and the pull request still merges.
+func TestTheVerdictNeedsEveryJob(t *testing.T) {
+	t.Parallel()
+	workflow := read(t, ".github/workflows/test.yml")
+	var jobs []string
+	for l := range strings.SplitSeq(block(workflow, "jobs:"), "\n") {
+		name, ok := strings.CutPrefix(l, "  ")
+		if ok && !strings.HasPrefix(name, " ") && !strings.HasPrefix(name, "#") && strings.HasSuffix(name, ":") && name != "verdict:" {
+			jobs = append(jobs, strings.TrimSuffix(name, ":"))
+		}
+	}
+	verdict := block(workflow, "  verdict:")
+	for _, want := range []string{"if: always()", "needs: [" + strings.Join(jobs, ", ") + "]", `all(.[]; .result == "success")`} {
+		if len(jobs) == 0 || !strings.Contains(verdict, want) {
+			t.Errorf("the verdict job has no %q", want)
 		}
 	}
 }

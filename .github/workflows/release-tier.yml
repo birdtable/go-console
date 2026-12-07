@@ -1,7 +1,9 @@
-# Runs the release tier (task release) at one commit, once on each of Linux, macOS and Windows, on GitHub's
-# hosted runners. It runs by hand only: the person who tags a release dispatches it with the tag's sha and reads
-# the run once. It publishes nothing, holds no secret, and its token reads the repository's contents alone. Every
-# module is fetched through the public Go module proxy, and nothing is kept in the Actions cache.
+# Checks the record of one commit before it is tagged, on Linux: the pull request that gave main this tree has a
+# green verdict, the module builds for every system and architecture, the changelog and notices are there, and the
+# API is held against the last tag. It runs no test: the verdict is the proof of those. It runs by hand only: the
+# person who tags a release dispatches it with the tag's sha and reads the run once. It publishes nothing, holds no
+# secret, and its token only reads this repository's contents, pull requests and checks. Every module is fetched
+# through the public Go module proxy, and nothing is kept in the Actions cache.
 name: release-tier
 
 on:
@@ -13,19 +15,16 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
+  checks: read
 
 jobs:
   release:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    # The 20 minutes are budgets.yaml's own line for the release run on a hosted runner, above the release budget. The
-    # tier runs at go's default -mod=readonly, as it does on a session, so a go.mod that is not tidy is a red.
-    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
     env:
       GOPROXY: https://proxy.golang.org
+      SHA: ${{ inputs.sha }}
     defaults:
       run:
         shell: bash
@@ -33,13 +32,12 @@ jobs:
       # The sha is held to a full commit id before anything is fetched, read through the environment and not an
       # expression, so a branch, a tag or a short sha is refused and the run proves one fixed commit.
       - name: sha is a full commit id
-        env:
-          SHA: ${{ inputs.sha }}
         run: |
           case "$SHA" in
             *[!0-9a-f]*|"") echo "sha must be 40 lowercase hex digits"; exit 1 ;;
           esac
           if [ "${#SHA}" -ne 40 ]; then echo "sha must be 40 lowercase hex digits"; exit 1; fi
+        timeout-minutes: 5
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.sha }}
@@ -49,13 +47,61 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      # The tier's wall time goes into the log and the job summary, for the budget to be read against this runner.
-      - name: task release
+      # The pull request's head must have this commit's tree, so that what its run tested is what is tagged.
+      - name: the verdict at this tree
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          start=$SECONDS
-          status=0
-          go tool -modfile=tools/task.mod task release || status=$?
-          line="release tier on ${{ matrix.os }}: $((SECONDS - start)) s, exit $status"
-          echo "$line"
-          echo "$line" >> "$GITHUB_STEP_SUMMARY"
-          exit $status
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null)][0].head.sha // empty')
+          if [ -z "$head" ]; then echo "no merged pull request gave $SHA"; exit 1; fi
+          want=$(git rev-parse "$SHA^{tree}")
+          got=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$head" --jq .tree.sha)
+          echo "tree $want at $SHA, tree $got at the pull request's head $head"
+          if [ "$want" != "$got" ]; then echo "the trees differ"; exit 1; fi
+          green=$(gh api "repos/$GITHUB_REPOSITORY/commits/$head/check-runs?check_name=verdict&filter=latest" \
+            --jq '[.check_runs[].conclusion] | length > 0 and all(. == "success")')
+          if [ "$green" != true ]; then echo "no green verdict at $head"; exit 1; fi
+        timeout-minutes: 5
+      - name: build every system and architecture
+        if: ${{ !cancelled() }}
+        run: |
+          red=0
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64 freebsd/amd64; do
+            echo "== $target"
+            CGO_ENABLED=0 GOOS=${target%/*} GOARCH=${target#*/} go build ./... || red=1
+          done
+          exit $red
+        timeout-minutes: 15
+      # Entries not yet batched must batch; the last version batched must be in CHANGELOG.md.
+      - name: changelog
+        if: ${{ !cancelled() }}
+        run: |
+          changie() { go tool -modfile=tools/changie.mod changie "$@"; }
+          if compgen -G '.changes/unreleased/*.yaml' > /dev/null; then
+            changie batch auto --dry-run
+          fi
+          version=$(changie latest)
+          heading=$(head -n 1 ".changes/$version.md")
+          if [ -z "$heading" ] || ! grep -qxF "$heading" CHANGELOG.md; then
+            echo "CHANGELOG.md has no entry for $version"; exit 1
+          fi
+          echo "CHANGELOG.md has $heading"
+        timeout-minutes: 10
+      - name: notices and modules
+        if: ${{ !cancelled() }}
+        run: |
+          test -s LICENSE
+          test -s NOTICE
+          go mod tidy -diff
+          go mod verify
+        timeout-minutes: 10
+      - name: apigate
+        if: ${{ !cancelled() }}
+        run: go tool -modfile=tools/task.mod task apigate
+        timeout-minutes: 10
+      - name: marks and contract
+        if: ${{ !cancelled() }}
+        run: |
+          go tool gate marks
+          go tool gate contract
+        timeout-minutes: 10

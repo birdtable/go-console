@@ -149,7 +149,7 @@ tasks:
         timeout: 1m
 
   release:
-    desc: "the tier that runs on a tag: every check and test, the module graph verified, and the pty help bound"
+    desc: "every check and test, the module graph verified, and the pty help bound, by hand (CI splits these over test.yml and daily.yml; release-tier.yml reads the verdict)"
     cmds:
       - cmd: go tool gate tier release fmt build vet secrets vet-systems lint test tidy size:9362 apigate marks contract verify help-pty
         timeout: 30m
