@@ -9,7 +9,7 @@ import (
 
 type conDev struct{ pty.ConPty }
 
-func wrap(p pty.Pty) (device, bool) { c, ok := p.(pty.ConPty); return conDev{c}, ok }
+func wrap(p pty.Pty) (conDev, bool) { c, ok := p.(pty.ConPty); return conDev{c}, ok }
 
 // launch starts cmd at the ConPTY by go-pty's own command, without its context: go-pty's wait on a context writes a
 // field its Wait reads with no lock, which -race reports. ctxWait ends the program when ctx does.
@@ -40,7 +40,7 @@ func (w *ctxWait) Wait() error {
 	go func() {
 		select {
 		case <-w.stop:
-			_ = w.c.Process.Kill()
+			w.c.Process.Kill() //nolint:errcheck // a program that is gone cannot be killed, and the job ends the rest
 		case <-done:
 		}
 	}()
