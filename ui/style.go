@@ -19,6 +19,7 @@ type stream struct {
 	maxWidth    int    // the widest a line is drawn (MaxWidth); 0 is no cap
 	thm         *Theme // the theme it is painted in; nil is ANSI
 	ascii       bool   // the terminal does not draw UTF-8 (Terminal.Unicode is false): the ASCII forms are drawn
+	bits        int    // the depth of its colour (Terminal.ColourBits); 0 is not said
 }
 
 func (s stream) theme() Theme {

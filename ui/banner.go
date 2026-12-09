@@ -6,7 +6,13 @@ package ui
 // is 400 KB for two lines of text, and none of the stock fonts fits
 // inside eighty columns at this many letters.
 
-import "strings"
+import (
+	"image/color"
+	"strings"
+
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
+)
 
 // Arrive draws the banner as somebody enters the tool, and reports whether
 // there is now one on screen.
@@ -67,13 +73,14 @@ func banner(st stream, b Brand, version string) string {
 	if bw == 0 || st.ascii || (width > 0 && width < full+bw) {
 		mark = nil
 	}
+	cols := wordmarkColours(b.Gradient, st, cells(wm[0]))
 	h := max(len(mark), len(wm))
 	wmTop, markTop := (h-len(wm))/2, (h-len(mark))/2
 	var out []string
 	for i := range h {
 		var row string
 		if j := i - wmTop; j >= 0 && j < len(wm) {
-			row = roleAction().on(st, wm[j])
+			row = paintWordmark(st, wm[j], cols)
 			if beside[j] != "" {
 				row += "   " + roleNote().on(st, beside[j])
 			}
@@ -91,4 +98,41 @@ func banner(st stream, b Brand, version string) string {
 		out = append(out, row)
 	}
 	return strings.Join(out, "\n")
+}
+
+// wordmarkColours is the colour of each of the wordmark's width columns under g, apart from the drawing, so that
+// banner paints it and anything else that wants the column colours can ask. It is nil where the wordmark is in the
+// action colour: no gradient, no colour, or fewer than 256 colours. At 256 each column is its nearest colour.
+func wordmarkColours(g *Gradient, st stream, width int) []color.Color {
+	if g == nil || !st.paints() || st.bits < 8 {
+		return nil
+	}
+	stops := g.Light
+	if st.dark {
+		stops = g.Dark
+	}
+	cols := lipgloss.Blend1D(width, lipgloss.Color(stops[0]), lipgloss.Color(stops[1]))
+	if st.bits < 24 {
+		for i, c := range cols {
+			cols[i] = colorprofile.ANSI256.Convert(c)
+		}
+	}
+	return cols
+}
+
+// paintWordmark draws a row of the wordmark in the action colour when cols is nil, else each cell in the colour of its
+// column, the spaces bare.
+func paintWordmark(st stream, row string, cols []color.Color) string {
+	if cols == nil {
+		return roleAction().on(st, row)
+	}
+	var b strings.Builder
+	for i, r := range []rune(row) {
+		if r == ' ' || i >= len(cols) {
+			b.WriteRune(r)
+			continue
+		}
+		b.WriteString(lipgloss.NewStyle().Foreground(cols[i]).Render(string(r)))
+	}
+	return b.String()
 }

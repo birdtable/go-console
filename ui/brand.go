@@ -31,7 +31,16 @@ type Brand struct {
 	// for a build's version, in place of Row and the version: for a program
 	// whose version leads and whose tagline follows.
 	Beside func(version string) [2]string
+	// Gradient, when set, paints the wordmark in a blend of two colours, one step to each column, in place of the
+	// action colour. nil keeps the action colour. It is drawn where the terminal has 256 colours or more
+	// (Terminal.ColourBits 8 or 24, which Detect gives): a terminal of sixteen, or one whose ColourBits is not
+	// said, gets the action colour, since a blend of sixteen bands into a few blocks.
+	Gradient *Gradient
 }
+
+// A Gradient is a wordmark's two colour stops on each ground, "#rrggbb" as a Colour is: the first column is drawn
+// in the first stop and the last in the second. Dark is drawn on a dark ground (Terminal.Dark), Light on a light one.
+type Gradient struct{ Dark, Light [2]string }
 
 // glyphs is the font as data: the letter, its top row, its bottom row, split
 // by a bar because a row may hold spaces.

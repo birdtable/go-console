@@ -83,7 +83,9 @@ exported name; this page is what a program author reads before building on them.
   with every control sequence out. The help's colours follow the session's theme.
 - **A program's mark**: the banner's logo is a `Brand`'s `Mark`, any number of
   rows drawn left of the wordmark, with `MarkNote` (runes drawn dim), `MarkInk` (runes in no
-  colour) and `MarkGap` (the spaces before the name).
+  colour) and `MarkGap` (the spaces before the name). `Gradient`, two stops for a dark ground and two
+  for a light one, paints the wordmark in a blend from its first column to its last where the terminal has 256
+  colours or more (`Terminal.ColourBits`, which `Detect` fills); on sixteen, with no colour, or with no `Gradient`, it is the action colour.
 - **Answers and a screen of its own**: a test answers a session's questions by typing them
   into the real prompt: `New(On(Terminal{Interactive: true, Accessible: true}), In(r))`, and the
   secrets it asks (`run.Secret`) are lines of `In`; `run.EndsBlank()` says whether the last line the session printed was blank.
