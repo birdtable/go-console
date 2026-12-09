@@ -1,7 +1,10 @@
 package taskcheck
 
 import (
+	"errors"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -97,39 +100,61 @@ func TestThePushTierIsTheLeakTierAlone(t *testing.T) {
 	}
 }
 
-// What left the push runs on a pull request: test.yml's checks job on all three systems, apigate and vet-systems on
-// Linux alone, and the tests in the test job.
+// What left the push runs on a pull request: the checks job's steps, the lint of all three systems in the gragas job,
+// and the tests in the test job, under the race detector on Linux.
 //
 // What it costs when this fails: a check that no push runs any more is run by no job either, and nothing is red.
 func TestWhatLeftThePushRunsOnAPullRequest(t *testing.T) {
 	t.Parallel()
 	workflow := read(t, ".github/workflows/test.yml")
 	checks := block(workflow, "  checks:")
-	const matrix = "os: [ubuntu-latest, windows-latest, macos-latest]"
-	for _, want := range []string{matrix, "fetch-depth: 0"} {
-		if !strings.Contains(checks, want) {
-			t.Errorf("the checks job has no %q", want)
-		}
+	if !strings.Contains(checks, "fetch-depth: 0") {
+		t.Error("the checks job does not fetch the history and its tags")
 	}
 	const task = "go tool -modfile=tools/task.mod task "
-	for run, linux := range map[string]bool{
-		task + "fmt": false, task + "lint": false, task + "size": false, task + "secrets": false,
-		"go tool gate marks": false, "go tool gate contract": false,
-		task + "apigate": true, task + "vet-systems": true,
+	for _, run := range []string{
+		task + "fmt", task + "size", task + "secrets", "go tool gate marks", "go tool gate contract",
+		task + "apigate", task + "vet-systems",
 	} {
-		cond := "!cancelled()"
-		if linux {
-			cond += " && runner.os == 'Linux'"
-		}
-		step := "        if: ${{ " + cond + " }}\n        run: " + run + "\n"
+		step := "        if: ${{ !cancelled() }}\n        run: " + run + "\n"
 		if !strings.Contains(checks, step) {
-			t.Errorf("the checks job has no step that runs %q under %q", run, cond)
+			t.Errorf("the checks job has no step that runs %q after a failed one", run)
+		}
+	}
+	lint := block(workflow, "  gragas:")
+	for _, want := range []string{"for os in linux darwin windows; do", `GOOS=$os "$lint" run`, "the lint's verdict"} {
+		if !strings.Contains(lint, want) {
+			t.Errorf("the gragas job has no %q", want)
 		}
 	}
 	test := block(workflow, "  test:")
-	for _, want := range []string{matrix, "run: go mod tidy -diff", "run: go vet ./...", "go test -json $race -shuffle=on -count=1 ./..."} {
+	for _, want := range []string{
+		"os: [ubuntu-latest, windows-latest, macos-latest]", "run: go mod tidy -diff", "run: go vet ./...",
+		`if [ "$RUNNER_OS" = Linux ]; then`, "race=-race", "go test -json $race -shuffle=on -count=1 ./...",
+	} {
 		if !strings.Contains(test, want) {
 			t.Errorf("the test job has no %q", want)
+		}
+	}
+}
+
+// verdict is the one job of test.yml that main requires, so it needs every other job and runs when one failed.
+//
+// What it costs when this fails: a job that verdict does not need is red and the pull request still merges.
+func TestTheVerdictNeedsEveryJob(t *testing.T) {
+	t.Parallel()
+	workflow := read(t, ".github/workflows/test.yml")
+	var jobs []string
+	for l := range strings.SplitSeq(block(workflow, "jobs:"), "\n") {
+		name, ok := strings.CutPrefix(l, "  ")
+		if ok && !strings.HasPrefix(name, " ") && !strings.HasPrefix(name, "#") && strings.HasSuffix(name, ":") && name != "verdict:" {
+			jobs = append(jobs, strings.TrimSuffix(name, ":"))
+		}
+	}
+	verdict := block(workflow, "  verdict:")
+	for _, want := range []string{"if: always()", "needs: [" + strings.Join(jobs, ", ") + "]", `all(.[]; .result == "success")`} {
+		if len(jobs) == 0 || !strings.Contains(verdict, want) {
+			t.Errorf("the verdict job has no %q", want)
 		}
 	}
 }
@@ -195,5 +220,180 @@ func TestTheMembersOfATierAreTheTaskfilesTasks(t *testing.T) {
 	}
 	if len(tiers) != 2 || len(api) != 3 {
 		t.Errorf("read %d tiers and %d members of api, want 2 and 3", len(tiers), len(api))
+	}
+}
+
+// git runs git in dir, with an author of its own, and fails the test on any error.
+func git(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)...)
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+}
+
+// scopeCode runs the scope job's diff step, as its script is written in test.yml, in dir for the event, and returns
+// the code output it writes.
+func scopeCode(t *testing.T, dir, event string) string {
+	t.Helper()
+	_, script, ok := strings.Cut(block(read(t, ".github/workflows/test.yml"), "  scope:"), "        run: |\n")
+	if !ok {
+		t.Fatal("the scope job has no run script")
+	}
+	var b strings.Builder
+	for l := range strings.SplitSeq(script, "\n") {
+		if l != "" && !strings.HasPrefix(l, "          ") {
+			break
+		}
+		b.WriteString(strings.TrimPrefix(l, "          ") + "\n")
+	}
+	out := filepath.Join(t.TempDir(), "output")
+	cmd := exec.CommandContext(t.Context(), "bash", "-c", b.String())
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "EVENT="+event, "GITHUB_OUTPUT="+out)
+	if o, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("the scope step: %v\n%s", err, o)
+	}
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(got))
+}
+
+// A pull request that changes only the changelog sets code=false, and one that renames a code file into .changes/ does
+// not: git diff --name-only prints a rename's new name alone, so --no-renames is what keeps the old one in view.
+//
+// What it costs when this fails: a pull request that moves code under .changes/ skips every test job, and verdict
+// passes it.
+func TestScopeRunsTheTestsForARenameOutOfCodeIntoChanges(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		files map[string]string
+		move  [2]string
+		want  string
+	}{
+		"a changelog entry added":                     {files: map[string]string{".changes/unreleased/a.yaml": "kind: Added\n"}, want: "code=false"},
+		"a code file renamed into .changes/":          {move: [2]string{"a.go", ".changes/a.go"}, want: "code=true"},
+		"a code file edited":                          {files: map[string]string{"a.go": "package a // edited\n"}, want: "code=true"},
+		"a changelog entry beside a code file edited": {files: map[string]string{".changes/x.md": "x\n", "a.go": "package a // edited\n"}, want: "code=true"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			git(t, dir, "init", "-q", "-b", "main")
+			if err := os.WriteFile(filepath.Join(dir, "a.go"), []byte("package a\n// "+strings.Repeat("a line that git reads as the same file\n// ", 8)+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			git(t, dir, "add", "--", "a.go")
+			git(t, dir, "commit", "-q", "-m", "main")
+			git(t, dir, "checkout", "-q", "-b", "pr")
+			if tc.move[0] != "" {
+				if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(tc.move[1])), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				git(t, dir, "mv", tc.move[0], tc.move[1])
+			}
+			for p, body := range tc.files {
+				if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(p)), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, p), []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				git(t, dir, "add", "--", p)
+			}
+			git(t, dir, "commit", "-q", "-m", "pr", "--allow-empty")
+			git(t, dir, "checkout", "-q", "main")
+			git(t, dir, "merge", "-q", "--no-ff", "-m", "merge", "pr")
+			if got := scopeCode(t, dir, "pull_request"); !strings.HasSuffix(got, tc.want) {
+				t.Errorf("the pull request's scope output is %q, and wants %q", got, tc.want)
+			}
+			if got := scopeCode(t, dir, "workflow_dispatch"); !strings.HasSuffix(got, "code=true") {
+				t.Errorf("a dispatch's scope output is %q, and wants code=true", got)
+			}
+		})
+	}
+}
+
+// verdictExit runs the verdict job's script for the needs a run would hand it, and returns whether it ended green.
+func verdictExit(t *testing.T, needs string) bool {
+	t.Helper()
+	_, script, ok := strings.Cut(block(read(t, ".github/workflows/test.yml"), "  verdict:"), "        run: |\n")
+	if !ok {
+		t.Fatal("the verdict job has no run script")
+	}
+	var b strings.Builder
+	for l := range strings.SplitSeq(script, "\n") {
+		if l != "" && !strings.HasPrefix(l, "          ") {
+			break
+		}
+		b.WriteString(strings.TrimPrefix(l, "          ") + "\n")
+	}
+	cmd := exec.CommandContext(t.Context(), "bash", "-c", b.String())
+	cmd.Env = append(os.Environ(), "NEEDS="+needs)
+	err := cmd.Run()
+	if exit := (&exec.ExitError{}); err != nil && !errors.As(err, &exit) {
+		t.Fatal(err)
+	}
+	return err == nil
+}
+
+// verdict is green when every job is, and when scope ran, read a changelog-only pull request and skipped the rest. It is
+// red for a failed or cancelled job, for a job skipped when scope did not skip them, and for no jobs at all.
+//
+// What it costs when this fails: main's rule requires a check that is green on a red run, or red on a run that was fine.
+func TestTheVerdictIsRedUnlessEveryJobIsGreen(t *testing.T) {
+	t.Parallel()
+	job := func(result string) string { return `{"result":"` + result + `","outputs":{}}` }
+	scope := func(code string) string { return `{"result":"success","outputs":{"code":"` + code + `"}}` }
+	needs := func(scope string, rest ...string) string {
+		s := `{"scope":` + scope
+		for i, r := range rest {
+			s += `,"job` + string(rune('a'+i)) + `":` + job(r)
+		}
+		return s + "}"
+	}
+	for name, tc := range map[string]struct {
+		needs string
+		green bool
+	}{
+		"every job green":                       {needs(scope("true"), "success", "success", "success"), true},
+		"the changelog alone, the rest skipped": {needs(scope("false"), "skipped", "skipped", "skipped"), true},
+		"one job failed":                        {needs(scope("true"), "success", "failure", "success"), false},
+		"one job cancelled":                     {needs(scope("true"), "success", "cancelled", "success"), false},
+		"one job skipped on a code change":      {needs(scope("true"), "success", "skipped", "success"), false},
+		"the changelog alone, one job ran red":  {needs(scope("false"), "skipped", "failure", "skipped"), false},
+		"scope itself failed":                   {needs(`{"result":"failure","outputs":{}}`, "skipped", "skipped", "skipped"), false},
+		"no job at all":                         {"{}", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := verdictExit(t, tc.needs); got != tc.green {
+				t.Errorf("verdict green is %v for %s, and wants %v", got, tc.needs, tc.green)
+			}
+		})
+	}
+}
+
+// The release tier asks for the jobs, not the verdict: a run of test.yml at the tagged tree must have its tests on
+// three systems, checks and gragas each green, since verdict is green for a pull request that changed only the
+// changelog, where none of them ran.
+//
+// What it costs when this fails: a tag is proved by a changelog-only run, with no test run at its tree.
+func TestTheReleaseTierAsksForTheJobsAtTheTree(t *testing.T) {
+	t.Parallel()
+	step := block(read(t, ".github/workflows/release-tier.yml"), "jobs:")
+	for _, want := range []string{
+		`.name == "test (ubuntu-latest)"`, `.name == "test (macos-latest)"`, `.name == "test (windows-latest)"`,
+		`.name == "checks"`, `.name == "gragas"`, `"$green" = 5`, `.head_commit.tree_id == `,
+	} {
+		if !strings.Contains(step, want) {
+			t.Errorf("the release tier's step at the tree has no %q", want)
+		}
+	}
+	if strings.Contains(step, "check_name=verdict") {
+		t.Error("the release tier reads the verdict check, which a changelog-only run passes with no test")
 	}
 }
