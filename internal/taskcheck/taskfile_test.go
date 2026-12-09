@@ -1,6 +1,7 @@
 package taskcheck
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -333,7 +334,7 @@ func verdictExit(t *testing.T, needs string) bool {
 	cmd := exec.CommandContext(t.Context(), "bash", "-c", b.String())
 	cmd.Env = append(os.Environ(), "NEEDS="+needs)
 	err := cmd.Run()
-	if _, ok := err.(*exec.ExitError); err != nil && !ok {
+	if exit := (&exec.ExitError{}); err != nil && !errors.As(err, &exit) {
 		t.Fatal(err)
 	}
 	return err == nil
