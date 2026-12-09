@@ -60,6 +60,50 @@ type device interface {
 	launch(ctx context.Context, cmd *exec.Cmd, kill func()) (waiter, error)
 }
 
+// An inbox is the output read from the pty and not yet given to the screen, in the order it came.
+type inbox struct {
+	mu   sync.Mutex
+	more *sync.Cond
+	q    [][]byte
+	done bool
+}
+
+func newInbox() *inbox {
+	b := &inbox{}
+	b.more = sync.NewCond(&b.mu)
+	return b
+}
+
+func (b *inbox) put(c []byte) {
+	b.mu.Lock()
+	b.q = append(b.q, c)
+	b.mu.Unlock()
+	b.more.Signal()
+}
+
+// end says nothing more will be put.
+func (b *inbox) end() {
+	b.mu.Lock()
+	b.done = true
+	b.mu.Unlock()
+	b.more.Broadcast()
+}
+
+// take waits for the next chunk and gives it, or false when the inbox has ended and is empty.
+func (b *inbox) take() ([]byte, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for len(b.q) == 0 && !b.done {
+		b.more.Wait()
+	}
+	if len(b.q) == 0 {
+		return nil, false
+	}
+	c := b.q[0]
+	b.q = b.q[1:]
+	return c, true
+}
+
 // wire is what is written at the pty, in the order it came, in a queue its writers never wait on: a program that
 // has stopped reading its input holds this queue's goroutine and nothing else, not the screen's lock and not a
 // test's deadline.
@@ -186,21 +230,37 @@ func startOn(ctx context.Context, cmd *exec.Cmd, dev device, rows int, mute bool
 			}
 		}
 	}()
+	in := newInbox()
+	// The reader does nothing but read: it is back in Read within microseconds, so a ConPTY's Close, which closes
+	// the output pipe at once after it has flushed the last frames, finds a read waiting and no frame behind it.
 	go func() {
-		defer close(p.read)
+		defer in.end()
 		buf, tail := make([]byte, 4096), []byte{}
 		for {
 			n, err := dev.Read(buf)
-			p.trace("read", buf[:n])
-			p.mu.Lock()
-			_, _ = p.em.Write(buf[:n])
-			p.last = time.Now()
-			p.mu.Unlock()
+			if n > 0 {
+				in.put(bytes.Clone(buf[:n]))
+			}
 			tail = append(tail, buf[:n]...)
 			if err != nil || bytes.Contains(tail, []byte(endMark)) {
 				return
 			}
 			tail = tail[max(0, len(tail)-len(endMark)):]
+		}
+	}()
+	// The screen is fed from the queue, as slowly as the emulator goes, and read is closed when the queue is empty.
+	go func() {
+		defer close(p.read)
+		for {
+			b, ok := in.take()
+			if !ok {
+				return
+			}
+			p.trace("read", b)
+			p.mu.Lock()
+			_, _ = p.em.Write(b)
+			p.last = time.Now()
+			p.mu.Unlock()
 		}
 	}()
 	return p, nil
