@@ -22,8 +22,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # A pull request that changes only the changelog (CHANGELOG.md, .changes/) or images (docs/mark/, and any svg, png, jpg,
-  # jpeg, gif or webp file outside a testdata/ directory) runs no other job, and verdict passes it:
+  # A pull request that changes only the changelog (CHANGELOG.md, .changes/) or images (any svg, png, jpg, jpeg, gif or
+  # webp file outside a testdata/ directory) runs no other job, and verdict passes it:
   # text and images can't break a build, and the release tier asks for a run at the tagged tree whose jobs are green. Anything else runs every
   # job. A dispatch has no pull request's diff, so it runs every job.
   scope:
@@ -51,7 +51,7 @@ jobs:
             # One awk over the whole list, from a here-string, not a pipe: it reads every path, so a printf still
             # writing a long list never dies of SIGPIPE under pipefail. It exits 0 when a code path is there. ERE has
             # no negation, so an image is non-code only outside a testdata/ directory.
-            if [ -n "$files" ] && ! awk '!/^(CHANGELOG\.md|\.changes\/.+|docs\/mark\/.+)$/ && !(/\.(svg|png|jpe?g|gif|webp)$/ && !/(^|\/)testdata\//) {c=1} END {exit !c}' <<< "$files"; then
+            if [ -n "$files" ] && ! awk '!/^(CHANGELOG\.md|\.changes\/.+)$/ && !(/\.(svg|png|jpe?g|gif|webp)$/ && !/(^|\/)testdata\//) {c=1} END {exit !c}' <<< "$files"; then
               code=false
             fi
           fi

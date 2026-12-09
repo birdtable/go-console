@@ -278,6 +278,7 @@ func TestScopeRunsTheTestsForARenameOutOfCodeIntoChanges(t *testing.T) {
 	}{
 		"a changelog entry added":                     {files: map[string]string{".changes/unreleased/a.yaml": "kind: Added\n"}, want: "code=false"},
 		"a mark alone":                                {files: map[string]string{"docs/mark/x.svg": "<svg/>\n"}, want: "code=false"},
+		"a go file under docs/mark/":                  {files: map[string]string{"docs/mark/x.go": "package mark\n"}, want: "code=true"},
 		"a png at the root":                           {files: map[string]string{"x.png": "png\n"}, want: "code=false"},
 		"an svg under testdata/":                      {files: map[string]string{"ui/testdata/x.svg": "<svg/>\n"}, want: "code=true"},
 		"an svg beside a code file edited":            {files: map[string]string{"docs/x.svg": "<svg/>\n", "a.go": "package a // edited\n"}, want: "code=true"},
