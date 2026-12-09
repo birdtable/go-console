@@ -242,6 +242,9 @@ func scopeCode(t *testing.T, dir, event string) string {
 	}
 	var b strings.Builder
 	for l := range strings.SplitSeq(script, "\n") {
+		if l != "" && !strings.HasPrefix(l, "          ") {
+			break
+		}
 		b.WriteString(strings.TrimPrefix(l, "          ") + "\n")
 	}
 	out := filepath.Join(t.TempDir(), "output")
@@ -308,6 +311,66 @@ func TestScopeRunsTheTestsForARenameOutOfCodeIntoChanges(t *testing.T) {
 			}
 			if got := scopeCode(t, dir, "workflow_dispatch"); !strings.HasSuffix(got, "code=true") {
 				t.Errorf("a dispatch's scope output is %q, and wants code=true", got)
+			}
+		})
+	}
+}
+
+// verdictExit runs the verdict job's script for the needs a run would hand it, and returns whether it ended green.
+func verdictExit(t *testing.T, needs string) bool {
+	t.Helper()
+	_, script, ok := strings.Cut(block(read(t, ".github/workflows/test.yml"), "  verdict:"), "        run: |\n")
+	if !ok {
+		t.Fatal("the verdict job has no run script")
+	}
+	var b strings.Builder
+	for l := range strings.SplitSeq(script, "\n") {
+		if l != "" && !strings.HasPrefix(l, "          ") {
+			break
+		}
+		b.WriteString(strings.TrimPrefix(l, "          ") + "\n")
+	}
+	cmd := exec.CommandContext(t.Context(), "bash", "-c", b.String())
+	cmd.Env = append(os.Environ(), "NEEDS="+needs)
+	err := cmd.Run()
+	if _, ok := err.(*exec.ExitError); err != nil && !ok {
+		t.Fatal(err)
+	}
+	return err == nil
+}
+
+// verdict is green when every job is, and when scope ran, read a changelog-only pull request and skipped the rest. It is
+// red for a failed or cancelled job, for a job skipped when scope did not skip them, and for no jobs at all.
+//
+// What it costs when this fails: main's rule requires a check that is green on a red run, or red on a run that was fine.
+func TestTheVerdictIsRedUnlessEveryJobIsGreen(t *testing.T) {
+	t.Parallel()
+	job := func(result string) string { return `{"result":"` + result + `","outputs":{}}` }
+	scope := func(code string) string { return `{"result":"success","outputs":{"code":"` + code + `"}}` }
+	needs := func(scope string, rest ...string) string {
+		s := `{"scope":` + scope
+		for i, r := range rest {
+			s += `,"job` + string(rune('a'+i)) + `":` + job(r)
+		}
+		return s + "}"
+	}
+	for name, tc := range map[string]struct {
+		needs string
+		green bool
+	}{
+		"every job green":                       {needs(scope("true"), "success", "success", "success"), true},
+		"the changelog alone, the rest skipped": {needs(scope("false"), "skipped", "skipped", "skipped"), true},
+		"one job failed":                        {needs(scope("true"), "success", "failure", "success"), false},
+		"one job cancelled":                     {needs(scope("true"), "success", "cancelled", "success"), false},
+		"one job skipped on a code change":      {needs(scope("true"), "success", "skipped", "success"), false},
+		"the changelog alone, one job ran red":  {needs(scope("false"), "skipped", "failure", "skipped"), false},
+		"scope itself failed":                   {needs(`{"result":"failure","outputs":{}}`, "skipped", "skipped", "skipped"), false},
+		"no job at all":                         {"{}", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := verdictExit(t, tc.needs); got != tc.green {
+				t.Errorf("verdict green is %v for %s, and wants %v", got, tc.needs, tc.green)
 			}
 		})
 	}

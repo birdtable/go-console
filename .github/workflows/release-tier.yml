@@ -43,10 +43,7 @@ jobs:
           ref: ${{ inputs.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: go.mod
-          cache: false
+      - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
       # The pull request's head must have this commit's tree, so that what its run tested is what is tagged.
       - name: the verdict at this tree
         env:
@@ -72,15 +69,21 @@ jobs:
           done
           exit $red
         timeout-minutes: 15
-      # Entries not yet batched must batch; the last version batched must be in CHANGELOG.md.
+      # The tagged tree is batched: no entry waits in .changes/unreleased, the last version batched is not yet a tag, and
+      # its notes and CHANGELOG.md hold the same heading. A tree that still holds fragments is red, not batched here.
       - name: changelog
         if: ${{ !cancelled() }}
         run: |
           changie() { go tool -modfile=tools/changie.mod changie "$@"; }
           if compgen -G '.changes/unreleased/*.yaml' > /dev/null; then
-            changie batch auto --dry-run
+            echo "entries wait in .changes/unreleased; they are batched in the last pull request:"
+            ls .changes/unreleased
+            exit 1
           fi
           version=$(changie latest)
+          if [ -n "$(git tag --list "$version")" ]; then
+            echo "$version is already a tag: the tree carries no new batch"; exit 1
+          fi
           heading=$(head -n 1 ".changes/$version.md")
           if [ -z "$heading" ] || ! grep -qxF "$heading" CHANGELOG.md; then
             echo "CHANGELOG.md has no entry for $version"; exit 1
