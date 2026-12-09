@@ -1,3 +1,0 @@
-kind: Changed
-body: '**uitest:** the pty driver is built on `github.com/aymanbagabas/go-pty` and no longer on `charmbracelet/x/xpty`. No exported name or behaviour changes: `StartPty` takes the same arguments and gives the same screen, and a program that used `uitest` builds and runs as before. On Unix a program started at a pty leads a session of its own, as it already did; on Windows the ConPTY is go-pty''s.'
-time: 2026-12-09T08:38:00+01:00
