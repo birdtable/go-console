@@ -1,6 +1,6 @@
 package uitest
 
-// A program run at a pty: a Unix pty or a ConPTY (xpty), its output read by a terminal emulator (vt), so a
+// A program run at a pty: a Unix pty or a ConPTY (go-pty), its output read by a terminal emulator (vt), so a
 // test compares the screen a person would see and not the bytes that drew it, which differ by system.
 
 import (
@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/aymanbagabas/go-pty"
 	"github.com/charmbracelet/x/vt"
-	"github.com/charmbracelet/x/xpty"
 )
 
 // PtyScreenCols is how wide the emulator is, wider than any pty a test asks for, so a row the program drew too
@@ -33,9 +33,9 @@ const closeWait = 5 * time.Second
 
 // A Pty is a command started at a pty, its output read into a screen.
 type Pty struct {
-	ctx  context.Context
-	pty  xpty.Pty
+	pty  pty.Pty
 	cmd  *exec.Cmd
+	run  launcher   // starts cmd at pty
 	mu   sync.Mutex // guards em and last: the emulator is not safe to read while it is written
 	em   *vt.Emulator
 	last time.Time
@@ -48,8 +48,12 @@ type Pty struct {
 	reaping sync.Once     // the program is waited for once, by Wait or Close, whichever comes first
 	exited  chan struct{} // closed when that wait is over
 	exitErr error         // what it gave, read after exited is closed
+	waitFn  func() error  // the program's wait, given by run; nil where no program was started
 	closing sync.Once
 }
+
+// A launcher starts cmd at a pty and gives the wait for its exit. It leaves cmd.Process set, as exec's Start does.
+type launcher func(ctx context.Context, cmd *exec.Cmd) (wait func() error, err error)
 
 // wire is what is written at the pty, in the order it came, in a queue its writers never wait on: a program that
 // has stopped reading its input holds this queue's goroutine and nothing else, not the screen's lock and not a
@@ -124,20 +128,24 @@ func PtyLog(path string) PtyOption { return func(o *ptyOptions) { o.logPath = pa
 // caller ends with Close; a test registers it, t.Cleanup(p.Close), as soon as StartPty returns, so a test that fails
 // or returns early leaves no process behind.
 func StartPty(ctx context.Context, cmd *exec.Cmd, cols, rows int, mute bool, opts ...PtyOption) (*Pty, error) {
-	pty, err := xpty.NewPty(cols, rows)
+	dev, err := pty.New()
 	if err != nil {
-		return nil, err //nolint:wrapcheck // xpty's words say it
+		return nil, err //nolint:wrapcheck // go-pty's words say it
 	}
-	return startOn(ctx, cmd, pty, rows, mute, opts...)
+	if err = dev.Resize(cols, rows); err != nil {
+		_ = dev.Close()
+		return nil, err //nolint:wrapcheck // go-pty's words say it
+	}
+	return startOn(ctx, cmd, dev, launchAt(dev), rows, mute, opts...)
 }
 
-// startOn is StartPty on a pty it is given.
-func startOn(ctx context.Context, cmd *exec.Cmd, pty xpty.Pty, rows int, mute bool, opts ...PtyOption) (*Pty, error) {
+// startOn is StartPty on a pty and a launcher it is given.
+func startOn(ctx context.Context, cmd *exec.Cmd, dev pty.Pty, run launcher, rows int, mute bool, opts ...PtyOption) (*Pty, error) {
 	var o ptyOptions
 	for _, opt := range opts {
 		opt(&o)
 	}
-	p := &Pty{ctx: ctx, pty: pty, cmd: cmd, em: vt.NewEmulator(PtyScreenCols, rows), last: time.Now(), read: make(chan struct{}), exited: make(chan struct{}), wire: &wire{}}
+	p := &Pty{pty: dev, cmd: cmd, run: run, em: vt.NewEmulator(PtyScreenCols, rows), last: time.Now(), read: make(chan struct{}), exited: make(chan struct{}), wire: &wire{}}
 	p.wire.more = sync.NewCond(&p.wire.mu)
 	if o.logPath != "" {
 		p.log, _ = os.OpenFile(o.logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
@@ -147,20 +155,20 @@ func startOn(ctx context.Context, cmd *exec.Cmd, pty xpty.Pty, rows int, mute bo
 		p.em.SetScrollbackSize(o.scrollback)
 		p.keep = true
 	}
-	out, err := ptyOutput(pty)
+	out, err := ptyOutput(dev)
 	if err != nil {
-		_ = pty.Close()
+		_ = dev.Close()
 		return nil, err
 	}
-	if err := p.start(); err != nil {
+	if err := p.start(ctx); err != nil {
 		_ = out.Close()
-		_ = pty.Close()
+		_ = dev.Close()
 		return nil, err
 	}
 	go p.wire.run(func(b []byte) error {
 		p.trace("write", b)
-		_, err := pty.Write(b)
-		return err //nolint:wrapcheck // xpty's words say it
+		_, err := dev.Write(b)
+		return err //nolint:wrapcheck // go-pty's words say it
 	})
 	go func() {
 		buf := make([]byte, 512)
@@ -196,11 +204,13 @@ func startOn(ctx context.Context, cmd *exec.Cmd, pty xpty.Pty, rows int, mute bo
 }
 
 // start runs the program at the pty in a group of its own, and ends it where it can't have one.
-func (p *Pty) start() error {
+func (p *Pty) start(ctx context.Context) error {
 	p.group.prepare(p.cmd)
-	if err := p.pty.Start(p.cmd); err != nil {
-		return err //nolint:wrapcheck // exec's words say it
+	wait, err := p.run(ctx, p.cmd)
+	if err != nil {
+		return err
 	}
+	p.waitFn = wait
 	if p.cmd.Process == nil {
 		return nil
 	}
@@ -283,7 +293,7 @@ func (p *Pty) WaitFor(timeout time.Duration, ok func(screen string, idle time.Du
 func (p *Pty) Wait() int {
 	<-p.reap()
 	err := p.exitErr
-	if u, ok := p.pty.(*xpty.UnixPty); ok {
+	if u, ok := p.pty.(pty.UnixPty); ok {
 		_, _ = u.Slave().WriteString(endMark) // the parent holds the slave so a child that exited at once leaves its output to read
 	} else { // a ConPTY gives no end of output while it is open: closing it flushes its last frame, and the reader, on its own copy of the pipe, reads to the end
 		_ = p.pty.Close()
@@ -302,7 +312,9 @@ func (p *Pty) Wait() int {
 func (p *Pty) reap() <-chan struct{} {
 	p.reaping.Do(func() {
 		go func() {
-			p.exitErr = xpty.WaitProcess(p.ctx, p.cmd)
+			if p.waitFn != nil {
+				p.exitErr = p.waitFn()
+			}
 			close(p.exited)
 		}()
 	})

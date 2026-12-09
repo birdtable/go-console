@@ -1,22 +1,25 @@
 package uitest
 
 import (
+	"context"
 	"io"
 	"os/exec"
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/x/xpty"
+	"github.com/aymanbagabas/go-pty"
 )
+
+// noProgram starts nothing: the pty under test has no program, only a program's output.
+func noProgram(context.Context, *exec.Cmd) (func() error, error) { return nil, nil }
 
 // stuck is a pty whose program has stopped reading its input: a write waits for release.
 type stuck struct {
-	xpty.Pty
+	pty.Pty
 	out     *io.PipeReader
 	release chan struct{}
 }
 
-func (s *stuck) Start(*exec.Cmd) error      { return nil }
 func (s *stuck) Read(b []byte) (int, error) { return s.out.Read(b) }
 func (s *stuck) Close() error               { return nil }
 func (s *stuck) Write(b []byte) (int, error) {
@@ -36,7 +39,7 @@ func TestAProgramThatReadsNoAnswersDoesNotHoldTheDriver(t *testing.T) {
 	s := &stuck{out: out, release: make(chan struct{})}
 	defer close(s.release)
 	defer in.Close()
-	p, err := startOn(t.Context(), exec.CommandContext(t.Context(), "none"), s, 20, false)
+	p, err := startOn(t.Context(), exec.CommandContext(t.Context(), "none"), s, noProgram, 20, false)
 	if err != nil {
 		t.Fatal(err)
 	}

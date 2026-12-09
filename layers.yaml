@@ -56,8 +56,8 @@ layers:
     external:
       - charm.land/bubbletea/v2
       - github.com/charmbracelet/x/ansi
+      - github.com/aymanbagabas/go-pty
       - github.com/charmbracelet/x/vt
-      - github.com/charmbracelet/x/xpty
       - github.com/spf13/cobra
     holds: "a screen driven with keys, one message at a time, and its last frame compared with a golden; a program run at a pty, and the screen it draws read back; a cobra tree checked for --json"
     why: "a test drives a bubbletea model and strips the frame's styling, and reads a program's screen through a terminal emulator at a Unix pty or a ConPTY, and needs nothing else of Charm"

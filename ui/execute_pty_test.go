@@ -71,7 +71,7 @@ func waitWithin(p *uitest.Pty, cmd *exec.Cmd, d time.Duration) (int, error) {
 		_ = pprof.Lookup("goroutine").WriteTo(&b, 2)
 		var keep []string
 		for g := range strings.SplitSeq(b.String(), "\n\n") {
-			if strings.Contains(g, "go-console/uitest.") || strings.Contains(g, "x/xpty.") {
+			if strings.Contains(g, "go-console/uitest.") || strings.Contains(g, "go-pty.") {
 				keep = append(keep, g)
 			}
 		}

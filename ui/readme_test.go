@@ -129,7 +129,7 @@ func TestTheReadmeNamesEveryDirectRequirement(t *testing.T) {
 			t.Errorf("go.mod requires %s and the README's Packages section does not name it (%q)", path, short(path))
 		}
 	}
-	for _, word := range []string{"bubbles", "bubbletea", "huh", "lipgloss", "fang", "cobra", "pflag", "colorprofile", "x/term", "x/ansi", "x/vt", "x/xpty", "go-humanize", "x/sys", "go-run", "go-testkit"} {
+	for _, word := range []string{"bubbles", "bubbletea", "huh", "lipgloss", "fang", "cobra", "pflag", "colorprofile", "x/term", "x/ansi", "x/vt", "go-pty", "go-humanize", "x/sys", "go-run", "go-testkit"} {
 		found := false
 		for path := range direct {
 			if strings.HasSuffix(strings.TrimSuffix(path, "/v2"), word) || strings.Contains(path, word) {

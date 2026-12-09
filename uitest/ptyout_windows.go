@@ -5,13 +5,13 @@ import (
 	"io"
 	"syscall"
 
-	"github.com/charmbracelet/x/xpty"
+	"github.com/aymanbagabas/go-pty"
 )
 
 // ptyOutput gives a ConPTY's reader its own copy of the output pipe's read end: the pty closes its end with
 // itself and loses what is unread, and the copy reads on until the pipe ends, after the last frame.
-func ptyOutput(p xpty.Pty) (io.ReadCloser, error) {
-	c, ok := p.(*xpty.ConPty)
+func ptyOutput(p pty.Pty) (io.ReadCloser, error) {
+	c, ok := p.(pty.ConPty)
 	if !ok {
 		return io.NopCloser(p), nil
 	}
@@ -20,7 +20,7 @@ func ptyOutput(p xpty.Pty) (io.ReadCloser, error) {
 		return nil, err //nolint:wrapcheck // syscall's words say it
 	}
 	var dup syscall.Handle
-	if err = syscall.DuplicateHandle(self, syscall.Handle(c.OutPipeReadFd()), self, &dup, 0, false, syscall.DUPLICATE_SAME_ACCESS); err != nil {
+	if err = syscall.DuplicateHandle(self, syscall.Handle(c.OutputPipe().Fd()), self, &dup, 0, false, syscall.DUPLICATE_SAME_ACCESS); err != nil {
 		return nil, err //nolint:wrapcheck // syscall's words say it
 	}
 	return pipeEnd(dup), nil

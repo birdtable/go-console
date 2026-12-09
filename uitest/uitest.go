@@ -4,7 +4,7 @@
 // right. Run has no terminal: an instant command (a read) is run and fed back, and a wait (a tick) is dropped after settle of wall time, the one wall-clock wait here.
 // StartPty runs a program at a pty on Linux, macOS and Windows and reads its screen; SVG draws a screen as an SVG terminal window; EveryCommand checks a cobra tree for --json.
 //
-// It is built on bubbletea and huh (the models it drives), on xpty and vt (the pty and the screen) and on cobra, and it
+// It is built on bubbletea and huh (the models it drives), on go-pty and vt (the pty and the screen) and on cobra, and it
 // adds the screen, wait, SVG and command-tree helpers those leave out. The test configures it: the size
 // (cols and rows), the keys it sends, and mute.
 package uitest
