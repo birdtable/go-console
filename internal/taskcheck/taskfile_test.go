@@ -2,6 +2,8 @@ package taskcheck
 
 import (
 	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -217,5 +219,96 @@ func TestTheMembersOfATierAreTheTaskfilesTasks(t *testing.T) {
 	}
 	if len(tiers) != 2 || len(api) != 3 {
 		t.Errorf("read %d tiers and %d members of api, want 2 and 3", len(tiers), len(api))
+	}
+}
+
+// git runs git in dir, with an author of its own, and fails the test on any error.
+func git(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)...)
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+}
+
+// scopeCode runs the scope job's diff step, as its script is written in test.yml, in dir for the event, and returns
+// the code output it writes.
+func scopeCode(t *testing.T, dir, event string) string {
+	t.Helper()
+	_, script, ok := strings.Cut(block(read(t, ".github/workflows/test.yml"), "  scope:"), "        run: |\n")
+	if !ok {
+		t.Fatal("the scope job has no run script")
+	}
+	var b strings.Builder
+	for l := range strings.SplitSeq(script, "\n") {
+		b.WriteString(strings.TrimPrefix(l, "          ") + "\n")
+	}
+	out := filepath.Join(t.TempDir(), "output")
+	cmd := exec.CommandContext(t.Context(), "bash", "-c", b.String())
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "EVENT="+event, "GITHUB_OUTPUT="+out)
+	if o, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("the scope step: %v\n%s", err, o)
+	}
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(got))
+}
+
+// A pull request that changes only the changelog sets code=false, and one that renames a code file into .changes/ does
+// not: git diff --name-only prints a rename's new name alone, so --no-renames is what keeps the old one in view.
+//
+// What it costs when this fails: a pull request that moves code under .changes/ skips every test job, and verdict
+// passes it.
+func TestScopeRunsTheTestsForARenameOutOfCodeIntoChanges(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		files map[string]string
+		move  [2]string
+		want  string
+	}{
+		"a changelog entry added":                     {files: map[string]string{".changes/unreleased/a.yaml": "kind: Added\n"}, want: "code=false"},
+		"a code file renamed into .changes/":          {move: [2]string{"a.go", ".changes/a.go"}, want: "code=true"},
+		"a code file edited":                          {files: map[string]string{"a.go": "package a // edited\n"}, want: "code=true"},
+		"a changelog entry beside a code file edited": {files: map[string]string{".changes/x.md": "x\n", "a.go": "package a // edited\n"}, want: "code=true"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			git(t, dir, "init", "-q", "-b", "main")
+			if err := os.WriteFile(filepath.Join(dir, "a.go"), []byte("package a\n// "+strings.Repeat("a line that git reads as the same file\n// ", 8)+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			git(t, dir, "add", "--", "a.go")
+			git(t, dir, "commit", "-q", "-m", "main")
+			git(t, dir, "checkout", "-q", "-b", "pr")
+			if tc.move[0] != "" {
+				if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(tc.move[1])), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				git(t, dir, "mv", tc.move[0], tc.move[1])
+			}
+			for p, body := range tc.files {
+				if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(p)), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, p), []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				git(t, dir, "add", "--", p)
+			}
+			git(t, dir, "commit", "-q", "-m", "pr", "--allow-empty")
+			git(t, dir, "checkout", "-q", "main")
+			git(t, dir, "merge", "-q", "--no-ff", "-m", "merge", "pr")
+			if got := scopeCode(t, dir, "pull_request"); !strings.HasSuffix(got, tc.want) {
+				t.Errorf("the pull request's scope output is %q, and wants %q", got, tc.want)
+			}
+			if got := scopeCode(t, dir, "workflow_dispatch"); !strings.HasSuffix(got, "code=true") {
+				t.Errorf("a dispatch's scope output is %q, and wants code=true", got)
+			}
+		})
 	}
 }
