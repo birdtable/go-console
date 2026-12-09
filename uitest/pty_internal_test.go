@@ -18,7 +18,7 @@ type stuck struct {
 }
 
 // launch starts nothing: the pty under test has no program, only a program's output.
-func (s *stuck) launch(context.Context, *exec.Cmd) (waiter, error) { return nil, nil }
+func (s *stuck) launch(context.Context, *exec.Cmd, func()) (waiter, error) { return nil, nil }
 
 func (s *stuck) Read(b []byte) (int, error) { return s.out.Read(b) }
 func (s *stuck) Close() error               { return nil }

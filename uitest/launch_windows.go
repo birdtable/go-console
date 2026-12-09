@@ -4,7 +4,6 @@ import (
 	"context"
 	"os/exec"
 	"sync"
-	"syscall"
 
 	"github.com/aymanbagabas/go-pty"
 )
@@ -30,7 +29,7 @@ func (d conDev) Close() error {
 
 // launch starts cmd at the ConPTY by go-pty's own command, without its context: go-pty's wait on a context writes a
 // field its Wait reads with no lock, which -race reports. ctxWait ends the program when ctx does.
-func (d conDev) launch(ctx context.Context, cmd *exec.Cmd) (waiter, error) {
+func (d conDev) launch(ctx context.Context, cmd *exec.Cmd, kill func()) (waiter, error) {
 	args := cmd.Args
 	if len(args) > 0 {
 		args = args[1:]
@@ -41,7 +40,7 @@ func (d conDev) launch(ctx context.Context, cmd *exec.Cmd) (waiter, error) {
 		return nil, err //nolint:wrapcheck // go-pty's words say it
 	}
 	cmd.Process = c.Process
-	return &ctxWait{c, ctx.Done(), ctx.Err}, nil
+	return &ctxWait{c, ctx.Done(), ctx.Err, kill}, nil
 }
 
 // ctxWait waits for a program, kills it when stop closes, and then gives err's error, as xpty did.
@@ -49,6 +48,7 @@ type ctxWait struct {
 	c    *pty.Cmd
 	stop <-chan struct{}
 	err  func() error
+	kill func()
 }
 
 func (w *ctxWait) Wait() error {
@@ -65,15 +65,4 @@ func (w *ctxWait) Wait() error {
 		return err //nolint:wrapcheck // go-pty's words say it
 	}
 	return w.err()
-}
-
-// kill ends the program. go-pty's process is os.FindProcess's, whose handle has no right to terminate, so the
-// program is opened for it.
-func (w *ctxWait) kill() {
-	h, err := syscall.OpenProcess(syscall.PROCESS_TERMINATE, false, uint32(w.c.Process.Pid)) //nolint:gosec // a pid is a DWORD
-	if err != nil {
-		return // gone already, and the job ends the rest
-	}
-	_ = syscall.TerminateProcess(h, 1) //nolint:errcheck // a program that is gone cannot be ended
-	_ = syscall.CloseHandle(h)         //nolint:errcheck // nothing is left to do with it
 }

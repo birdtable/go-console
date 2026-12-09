@@ -54,10 +54,10 @@ type Pty struct {
 // A waiter waits for a started program to exit and gives what the wait gave.
 type waiter interface{ Wait() error }
 
-// A device is a pty that can start a program at itself. launch leaves cmd.Process set, as exec's Start does.
+// A device is a pty that can start a program at itself. launch leaves cmd.Process set, as exec's Start does; kill ends the program and what it started, for a device that ends it with ctx itself.
 type device interface {
 	pty.Pty
-	launch(ctx context.Context, cmd *exec.Cmd) (waiter, error)
+	launch(ctx context.Context, cmd *exec.Cmd, kill func()) (waiter, error)
 }
 
 // wire is what is written at the pty, in the order it came, in a queue its writers never wait on: a program that
@@ -216,7 +216,7 @@ func startOn(ctx context.Context, cmd *exec.Cmd, dev device, rows int, mute bool
 // start runs the program at the pty in a group of its own, and ends it where it can't have one.
 func (p *Pty) start(ctx context.Context) error {
 	p.group.prepare(p.cmd)
-	proc, err := p.pty.launch(ctx, p.cmd)
+	proc, err := p.pty.launch(ctx, p.cmd, p.group.kill)
 	if err != nil {
 		return err
 	}
