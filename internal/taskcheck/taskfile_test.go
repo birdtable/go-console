@@ -376,3 +376,24 @@ func TestTheVerdictIsRedUnlessEveryJobIsGreen(t *testing.T) {
 		})
 	}
 }
+
+// The release tier asks for the jobs, not the verdict: a run of test.yml at the tagged tree must have its tests on
+// three systems, checks and gragas each green, since verdict is green for a pull request that changed only the
+// changelog, where none of them ran.
+//
+// What it costs when this fails: a tag is proved by a changelog-only run, with no test run at its tree.
+func TestTheReleaseTierAsksForTheJobsAtTheTree(t *testing.T) {
+	t.Parallel()
+	step := block(read(t, ".github/workflows/release-tier.yml"), "jobs:")
+	for _, want := range []string{
+		`.name == "test (ubuntu-latest)"`, `.name == "test (macos-latest)"`, `.name == "test (windows-latest)"`,
+		`.name == "checks"`, `.name == "gragas"`, `"$green" = 5`, `.head_commit.tree_id == `,
+	} {
+		if !strings.Contains(step, want) {
+			t.Errorf("the release tier's step at the tree has no %q", want)
+		}
+	}
+	if strings.Contains(step, "check_name=verdict") {
+		t.Error("the release tier reads the verdict check, which a changelog-only run passes with no test")
+	}
+}

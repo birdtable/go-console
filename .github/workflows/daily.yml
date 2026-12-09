@@ -3,7 +3,7 @@
 # fuzz targets, the ui and pseudoterminal stress runs, and govulncheck. A scheduled run on a main that has not moved
 # in a day runs govulncheck alone, since an advisory turns a tree red with no change. It holds no merge: a red here
 # is a ticket. It publishes nothing, holds no secret, and its token reads the repository's contents alone. Every
-# module is fetched through the public Go module proxy, and nothing is kept in the Actions cache.
+# module is fetched through the public Go module proxy, and it writes nothing to the Actions cache.
 # A job's limit is wide, since it may count a wait for a runner; the tight limits are on the steps.
 name: daily
 

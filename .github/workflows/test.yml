@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   # A pull request that changes only the changelog (CHANGELOG.md, .changes/) runs no other job, and verdict passes it:
-  # text can't break a build, and the release tier proves the tagged tree on every system. Anything else runs every
+  # text can't break a build, and the release tier asks for a run at the tagged tree whose jobs are green. Anything else runs every
   # job. A dispatch has no pull request's diff, so it runs every job.
   scope:
     runs-on: ubuntu-latest

@@ -1,9 +1,9 @@
-# Checks the record of one commit before it is tagged, on Linux: the pull request that gave main this tree has a
-# green verdict, the module builds for every system and architecture, the changelog and notices are there, and the
-# API is held against the last tag. It runs no test: the verdict is the proof of those. It runs by hand only: the
+# Checks the record of one commit before it is tagged, on Linux: one run of test.yml at this tree has its tests on
+# three systems, checks and lint green, the module builds for every system and architecture, the changelog and
+# notices are there, and the API is held against the last tag. It runs no test: that run is the proof of them. It runs by hand only: the
 # person who tags a release dispatches it with the tag's sha and reads the run once. It publishes nothing, holds no
-# secret, and its token only reads this repository's contents, pull requests and checks. Every module is fetched
-# through the public Go module proxy, and nothing is kept in the Actions cache.
+# secret, and its token only reads this repository's contents and its workflow runs. Every module is fetched
+# through the public Go module proxy, and it writes nothing to the Actions cache.
 name: release-tier
 
 on:
@@ -15,8 +15,7 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read
-  checks: read
+  actions: read
 
 jobs:
   release:
@@ -44,20 +43,26 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
-      # The pull request's head must have this commit's tree, so that what its run tested is what is tagged.
-      - name: the verdict at this tree
+      # The tree, not the commit: a squash merge of an up-to-date branch has the tree its pull request was tested at.
+      # The tests on three systems, checks and gragas must each have succeeded in one run of test.yml at this tree: a
+      # verdict alone is green for a run that changed only the changelog, where none of them ran. Where no run has
+      # the tree, a test run dispatched at the commit gives it one.
+      - name: the tests, checks and lint green at this tree
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null)][0].head.sha // empty')
-          if [ -z "$head" ]; then echo "no merged pull request gave $SHA"; exit 1; fi
-          want=$(git rev-parse "$SHA^{tree}")
-          got=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$head" --jq .tree.sha)
-          echo "tree $want at $SHA, tree $got at the pull request's head $head"
-          if [ "$want" != "$got" ]; then echo "the trees differ"; exit 1; fi
-          green=$(gh api "repos/$GITHUB_REPOSITORY/commits/$head/check-runs?check_name=verdict&filter=latest" \
-            --jq '[.check_runs[].conclusion] | length > 0 and all(. == "success")')
-          if [ "$green" != true ]; then echo "no green verdict at $head"; exit 1; fi
+          tree=$(git rev-parse "$SHA^{tree}")
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?status=success&per_page=100" \
+            --jq ".workflow_runs[] | select(.head_commit.tree_id == \"$tree\") | .id")
+          for id in $runs; do
+            green=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.conclusion == "success" and (.name == "test (ubuntu-latest)" or .name == "test (macos-latest)" or .name == "test (windows-latest)" or .name == "checks" or .name == "gragas"))] | length')
+            if [ "$green" = 5 ]; then
+              echo "tree $tree: the tests on three systems, checks and gragas green in run $id"; exit 0
+            fi
+          done
+          echo "tree $tree: no run of test.yml at this tree has its tests on three systems, checks and gragas green"
+          exit 1
         timeout-minutes: 5
       - name: build every system and architecture
         if: ${{ !cancelled() }}
