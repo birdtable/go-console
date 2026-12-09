@@ -1,13 +1,20 @@
+# Reads the text a pull request would publish, as a caller of birdtable/ci's public-text.yml: a file of its own, so an
+# edit to the title or body runs this check again and nothing else. It holds no secret, and its token reads the
+# repository's contents alone. Its page: birdtable/ci docs/public-text.md.
 name: public-text
+
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
+
 # A newer run for the same pull request cancels the one it supersedes.
 concurrency:
   group: public-text-${{ github.ref }}
   cancel-in-progress: true
+
 permissions:
   contents: read
+
 jobs:
   public-text:
-    uses: birdtable/.github/.github/workflows/public-text.yml@10f63ab391174f9c2422200d64c53e75faa1af1e
+    uses: birdtable/ci/.github/workflows/public-text.yml@main

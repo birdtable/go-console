@@ -45,7 +45,7 @@ jobs:
       - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
       # The tree, not the commit: a squash merge of an up-to-date branch has the tree its pull request was tested at.
       # The tests on three systems, checks and gragas must each have succeeded in one run of test.yml at this tree: a
-      # verdict alone is green for a run that changed only the changelog, where none of them ran. Where no run has
+      # verdict alone is green for a draft pull request, where the shared call tests nothing. Where no run has
       # the tree, a test run dispatched at the commit gives it one.
       - name: the tests, checks and lint green at this tree
         env:
@@ -56,8 +56,8 @@ jobs:
             --jq ".workflow_runs[] | select(.head_commit.tree_id == \"$tree\") | .id")
           for id in $runs; do
             green=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" \
-              --jq '[.jobs[] | select(.conclusion == "success" and (.name == "test (ubuntu-latest)" or .name == "test (macos-latest)" or .name == "test (windows-latest)" or .name == "checks" or .name == "gragas"))] | length')
-            if [ "$green" = 5 ]; then
+              --jq '[.jobs[] | select(.conclusion == "success" and (.name == "ci / unit all" or .name == "ci / race ubuntu-latest all" or .name == "ci / os-leg windows-latest all" or .name == "ci / os-leg macos-latest all" or .name == "checks" or .name == "gragas"))] | length')
+            if [ "$green" = 6 ]; then
               echo "tree $tree: the tests on three systems, checks and gragas green in run $id"; exit 0
             fi
           done
