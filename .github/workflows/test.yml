@@ -1,16 +1,17 @@
-# The merge gate, on every pull request and by hand: the tests on Linux, macOS and Windows (under the race detector
-# on Linux alone), a checks job and the gragas job on Linux for all three systems, and verdict over them. A tag push
-# and a merge to main run nothing here: a pull request is merged up to date with main, so main gets the tree its run
-# checked. daily.yml holds the long runs and the other architectures. A push runs the leak check and gofmt alone.
-# A pull request that changes only the changelog or images runs scope and verdict alone. It holds no secret, and its token
-# reads the repository's contents alone. Every module is fetched through the public Go module proxy, as a program
-# that imports go-console fetches them. Each job sets Go up through birdtable/.github's setup-go-lib, which reads the
-# cache it keeps; only a dispatch of this workflow on main, at main's own commit, saves it.
-# A job's limit is wide, since it may count a wait for a runner; the tight limits are on the steps.
+# The merge gate, on every pull request and by hand, as a caller of birdtable/ci's go-lib.yml: what each shared job
+# does and every setting is in birdtable/ci docs/go-lib.md. The shared call runs the tests on Linux, Windows and macOS
+# (under the race detector on Linux), the test counts, the static checks, the module checks and the workflow lint.
+# What it cannot express is go-console's own, in the jobs beside it: checks (the format, the size ceiling, the secrets
+# scan, the marks, the contract index, the API gate, build and vet for every system), gragas (the lint of three
+# systems, and gragas check with its plugin) and msys (the MSYS rows in both MSYS runtimes). select: off runs every
+# job on every pull request, since release-tier.yml takes a green run at a tree as the proof of its tests. daily.yml
+# holds the long runs and the other architectures. It holds no secret, and its token reads the repository's contents
+# alone.
 name: test
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
   workflow_dispatch:
 
 permissions:
@@ -22,132 +23,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # A pull request that changes only the changelog (CHANGELOG.md, .changes/) or images (any svg, png, jpg, jpeg, gif or
-  # webp file outside a testdata/ directory) runs no other job, and verdict passes it:
-  # text and images can't break a build, and the release tier asks for a run at the tagged tree whose jobs are green. Anything else runs every
-  # job. A dispatch has no pull request's diff, so it runs every job.
-  scope:
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    outputs:
-      code: ${{ steps.diff.outputs.code }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: ${{ github.event_name == 'pull_request' }}
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      - id: diff
-        timeout-minutes: 2
-        shell: bash
-        env:
-          EVENT: ${{ github.event_name }}
-        run: |
-          code=true
-          if [ "$EVENT" = pull_request ]; then
-            # The pull request's merge commit against its first parent, main: exactly what the pull request
-            # changes. --no-renames names both sides of a rename, so a code file moved under .changes/ is code.
-            files=$(git diff --no-renames --name-only HEAD^1 HEAD) || files=
-            # One awk over the whole list, from a here-string, not a pipe: it reads every path, so a printf still
-            # writing a long list never dies of SIGPIPE under pipefail. It exits 0 when a code path is there. ERE has
-            # no negation, so an image is non-code only outside a testdata/ directory. Its exit is read whole: 0 is
-            # code, 1 is none, and an error is code, so a failed awk never skips the tests.
-            found=0
-            awk '!/^(CHANGELOG\.md|\.changes\/.+)$/ && !(/\.(svg|png|jpe?g|gif|webp)$/ && !/(^|\/)testdata\//) {c=1} END {exit !c}' <<< "$files" || found=$?
-            if [ -n "$files" ] && [ "$found" = 1 ]; then
-              code=false
-            fi
-          fi
-          echo "changed files: ${files:-(not a pull request)}; code=$code"
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-
-  test:
-    needs: scope
-    if: ${{ needs.scope.outputs.code == 'true' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 180
-    env:
-      GOFLAGS: -mod=mod
-      GOPROXY: https://proxy.golang.org
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
-      # GOFLAGS=-mod=mod would let go vet and go test pass on a go.mod or go.sum that is not tidy, so
-      # this step fails first on any change go mod tidy would make, and prints it.
-      - name: go mod tidy
-        run: go mod tidy -diff
-        timeout-minutes: 5
-      - name: go vet
-        run: go vet ./...
-        timeout-minutes: 10
-      # go test runs in shuffled order and never from the test cache, and writes its events as JSON for
-      # the step after it to count. The race detector is on for Linux, where it must be there: the other
-      # systems race in daily.yml.
-      - name: go test
-        id: test
-        run: |
-          race=
-          if [ "$RUNNER_OS" = Linux ]; then
-            if [ "$(go env CGO_ENABLED)" != 1 ]; then
-              echo "the race detector is off on this runner"
-              exit 1
-            fi
-            race=-race
-          fi
-          echo "GO_TEST_RACE=${race:-off}" >> "$GITHUB_ENV"
-          go test -json $race -shuffle=on -count=1 ./... > "$RUNNER_TEMP/go-test.json"
-        timeout-minutes: 20
-      # Counts the passed, failed and skipped tests into the log and the job summary, prints each
-      # failed or skipped test's own output, and is red on any failure and on any skip: a test that
-      # skips on a runner proves nothing there.
-      - name: test counts
-        if: ${{ !cancelled() && steps.test.outcome != 'skipped' }}
-        env:
-          TEST_OUTCOME: ${{ steps.test.outcome }}
-        run: |
-          events="$RUNNER_TEMP/go-test.json"
-          count() { jq -R -n --arg a "$1" '[inputs | fromjson? | select(.Test != null and .Action == $a)] | length' "$events" | tr -d '\r'; }
-          passed=$(count pass)
-          failed=$(count fail)
-          skipped=$(count skip)
-          jq -R -n -r '[inputs | fromjson? | select(.Test != null)] as $e
-            | ($e | map(select(.Action == "fail" or .Action == "skip") | .Package + " " + .Test)) as $bad
-            | $e[] | select(.Action == "output") | select((.Package + " " + .Test) as $k | any($bad[]; . == $k)) | .Output' "$events" | tr -d '\r'
-          jq -R -n -r '[inputs | fromjson? | select(.Test == null and .Action == "fail")] | .[] | "FAIL " + .Package' "$events" | tr -d '\r'
-          line="tests: $passed passed, $failed failed, $skipped skipped (race $GO_TEST_RACE)"
-          echo "$line"
-          echo "$line" >> "$GITHUB_STEP_SUMMARY"
-          if [ "$TEST_OUTCOME" != success ] || [ "$failed" -ne 0 ] || [ "$skipped" -ne 0 ] || [ "$passed" -eq 0 ]; then
-            exit 1
-          fi
-        timeout-minutes: 5
-      # On Windows, shell.MSYS is proven in both MSYS runtimes on the image, Git for Windows and MSYS2: the step is
-      # red if either bash is missing, since go test only logs a missing MSYS2. It runs the live row, which pastes each
-      # MSYS line into each bash, and the probe, which prints with -v what a native program is given for each word,
-      # bare and behind each assignment, as the run's table.
-      - name: MSYS
-        if: runner.os == 'Windows'
-        shell: pwsh
-        env:
-          GOCONSOLE_MSYS_PROBE: '1'
-        run: |
-          foreach ($bash in "$env:ProgramFiles\Git\bin\bash.exe", "$env:SystemDrive\msys64\usr\bin\bash.exe") {
-            if (-not (Test-Path -LiteralPath $bash -PathType Leaf)) { Write-Error "no bash at $bash"; exit 1 }
-          }
-          go test ./shell -run '^(TestQuoteMSYSLineGivesAProgramTheArgvInGitBash|TestMSYSProbe)$' -count=1 -v
-          exit $LASTEXITCODE
-        timeout-minutes: 10
-      # Saves the cache only on main's dispatch at its own commit; any other run reads it alone.
-      - uses: birdtable/.github/.github/actions/setup-go-lib/save@555e3ef446310518b460e1b35c00c69d382aaaf0
+  ci:
+    uses: birdtable/ci/.github/workflows/go-lib.yml@main
+    with:
+      select: off
+      no-test-packages: '["github.com/birdtable/go-console/cmd/probe", "github.com/birdtable/go-console/internal/bestfit", "github.com/birdtable/go-console/internal/english", "github.com/birdtable/go-console/tools/bestfit"]'
+      # go-console records its deliberate breaks in api/breaks, which apigate in checks reads and api does not.
+      api: false
+      # gragas check needs its plugin added and approved first, which the gragas job below does.
+      gragas: off
 
   # What a push does not run and one system can check for all: the format, the size ceiling, a scan of the tree for
   # secrets, the marks, the contract index, the API gate, and build and vet for every system. The lint is the gragas
@@ -155,8 +39,6 @@ jobs:
   # failed. The history and its tags are fetched, which apigate and the contract check read. go runs at its default
   # -mod=readonly.
   checks:
-    needs: scope
-    if: ${{ needs.scope.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
@@ -202,8 +84,6 @@ jobs:
       - uses: birdtable/.github/.github/actions/setup-go-lib/save@555e3ef446310518b460e1b35c00c69d382aaaf0
 
   gragas:
-    needs: scope
-    if: ${{ needs.scope.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
@@ -267,21 +147,42 @@ jobs:
       # Saves the cache only on main's dispatch at its own commit; any other run reads it alone.
       - uses: birdtable/.github/.github/actions/setup-go-lib/save@555e3ef446310518b460e1b35c00c69d382aaaf0
 
-  # The one check of this workflow that main requires: green only when every job above is, or when the pull request
-  # changes only the changelog and scope skipped the rest. A job added above is added to needs, which
-  # internal/taskcheck holds.
+  # On Windows, shell.MSYS is proven in both MSYS runtimes on the image, Git for Windows and MSYS2: the step is
+  # red if either bash is missing, since go test only logs a missing MSYS2. It runs the live row, which pastes each
+  # MSYS line into each bash, and the probe, which prints with -v what a native program is given for each word,
+  # bare and behind each assignment, as the run's table.
+  msys:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      GOPROXY: https://proxy.golang.org
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
+      - name: MSYS
+        shell: pwsh
+        env:
+          GOCONSOLE_MSYS_PROBE: '1'
+        run: |
+          foreach ($bash in "$env:ProgramFiles\Git\bin\bash.exe", "$env:SystemDrive\msys64\usr\bin\bash.exe") {
+            if (-not (Test-Path -LiteralPath $bash -PathType Leaf)) { Write-Error "no bash at $bash"; exit 1 }
+          }
+          go test ./shell -run '^(TestQuoteMSYSLineGivesAProgramTheArgvInGitBash|TestMSYSProbe)$' -count=1 -v
+          exit $LASTEXITCODE
+        timeout-minutes: 10
+      # Saves the cache only on main's dispatch at its own commit; any other run reads it alone.
+      - uses: birdtable/.github/.github/actions/setup-go-lib/save@555e3ef446310518b460e1b35c00c69d382aaaf0
+
+  # The one check of this workflow that main requires: green only when the shared call and every job beside it are. A
+  # job added above is added to needs, which internal/taskcheck holds.
   verdict:
     if: always()
-    needs: [scope, test, checks, gragas]
+    needs: [ci, checks, gragas, msys]
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 5
     steps:
-      - name: every job is green
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: |
-          jq -r 'to_entries[] | .key + ": " + .value.result' <<< "$NEEDS"
-          jq -e 'length > 0 and (all(.[]; .result == "success") or
-            (.scope.result == "success" and .scope.outputs.code == "false" and
-              all(to_entries[] | select(.key != "scope"); .value.result == "skipped")))' <<< "$NEEDS" > /dev/null
-        timeout-minutes: 5
+      - uses: birdtable/ci/actions/verdict@abee660db6d86480e63d2519a4b0cd3f7f4935eb # main
+        with:
+          needs: ${{ toJSON(needs) }}
