@@ -33,9 +33,8 @@ const closeWait = 5 * time.Second
 
 // A Pty is a command started at a pty, its output read into a screen.
 type Pty struct {
-	pty  pty.Pty
+	pty  device
 	cmd  *exec.Cmd
-	run  launcher   // starts cmd at pty
 	mu   sync.Mutex // guards em and last: the emulator is not safe to read while it is written
 	em   *vt.Emulator
 	last time.Time
@@ -48,12 +47,18 @@ type Pty struct {
 	reaping sync.Once     // the program is waited for once, by Wait or Close, whichever comes first
 	exited  chan struct{} // closed when that wait is over
 	exitErr error         // what it gave, read after exited is closed
-	waitFn  func() error  // the program's wait, given by run; nil where no program was started
+	proc    waiter        // the started program; nil where none was
 	closing sync.Once
 }
 
-// A launcher starts cmd at a pty and gives the wait for its exit. It leaves cmd.Process set, as exec's Start does.
-type launcher func(ctx context.Context, cmd *exec.Cmd) (wait func() error, err error)
+// A waiter waits for a started program to exit and gives what the wait gave.
+type waiter interface{ Wait() error }
+
+// A device is a pty that can start a program at itself. launch leaves cmd.Process set, as exec's Start does.
+type device interface {
+	pty.Pty
+	launch(ctx context.Context, cmd *exec.Cmd) (waiter, error)
+}
 
 // wire is what is written at the pty, in the order it came, in a queue its writers never wait on: a program that
 // has stopped reading its input holds this queue's goroutine and nothing else, not the screen's lock and not a
@@ -128,24 +133,29 @@ func PtyLog(path string) PtyOption { return func(o *ptyOptions) { o.logPath = pa
 // caller ends with Close; a test registers it, t.Cleanup(p.Close), as soon as StartPty returns, so a test that fails
 // or returns early leaves no process behind.
 func StartPty(ctx context.Context, cmd *exec.Cmd, cols, rows int, mute bool, opts ...PtyOption) (*Pty, error) {
-	dev, err := pty.New()
+	p, err := pty.New()
 	if err != nil {
 		return nil, err //nolint:wrapcheck // go-pty's words say it
+	}
+	dev, ok := wrap(p)
+	if !ok {
+		_ = p.Close()
+		return nil, pty.ErrUnsupported
 	}
 	if err = dev.Resize(cols, rows); err != nil {
 		_ = dev.Close()
 		return nil, err //nolint:wrapcheck // go-pty's words say it
 	}
-	return startOn(ctx, cmd, dev, launchAt(dev), rows, mute, opts...)
+	return startOn(ctx, cmd, dev, rows, mute, opts...)
 }
 
-// startOn is StartPty on a pty and a launcher it is given.
-func startOn(ctx context.Context, cmd *exec.Cmd, dev pty.Pty, run launcher, rows int, mute bool, opts ...PtyOption) (*Pty, error) {
+// startOn is StartPty on a device it is given.
+func startOn(ctx context.Context, cmd *exec.Cmd, dev device, rows int, mute bool, opts ...PtyOption) (*Pty, error) {
 	var o ptyOptions
 	for _, opt := range opts {
 		opt(&o)
 	}
-	p := &Pty{pty: dev, cmd: cmd, run: run, em: vt.NewEmulator(PtyScreenCols, rows), last: time.Now(), read: make(chan struct{}), exited: make(chan struct{}), wire: &wire{}}
+	p := &Pty{pty: dev, cmd: cmd, em: vt.NewEmulator(PtyScreenCols, rows), last: time.Now(), read: make(chan struct{}), exited: make(chan struct{}), wire: &wire{}}
 	p.wire.more = sync.NewCond(&p.wire.mu)
 	if o.logPath != "" {
 		p.log, _ = os.OpenFile(o.logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
@@ -206,11 +216,11 @@ func startOn(ctx context.Context, cmd *exec.Cmd, dev pty.Pty, run launcher, rows
 // start runs the program at the pty in a group of its own, and ends it where it can't have one.
 func (p *Pty) start(ctx context.Context) error {
 	p.group.prepare(p.cmd)
-	wait, err := p.run(ctx, p.cmd)
+	proc, err := p.pty.launch(ctx, p.cmd)
 	if err != nil {
 		return err
 	}
-	p.waitFn = wait
+	p.proc = proc
 	if p.cmd.Process == nil {
 		return nil
 	}
@@ -312,8 +322,8 @@ func (p *Pty) Wait() int {
 func (p *Pty) reap() <-chan struct{} {
 	p.reaping.Do(func() {
 		go func() {
-			if p.waitFn != nil {
-				p.exitErr = p.waitFn()
+			if p.proc != nil {
+				p.exitErr = p.proc.Wait()
 			}
 			close(p.exited)
 		}()

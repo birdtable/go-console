@@ -10,15 +10,15 @@ import (
 	"github.com/aymanbagabas/go-pty"
 )
 
-// noProgram starts nothing: the pty under test has no program, only a program's output.
-func noProgram(context.Context, *exec.Cmd) (func() error, error) { return nil, nil }
-
 // stuck is a pty whose program has stopped reading its input: a write waits for release.
 type stuck struct {
 	pty.Pty
 	out     *io.PipeReader
 	release chan struct{}
 }
+
+// launch starts nothing: the pty under test has no program, only a program's output.
+func (s *stuck) launch(context.Context, *exec.Cmd) (waiter, error) { return nil, nil }
 
 func (s *stuck) Read(b []byte) (int, error) { return s.out.Read(b) }
 func (s *stuck) Close() error               { return nil }
@@ -39,7 +39,7 @@ func TestAProgramThatReadsNoAnswersDoesNotHoldTheDriver(t *testing.T) {
 	s := &stuck{out: out, release: make(chan struct{})}
 	defer close(s.release)
 	defer in.Close()
-	p, err := startOn(t.Context(), exec.CommandContext(t.Context(), "none"), s, noProgram, 20, false)
+	p, err := startOn(t.Context(), exec.CommandContext(t.Context(), "none"), s, 20, false)
 	if err != nil {
 		t.Fatal(err)
 	}
