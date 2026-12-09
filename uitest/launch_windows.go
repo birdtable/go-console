@@ -3,14 +3,30 @@ package uitest
 import (
 	"context"
 	"os/exec"
+	"sync"
+	"syscall"
 
 	"github.com/aymanbagabas/go-pty"
-	"golang.org/x/sys/windows"
 )
 
-type conDev struct{ pty.ConPty }
+// conDev closes its ConPTY once: go-pty closes the pseudo console handle at each Close, and a handle closed twice is
+// whatever else holds its number by then.
+type conDev struct {
+	pty.ConPty
+	shut *shut
+}
 
-func wrap(p pty.Pty) (conDev, bool) { c, ok := p.(pty.ConPty); return conDev{c}, ok }
+type shut struct {
+	once sync.Once
+	err  error
+}
+
+func wrap(p pty.Pty) (conDev, bool) { c, ok := p.(pty.ConPty); return conDev{c, new(shut)}, ok }
+
+func (d conDev) Close() error {
+	d.shut.once.Do(func() { d.shut.err = d.ConPty.Close() })
+	return d.shut.err
+}
 
 // launch starts cmd at the ConPTY by go-pty's own command, without its context: go-pty's wait on a context writes a
 // field its Wait reads with no lock, which -race reports. ctxWait ends the program when ctx does.
@@ -54,10 +70,10 @@ func (w *ctxWait) Wait() error {
 // kill ends the program. go-pty's process is os.FindProcess's, whose handle has no right to terminate, so the
 // program is opened for it.
 func (w *ctxWait) kill() {
-	h, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, uint32(w.c.Process.Pid)) //nolint:gosec // a pid is a DWORD
+	h, err := syscall.OpenProcess(syscall.PROCESS_TERMINATE, false, uint32(w.c.Process.Pid)) //nolint:gosec // a pid is a DWORD
 	if err != nil {
 		return // gone already, and the job ends the rest
 	}
-	_ = windows.TerminateProcess(h, 1)
-	_ = windows.CloseHandle(h)
+	_ = syscall.TerminateProcess(h, 1) //nolint:errcheck // a program that is gone cannot be ended
+	_ = syscall.CloseHandle(h)         //nolint:errcheck // nothing is left to do with it
 }
