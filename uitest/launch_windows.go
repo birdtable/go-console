@@ -5,6 +5,7 @@ import (
 	"os/exec"
 
 	"github.com/aymanbagabas/go-pty"
+	"golang.org/x/sys/windows"
 )
 
 type conDev struct{ pty.ConPty }
@@ -40,7 +41,7 @@ func (w *ctxWait) Wait() error {
 	go func() {
 		select {
 		case <-w.stop:
-			w.c.Process.Kill() //nolint:errcheck // a program that is gone cannot be killed, and the job ends the rest
+			w.kill()
 		case <-done:
 		}
 	}()
@@ -48,4 +49,15 @@ func (w *ctxWait) Wait() error {
 		return err //nolint:wrapcheck // go-pty's words say it
 	}
 	return w.err()
+}
+
+// kill ends the program. go-pty's process is os.FindProcess's, whose handle has no right to terminate, so the
+// program is opened for it.
+func (w *ctxWait) kill() {
+	h, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, uint32(w.c.Process.Pid)) //nolint:gosec // a pid is a DWORD
+	if err != nil {
+		return // gone already, and the job ends the rest
+	}
+	_ = windows.TerminateProcess(h, 1)
+	_ = windows.CloseHandle(h)
 }
