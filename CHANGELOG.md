@@ -2,6 +2,19 @@
 
 What each release of go-console changed.
 
+## v0.23.0 (2026-12-09)
+
+v0.23.0 adds one opt-in field and one type to `ui`, and nothing a program on v0.22.1 draws changes: a `Brand` with no `Gradient` draws its banner as before. No dependency moves.
+
+### Added
+- **ui:** `Brand.Gradient`, a `*Gradient` of two colour stops for a dark ground and two for a light one (`ui.Gradient{Dark, Light [2]string}`, "#rrggbb"), paints the banner's wordmark in a blend from its first column to its last, one colour to each column. On a terminal of 24 bits it is the blend; on 256 colours each column is its nearest colour; on 16 colours, with colour off (`NO_COLOR` among the ways), or off a terminal, the wordmark is drawn as before, in the action colour or plain. The depth is `Terminal.ColourBits`, which `Detect` fills: a `Terminal` written by hand without it gets the action colour. The mark and the tagline keep their roles.
+
+Names added, removed or moved since v0.22.1, by package: ui adds `Gradient` and `Brand.Gradient`.
+
+Size: the non-test Go lines are 9416, at the ceiling of 9416, where v0.22.1 had 9362: 54 more, 44 in the banner's colours and drawing, 9 for `Gradient` and its field, and 1 for the colour depth on the stream.
+
+Where the checks ran: Linux, macOS and Windows in CI on the last pull request, and the release tier at the tag; the run ids are in Tag check: The proved runs.
+
 ## v0.22.1 (2026-12-09)
 
 v0.22.1 is a patch, and nothing a program that uses go-console sees changes: no exported name is added, removed or moved since v0.22.0, no dependency moves, no output or stored format changes. It changes how go-console is tested.
