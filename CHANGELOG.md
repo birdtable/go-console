@@ -2,6 +2,15 @@
 
 What each release of go-console changed.
 
+## v0.22.0 (2026-12-07)
+
+No exported name, dependency or output changes: a program on v0.21.0 builds and prints as it did.
+
+### Changed
+- **README:** the Platforms section names the architectures CI tests: Linux (amd64), macOS (arm64) and Windows (amd64). The README's rewrite for people deciding whether to use go-console is in the v0.21.0 tag already, whose section does not name it.
+- **Lint:** the repository pins gragas v0.1.0-rc.2 and takes its lint preset, which holds lines changed from here on. A CI job runs the lint for Linux, macOS and Windows, then `gragas check`. Its findings changed no library code.
+- **Size:** the non-test Go lines are 9362, at the ceiling of 9362, as in v0.21.0. CI's size step printed 9362 at aaf60f607ede4b786aad93f9bb39ffec4b4ae79c, whose tree is that of main at f721cec2fada9b9e71dcb9ea4adaa0b9573ed3d5.
+
 ## v0.21.0 (2026-12-07)
 
 No exported name is removed or moved, so a program on v0.20.0 builds as it did. The help text `ui` prints changes, so a golden file of it needs updating.

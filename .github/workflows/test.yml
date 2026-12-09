@@ -2,8 +2,10 @@
 # on Linux alone), a checks job and the gragas job on Linux for all three systems, and verdict over them. A tag push
 # and a merge to main run nothing here: a pull request is merged up to date with main, so main gets the tree its run
 # checked. daily.yml holds the long runs and the other architectures. A push runs the leak check and gofmt alone.
-# It holds no secret, and its token reads the repository's contents alone. Every module is fetched through the public Go module proxy, as a program that
-# imports go-console fetches them, and nothing is kept in the Actions cache.
+# A pull request that changes only the changelog runs scope and verdict alone. It holds no secret, and its token
+# reads the repository's contents alone. Every module is fetched through the public Go module proxy, as a program
+# that imports go-console fetches them. Each job sets Go up through birdtable/.github's setup-go-lib, which reads the
+# cache it keeps; only a dispatch of this workflow on main, at main's own commit, saves it.
 # A job's limit is wide, since it may count a wait for a runner; the tight limits are on the steps.
 name: test
 
@@ -20,7 +22,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A pull request that changes only the changelog (CHANGELOG.md, .changes/) runs no other job, and verdict passes it:
+  # text can't break a build, and the release tier proves the tagged tree on every system. Anything else runs every
+  # job. A dispatch has no pull request's diff, so it runs every job.
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ github.event_name == 'pull_request' }}
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: diff
+        timeout-minutes: 2
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          code=true
+          if [ "$EVENT" = pull_request ]; then
+            # The pull request's merge commit against its first parent, main: exactly what the pull request
+            # changes. --no-renames names both sides of a rename, so a code file moved under .changes/ is code.
+            files=$(git diff --no-renames --name-only HEAD^1 HEAD) || files=
+            if [ -n "$files" ] &&
+              ! printf '%s\n' "$files" | grep -qvE '^(CHANGELOG\.md|\.changes/.+)$'; then
+              code=false
+            fi
+          fi
+          echo "changed files: ${files:-(not a pull request)}; code=$code"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
   test:
+    needs: scope
+    if: ${{ needs.scope.outputs.code == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -37,10 +74,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: go.mod
-          cache: false
+      - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
       # GOFLAGS=-mod=mod would let go vet and go test pass on a go.mod or go.sum that is not tidy, so
       # this step fails first on any change go mod tidy would make, and prints it.
       - name: go mod tidy
@@ -106,6 +140,8 @@ jobs:
           go test ./shell -run '^(TestQuoteMSYSLineGivesAProgramTheArgvInGitBash|TestMSYSProbe)$' -count=1 -v
           exit $LASTEXITCODE
         timeout-minutes: 10
+      # Saves the cache only on main's dispatch at its own commit; any other run reads it alone.
+      - uses: birdtable/.github/.github/actions/setup-go-lib/save@555e3ef446310518b460e1b35c00c69d382aaaf0
 
   # What a push does not run and one system can check for all: the format, the size ceiling, a scan of the tree for
   # secrets, the marks, the contract index, the API gate, and build and vet for every system. The lint is the gragas
@@ -113,6 +149,8 @@ jobs:
   # failed. The history and its tags are fetched, which apigate and the contract check read. go runs at its default
   # -mod=readonly.
   checks:
+    needs: scope
+    if: ${{ needs.scope.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
@@ -125,10 +163,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: go.mod
-          cache: false
+      - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
       - name: fmt
         if: ${{ !cancelled() }}
         run: go tool -modfile=tools/task.mod task fmt
@@ -157,8 +192,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: go tool -modfile=tools/task.mod task vet-systems
         timeout-minutes: 15
+      # Saves the cache only on main's dispatch at its own commit; any other run reads it alone.
+      - uses: birdtable/.github/.github/actions/setup-go-lib/save@555e3ef446310518b460e1b35c00c69d382aaaf0
 
   gragas:
+    needs: scope
+    if: ${{ needs.scope.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
@@ -172,10 +211,7 @@ jobs:
           # gragas check's counts read main, at GRAGAS_BASE_REF
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: go.mod
-          cache: false
+      - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
       - name: lint, linux, darwin and windows
         id: lint
         run: |
@@ -222,12 +258,15 @@ jobs:
         run: |
           if [ "$RED" != 0 ]; then echo "the lint found what it lists above"; exit 1; fi
         timeout-minutes: 5
+      # Saves the cache only on main's dispatch at its own commit; any other run reads it alone.
+      - uses: birdtable/.github/.github/actions/setup-go-lib/save@555e3ef446310518b460e1b35c00c69d382aaaf0
 
-  # The one check of this workflow that main requires: green only when every job above is. A job added above is
-  # added to needs, which internal/taskcheck holds.
+  # The one check of this workflow that main requires: green only when every job above is, or when the pull request
+  # changes only the changelog and scope skipped the rest. A job added above is added to needs, which
+  # internal/taskcheck holds.
   verdict:
     if: always()
-    needs: [test, checks, gragas]
+    needs: [scope, test, checks, gragas]
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -236,5 +275,7 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           jq -r 'to_entries[] | .key + ": " + .value.result' <<< "$NEEDS"
-          jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$NEEDS" > /dev/null
+          jq -e 'length > 0 and (all(.[]; .result == "success") or
+            (.scope.result == "success" and .scope.outputs.code == "false" and
+              all(to_entries[] | select(.key != "scope"); .value.result == "skipped")))' <<< "$NEEDS" > /dev/null
         timeout-minutes: 5
