@@ -2,6 +2,7 @@ package taskcheck
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -235,7 +236,7 @@ func git(t *testing.T, dir string, args ...string) {
 
 // scopeCode runs the scope job's diff step, as its script is written in test.yml, in dir for the event, and returns
 // the code output it writes.
-func scopeCode(t *testing.T, dir, event string) string {
+func scopeCode(t *testing.T, dir, event string, env ...string) string {
 	t.Helper()
 	_, script, ok := strings.Cut(block(read(t, ".github/workflows/test.yml"), "  scope:"), "        run: |\n")
 	if !ok {
@@ -249,9 +250,10 @@ func scopeCode(t *testing.T, dir, event string) string {
 		b.WriteString(strings.TrimPrefix(l, "          ") + "\n")
 	}
 	out := filepath.Join(t.TempDir(), "output")
-	cmd := exec.CommandContext(t.Context(), "bash", "-c", b.String())
+	// -eo pipefail is how Actions starts a bash step, and what a pipe into grep -q has to survive.
+	cmd := exec.CommandContext(t.Context(), "bash", "-eo", "pipefail", "-c", b.String())
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "EVENT="+event, "GITHUB_OUTPUT="+out)
+	cmd.Env = append(append(os.Environ(), "EVENT="+event, "GITHUB_OUTPUT="+out), env...)
 	if o, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("the scope step: %v\n%s", err, o)
 	}
@@ -312,6 +314,46 @@ func TestScopeRunsTheTestsForARenameOutOfCodeIntoChanges(t *testing.T) {
 			}
 			if got := scopeCode(t, dir, "workflow_dispatch"); !strings.HasSuffix(got, "code=true") {
 				t.Errorf("a dispatch's scope output is %q, and wants code=true", got)
+			}
+		})
+	}
+}
+
+// A long list of changed files must not fail the scope step: grep -q quits at the first code path, and a printf piped
+// into it, still writing, dies of SIGPIPE, which pipefail turns into a failed test and code=false, so every job skips.
+//
+// What it costs when this fails: a big pull request with code in it runs no test job, and verdict passes it.
+func TestScopeSurvivesALongListOfChangedFiles(t *testing.T) {
+	t.Parallel()
+	bin := t.TempDir()
+	for name, tc := range map[string]struct{ first, want string }{
+		"one code file first in a long list":  {first: "a.go\n", want: "code=true"},
+		"a long list of changelog paths only": {first: "", want: "code=false"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var list strings.Builder
+			list.WriteString(tc.first)
+			for i := range 5000 {
+				fmt.Fprintf(&list, ".changes/unreleased/entry-%04d.yaml\n", i)
+			}
+			list.WriteString("CHANGELOG.md\n")
+			dir := t.TempDir()
+			stand := filepath.Join(bin, strings.ReplaceAll(name, " ", "-"))
+			if err := os.MkdirAll(stand, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "list"), []byte(list.String()), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			// The stand-in git answers the one call the step makes, git diff, with the list.
+			script := "#!/bin/sh\ncat \"$LIST\"\n"
+			if err := os.WriteFile(filepath.Join(stand, "git"), []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			got := scopeCode(t, dir, "pull_request", "PATH="+stand+string(os.PathListSeparator)+os.Getenv("PATH"), "LIST="+filepath.Join(dir, "list"))
+			if !strings.HasSuffix(got, tc.want) {
+				t.Errorf("the scope output for %d paths is %q, and wants %q", strings.Count(list.String(), "\n"), got, tc.want)
 			}
 		})
 	}
