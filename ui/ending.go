@@ -199,7 +199,7 @@ func (s *Session) Terminal() Terminal { return s.term }
 func (s *Session) clockFunc() func() time.Time { return s.clock }
 
 func (s *Session) outStream() stream {
-	return s.drawn(stream{rich: s.term.Colour, width: s.term.Width, interactive: s.term.Interactive})
+	return s.drawn(stream{rich: s.term.Colour, width: s.term.Width, interactive: s.term.Interactive, bits: s.term.ColourBits})
 }
 
 func (s *Session) drawn(st stream) stream {
