@@ -165,13 +165,7 @@ func startOn(ctx context.Context, cmd *exec.Cmd, dev device, rows int, mute bool
 		p.em.SetScrollbackSize(o.scrollback)
 		p.keep = true
 	}
-	out, err := ptyOutput(dev)
-	if err != nil {
-		_ = dev.Close()
-		return nil, err
-	}
 	if err := p.start(ctx); err != nil {
-		_ = out.Close()
 		_ = dev.Close()
 		return nil, err
 	}
@@ -194,10 +188,9 @@ func startOn(ctx context.Context, cmd *exec.Cmd, dev device, rows int, mute bool
 	}()
 	go func() {
 		defer close(p.read)
-		defer out.Close()
 		buf, tail := make([]byte, 4096), []byte{}
 		for {
-			n, err := out.Read(buf)
+			n, err := dev.Read(buf)
 			p.trace("read", buf[:n])
 			p.mu.Lock()
 			_, _ = p.em.Write(buf[:n])
@@ -305,7 +298,7 @@ func (p *Pty) Wait() int {
 	err := p.exitErr
 	if u, ok := p.pty.(pty.UnixPty); ok {
 		_, _ = u.Slave().WriteString(endMark) // the parent holds the slave so a child that exited at once leaves its output to read
-	} else { // a ConPTY gives no end of output while it is open: closing it flushes its last frame, and the reader, on its own copy of the pipe, reads to the end
+	} else { // a ConPTY gives no end of output while it is open: closing it flushes its last frame to the reader, which has been reading since Start and has a read waiting
 		_ = p.pty.Close()
 	}
 	<-p.read

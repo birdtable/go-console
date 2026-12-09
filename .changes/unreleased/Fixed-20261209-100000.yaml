@@ -1,0 +1,3 @@
+kind: Fixed
+body: '**uitest:** a program that prints and exits at once, run at a ConPTY on Windows, is read whole: the output is read from the start of the run, through go-pty, and the console is closed only after the reader has been reading, so the last frame the close flushes is not lost.'
+time: 2026-12-09T10:00:00+01:00
