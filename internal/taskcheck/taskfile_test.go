@@ -364,6 +364,37 @@ func TestScopeSurvivesALongListOfChangedFiles(t *testing.T) {
 	}
 }
 
+// An awk that errors must not skip the tests: the step reads its exit whole, 1 for no code and anything else for code.
+//
+// What it costs when this fails: a pull request whose scope check errored runs no test job, and verdict passes it.
+func TestScopeRunsTheTestsWhenTheCheckErrors(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ awkExit, want string }{
+		"awk finds no code":   {awkExit: "1", want: "code=false"},
+		"awk finds code":      {awkExit: "0", want: "code=true"},
+		"awk errors with 2":   {awkExit: "2", want: "code=true"},
+		"awk errors with 127": {awkExit: "127", want: "code=true"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir, stand := t.TempDir(), t.TempDir()
+			// The stand-in git names a changelog path alone, and the stand-in awk ends as the row says.
+			for bin, script := range map[string]string{
+				"git": "#!/bin/sh\necho CHANGELOG.md\n",
+				"awk": "#!/bin/sh\ncat >/dev/null\nexit " + tc.awkExit + "\n",
+			} {
+				if err := os.WriteFile(filepath.Join(stand, bin), []byte(script), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got := scopeCode(t, dir, "pull_request", "PATH="+stand+string(os.PathListSeparator)+os.Getenv("PATH"))
+			if !strings.HasSuffix(got, tc.want) {
+				t.Errorf("the scope output with awk ending %s is %q, and wants %q", tc.awkExit, got, tc.want)
+			}
+		})
+	}
+}
+
 // verdictExit runs the verdict job's script for the needs a run would hand it, and returns whether it ended green.
 func verdictExit(t *testing.T, needs string) bool {
 	t.Helper()

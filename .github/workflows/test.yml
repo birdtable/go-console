@@ -50,8 +50,11 @@ jobs:
             files=$(git diff --no-renames --name-only HEAD^1 HEAD) || files=
             # One awk over the whole list, from a here-string, not a pipe: it reads every path, so a printf still
             # writing a long list never dies of SIGPIPE under pipefail. It exits 0 when a code path is there. ERE has
-            # no negation, so an image is non-code only outside a testdata/ directory.
-            if [ -n "$files" ] && ! awk '!/^(CHANGELOG\.md|\.changes\/.+)$/ && !(/\.(svg|png|jpe?g|gif|webp)$/ && !/(^|\/)testdata\//) {c=1} END {exit !c}' <<< "$files"; then
+            # no negation, so an image is non-code only outside a testdata/ directory. Its exit is read whole: 0 is
+            # code, 1 is none, and an error is code, so a failed awk never skips the tests.
+            found=0
+            awk '!/^(CHANGELOG\.md|\.changes\/.+)$/ && !(/\.(svg|png|jpe?g|gif|webp)$/ && !/(^|\/)testdata\//) {c=1} END {exit !c}' <<< "$files" || found=$?
+            if [ -n "$files" ] && [ "$found" = 1 ]; then
               code=false
             fi
           fi
