@@ -2,7 +2,7 @@
 # on Linux alone), a checks job and the gragas job on Linux for all three systems, and verdict over them. A tag push
 # and a merge to main run nothing here: a pull request is merged up to date with main, so main gets the tree its run
 # checked. daily.yml holds the long runs and the other architectures. A push runs the leak check and gofmt alone.
-# A pull request that changes only the changelog runs scope and verdict alone. It holds no secret, and its token
+# A pull request that changes only the changelog or images runs scope and verdict alone. It holds no secret, and its token
 # reads the repository's contents alone. Every module is fetched through the public Go module proxy, as a program
 # that imports go-console fetches them. Each job sets Go up through birdtable/.github's setup-go-lib, which reads the
 # cache it keeps; only a dispatch of this workflow on main, at main's own commit, saves it.
@@ -22,8 +22,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # A pull request that changes only the changelog (CHANGELOG.md, .changes/) runs no other job, and verdict passes it:
-  # text can't break a build, and the release tier asks for a run at the tagged tree whose jobs are green. Anything else runs every
+  # A pull request that changes only the changelog (CHANGELOG.md, .changes/) or images (any svg, png, jpg, jpeg, gif or
+  # webp file outside a testdata/ directory) runs no other job, and verdict passes it:
+  # text and images can't break a build, and the release tier asks for a run at the tagged tree whose jobs are green. Anything else runs every
   # job. A dispatch has no pull request's diff, so it runs every job.
   scope:
     runs-on: ubuntu-latest
@@ -47,9 +48,13 @@ jobs:
             # The pull request's merge commit against its first parent, main: exactly what the pull request
             # changes. --no-renames names both sides of a rename, so a code file moved under .changes/ is code.
             files=$(git diff --no-renames --name-only HEAD^1 HEAD) || files=
-            # A here-string, not a pipe: grep -q stops at the first code path, and under pipefail a printf still
-            # writing a long list would die of SIGPIPE and fail the test.
-            if [ -n "$files" ] && ! grep -qvE '^(CHANGELOG\.md|\.changes/.+)$' <<< "$files"; then
+            # One awk over the whole list, from a here-string, not a pipe: it reads every path, so a printf still
+            # writing a long list never dies of SIGPIPE under pipefail. It exits 0 when a code path is there. ERE has
+            # no negation, so an image is non-code only outside a testdata/ directory. Its exit is read whole: 0 is
+            # code, 1 is none, and an error is code, so a failed awk never skips the tests.
+            found=0
+            awk '!/^(CHANGELOG\.md|\.changes\/.+)$/ && !(/\.(svg|png|jpe?g|gif|webp)$/ && !/(^|\/)testdata\//) {c=1} END {exit !c}' <<< "$files" || found=$?
+            if [ -n "$files" ] && [ "$found" = 1 ]; then
               code=false
             fi
           fi

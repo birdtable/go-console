@@ -277,6 +277,11 @@ func TestScopeRunsTheTestsForARenameOutOfCodeIntoChanges(t *testing.T) {
 		want  string
 	}{
 		"a changelog entry added":                     {files: map[string]string{".changes/unreleased/a.yaml": "kind: Added\n"}, want: "code=false"},
+		"a mark alone":                                {files: map[string]string{"docs/mark/x.svg": "<svg/>\n"}, want: "code=false"},
+		"a go file under docs/mark/":                  {files: map[string]string{"docs/mark/x.go": "package mark\n"}, want: "code=true"},
+		"a png at the root":                           {files: map[string]string{"x.png": "png\n"}, want: "code=false"},
+		"an svg under testdata/":                      {files: map[string]string{"ui/testdata/x.svg": "<svg/>\n"}, want: "code=true"},
+		"an svg beside a code file edited":            {files: map[string]string{"docs/x.svg": "<svg/>\n", "a.go": "package a // edited\n"}, want: "code=true"},
 		"a code file renamed into .changes/":          {move: [2]string{"a.go", ".changes/a.go"}, want: "code=true"},
 		"a code file edited":                          {files: map[string]string{"a.go": "package a // edited\n"}, want: "code=true"},
 		"a changelog entry beside a code file edited": {files: map[string]string{".changes/x.md": "x\n", "a.go": "package a // edited\n"}, want: "code=true"},
@@ -354,6 +359,37 @@ func TestScopeSurvivesALongListOfChangedFiles(t *testing.T) {
 			got := scopeCode(t, dir, "pull_request", "PATH="+stand+string(os.PathListSeparator)+os.Getenv("PATH"), "LIST="+filepath.Join(dir, "list"))
 			if !strings.HasSuffix(got, tc.want) {
 				t.Errorf("the scope output for %d paths is %q, and wants %q", strings.Count(list.String(), "\n"), got, tc.want)
+			}
+		})
+	}
+}
+
+// An awk that errors must not skip the tests: the step reads its exit whole, 1 for no code and anything else for code.
+//
+// What it costs when this fails: a pull request whose scope check errored runs no test job, and verdict passes it.
+func TestScopeRunsTheTestsWhenTheCheckErrors(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ awkExit, want string }{
+		"awk finds no code":   {awkExit: "1", want: "code=false"},
+		"awk finds code":      {awkExit: "0", want: "code=true"},
+		"awk errors with 2":   {awkExit: "2", want: "code=true"},
+		"awk errors with 127": {awkExit: "127", want: "code=true"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir, stand := t.TempDir(), t.TempDir()
+			// The stand-in git names a changelog path alone, and the stand-in awk ends as the row says.
+			for bin, script := range map[string]string{
+				"git": "#!/bin/sh\necho CHANGELOG.md\n",
+				"awk": "#!/bin/sh\ncat >/dev/null\nexit " + tc.awkExit + "\n",
+			} {
+				if err := os.WriteFile(filepath.Join(stand, bin), []byte(script), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got := scopeCode(t, dir, "pull_request", "PATH="+stand+string(os.PathListSeparator)+os.Getenv("PATH"))
+			if !strings.HasSuffix(got, tc.want) {
+				t.Errorf("the scope output with awk ending %s is %q, and wants %q", tc.awkExit, got, tc.want)
 			}
 		})
 	}
