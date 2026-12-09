@@ -2,6 +2,19 @@
 
 What each release of go-console changed.
 
+## v0.22.1 (2026-12-09)
+
+v0.22.1 is a patch, and nothing a program that uses go-console sees changes: no exported name is added, removed or moved since v0.22.0, no dependency moves, no output or stored format changes. It changes how go-console is tested.
+
+### Changed
+- **CI:** for people working on go-console, a pull request's run is short: tests on Linux, macOS and Windows with the race detector on Linux alone, one Linux checks job, one lint job for all three systems, and a `verdict` job that is the one check main requires. A pull request that changes only the changelog runs no test job, and a rename of a code file into `.changes/` counts as code. A tag push runs nothing. The slow runs (the other architectures, shuffled raced runs, fuzzing, the pseudo-terminal stress loops, govulncheck) are a daily run on main. The release tier runs no test: it asks for a run of the tests at the tagged tree with its tests on three systems, checks and lint green, the builds for every system, the changelog (red on an unbatched tree), the notices and the API gate.
+
+Names added, removed or moved since v0.22.0, by package: none.
+
+Size: the non-test Go lines are 9362, at the ceiling of 9362, no change from v0.22.0.
+
+Where the checks ran: Linux, macOS and Windows in CI on the last pull request, and the release tier at the tag; the run ids are in Tag check: The proved runs.
+
 ## v0.22.0 (2026-12-07)
 
 No exported name, dependency or output changes: a program on v0.21.0 builds and prints as it did.

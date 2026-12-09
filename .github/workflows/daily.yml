@@ -1,0 +1,290 @@
+# What is too slow or too seldom broken for every pull request, once a day on main and by hand at any sha: the
+# tests on arm64 and on an Intel Mac, three shuffled runs under the race detector on Linux, macOS and Windows, the
+# fuzz targets, the ui and pseudoterminal stress runs, and govulncheck. A scheduled run on a main that has not moved
+# in a day runs govulncheck alone, since an advisory turns a tree red with no change. It holds no merge: a red here
+# is a ticket. It publishes nothing, holds no secret, and its token reads the repository's contents alone. Every
+# module is fetched through the public Go module proxy, and it writes nothing to the Actions cache.
+# A job's limit is wide, since it may count a wait for a runner; the tight limits are on the steps.
+name: daily
+
+on:
+  schedule:
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'The full commit sha to run at; empty is the head of the branch dispatched'
+        required: false
+        default: ''
+      repeat:
+        description: 'A go test -run pattern to run alone, count times in a row, under -race'
+        required: false
+        default: ''
+      count:
+        description: 'How many times the repeat job runs the pattern'
+        required: false
+        default: '50'
+      os:
+        description: 'Where the repeat job runs'
+        type: choice
+        options: [windows-latest, ubuntu-latest, macos-latest]
+        default: windows-latest
+
+permissions:
+  contents: read
+
+env:
+  GOPROXY: https://proxy.golang.org
+
+jobs:
+  # Whether the long runs have anything new to prove, and at which commit.
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    outputs:
+      run: ${{ steps.moved.outputs.run }}
+    steps:
+      - name: sha is a full commit id
+        if: inputs.sha != ''
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          case "$SHA" in
+            *[!0-9a-f]*) echo "sha must be 40 lowercase hex digits"; exit 1 ;;
+          esac
+          if [ "${#SHA}" -ne 40 ]; then echo "sha must be 40 lowercase hex digits"; exit 1; fi
+        timeout-minutes: 5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          persist-credentials: false
+      # A day and two hours, so that a late schedule leaves no commit between two runs.
+      - name: main moved
+        id: moved
+        run: |
+          run=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ $(($(date +%s) - $(git log -1 --format=%ct))) -gt 93600 ]; then
+            run=false
+          fi
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
+        timeout-minutes: 5
+
+  arch:
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && !inputs.repeat
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04-arm, windows-11-arm, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          persist-credentials: false
+      - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
+      - name: tests
+        run: go tool -modfile=tools/hatch.mod hatch tests --timeout 10m --red-when failed,none-ran,any-skipped --green-word green --red-word red -count=1 -shuffle=on ./...
+        timeout-minutes: 15
+
+  shuffle:
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && !inputs.repeat
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          persist-credentials: false
+      - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
+      - name: tests under -race, 3 shuffled runs
+        env:
+          CGO_ENABLED: '1'
+        run: go tool -modfile=tools/hatch.mod hatch tests --timeout 15m --red-when failed,none-ran,any-skipped --green-word green --red-word red -count=3 -shuffle=on -race ./...
+        timeout-minutes: 20
+      # The pseudoterminal help bound and the 50-run exits-at-once stress.
+      - name: help-pty
+        if: ${{ !cancelled() }}
+        run: go tool gate help-pty
+        timeout-minutes: 10
+
+  fuzz:
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && !inputs.repeat
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { package: ./ui, target: FuzzStripLeavesNoControl }
+          - { package: ./shell, target: FuzzSplitInvertsQuote }
+          - { package: ./shell, target: FuzzShownIsWhatQuoteAnswersWithErrControl }
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          persist-credentials: false
+      - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
+      - name: fuzz for 3 minutes
+        env:
+          PACKAGE: ${{ matrix.package }}
+          TARGET: ${{ matrix.target }}
+        run: go test -run '^$' -fuzz "^$TARGET\$" -fuzztime 3m "$PACKAGE"
+        timeout-minutes: 10
+
+  # The ui package 20 times under the race detector on Windows, shuffled, where a pty test once hung under load,
+  # as four jobs of five runs side by side. Every pty wait in ui's tests has a deadline, so a stuck row is a named
+  # red. Red when the race detector is off: a run without it is not this one. Red on any skip too: a row that
+  # skips on Windows proves nothing there.
+  ui-race-windows:
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && !inputs.repeat
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    runs-on: windows-latest
+    timeout-minutes: 180
+    env:
+      GOFLAGS: -mod=mod
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          persist-credentials: false
+      - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
+      - name: ui under -race, 5 runs
+        env:
+          GOTRACEBACK: all
+        run: |
+          if [ "$(go env CGO_ENABLED)" != 1 ]; then
+            echo "the race detector is off on this runner"
+            exit 1
+          fi
+          go test -json -race -shuffle=on -count=5 -timeout 12m ./ui > "$RUNNER_TEMP/ui-race.json" || status=$?
+          events="$RUNNER_TEMP/ui-race.json"
+          count() { jq -R -n --arg a "$1" '[inputs | fromjson? | select(.Test != null and .Action == $a)] | length' "$events" | tr -d '\r'; }
+          passed=$(count pass)
+          failed=$(count fail)
+          skipped=$(count skip)
+          # Each failed or skipped run of a test is printed whole, its t.Fatalf screen included: the output of
+          # the run that failed, from its own "run" event, and not the ones that passed under the same name. A
+          # test that never ended is printed too: when -timeout ends the binary, its panic, with the tests still
+          # running and every goroutine, is output of those tests, and they get no fail event. -timeout is under
+          # the step's limit, with GOTRACEBACK=all, so a hung binary dumps every goroutine before the runner kills
+          # it. The package's own output (that dump included) is printed whole, and the raw output is uploaded.
+          jq -R -n -r 'reduce (inputs | fromjson? | select(.Test != null)) as $e ({buf: {}, out: []};
+              ($e.Package + " " + $e.Test) as $k
+              | if $e.Action == "run" then .buf[$k] = []
+                elif $e.Action == "output" then .buf[$k] += [$e.Output]
+                elif $e.Action == "fail" or $e.Action == "skip" then .out += (.buf[$k] // []) + [$k + " " + $e.Action + "\n"] | del(.buf[$k])
+                elif $e.Action == "pass" then del(.buf[$k])
+                else . end)
+            | .out + [.buf | to_entries[] | select(.value | length > 0) | .key + " did not end:\n" + (.value | join(""))] | join("")' "$events" | tr -d '\r'
+          jq -R -n -r '[inputs | fromjson? | select(.Test == null and (.Action == "fail" or .Action == "output"))] | .[] | .Package + " " + (.Output // .Action)' "$events" | tr -d '\r'
+          line="ui -race x5: $passed passed, $failed failed, $skipped skipped (exit ${status:-0})"
+          echo "$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${status:-0}" -ne 0 ] || [ "$failed" -ne 0 ] || [ "$skipped" -ne 0 ] || [ "$passed" -eq 0 ]; then
+            exit 1
+          fi
+        timeout-minutes: 15
+      - name: raw go test output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-race-json-${{ matrix.shard }}
+          path: ${{ runner.temp }}/ui-race.json
+          if-no-files-found: warn
+
+  # The known vulnerabilities the code reaches on each system, with the standard library of the go line. It runs
+  # whether or not main moved. govulncheck is pinned by version.
+  govulncheck:
+    needs: gate
+    if: ${{ !inputs.repeat }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          persist-credentials: false
+      - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
+      - name: govulncheck, linux, darwin and windows
+        run: |
+          vuln="$RUNNER_TEMP/bin/govulncheck"
+          GOBIN="$RUNNER_TEMP/bin" go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
+          red=0
+          for os in linux darwin windows; do
+            echo "== govulncheck, GOOS=$os"
+            CGO_ENABLED=0 GOOS=$os "$vuln" ./... || red=1
+          done
+          exit $red
+        timeout-minutes: 15
+
+  # By hand only, given a -run pattern: that pattern on one system, count times in a row under the race detector, as
+  # one run whose counts say how many of the repeats passed. Red on any failure, on any skip, and on a pattern that
+  # matched nothing.
+  repeat:
+    needs: gate
+    if: ${{ inputs.repeat }}
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 180
+    env:
+      GOFLAGS: -mod=mod
+      REPEAT: ${{ inputs.repeat }}
+      COUNT: ${{ inputs.count }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          persist-credentials: false
+      - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
+      - name: the pattern, count times
+        run: |
+          if [ "$(go env CGO_ENABLED)" != 1 ]; then
+            echo "the race detector is off on this runner"
+            exit 1
+          fi
+          case "$COUNT" in ''|*[!0-9]*) echo "count is not a number: $COUNT"; exit 1 ;; esac
+          go test -json -race -shuffle=on -count="$COUNT" -timeout 30m -run "$REPEAT" ./... > "$RUNNER_TEMP/repeat.json" || status=$?
+          events="$RUNNER_TEMP/repeat.json"
+          count() { jq -R -n --arg a "$1" '[inputs | fromjson? | select(.Test != null and .Action == $a)] | length' "$events" | tr -d '\r'; }
+          passed=$(count pass)
+          failed=$(count fail)
+          skipped=$(count skip)
+          jq -R -n -r '[inputs | fromjson? | select(.Test != null)] as $e
+            | ($e | map(select(.Action == "fail" or .Action == "skip") | .Package + " " + .Test)) as $bad
+            | $e[] | select(.Action == "output") | select((.Package + " " + .Test) as $k | any($bad[]; . == $k)) | .Output' "$events" | tr -d '\r'
+          line="repeat $REPEAT x$COUNT: $passed passed, $failed failed, $skipped skipped (exit ${status:-0})"
+          echo "$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${status:-0}" -ne 0 ] || [ "$failed" -ne 0 ] || [ "$skipped" -ne 0 ] || [ "$passed" -eq 0 ]; then
+            exit 1
+          fi
+        timeout-minutes: 35

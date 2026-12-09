@@ -11,7 +11,7 @@ go tool -modfile=tools/task.mod task pre-commit
 go tool -modfile=tools/task.mod task pre-push
 ```
 
-`pre-commit` is quick: format, build, vet, a scan for secrets and the Taskfile check. `pre-push` is what a push runs: a check of what leaves (the hooks, the public text, private names and secrets) and `gofmt`. It runs no test, build or lint: a pull request runs those in CI, on Linux, macOS and Windows. The `release` task runs everything, the pseudo-terminal tests included.
+`pre-commit` is quick: format, build, vet, a scan for secrets and the Taskfile check. `pre-push` is what a push runs: a check of what leaves (the hooks, the public text, private names and secrets) and `gofmt`. It runs no test, build or lint: a pull request runs those in CI, on Linux, macOS and Windows. The `release` task runs everything, the pseudo-terminal tests included. CI runs the slow ones, those among them, once a day on `main`.
 
 Arm a clone once, and `pre-push` runs before every push:
 
