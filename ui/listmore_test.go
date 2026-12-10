@@ -26,11 +26,15 @@ func namedChoices(n int) []Choice {
 func TestACutPickCountsTheChoicesOutOfView(t *testing.T) {
 	t.Parallel()
 	for _, st := range []stream{{}, {ascii: true}} { // ascii: no UTF-8, so the border of the field is a "|"
-		t.Run(fmt.Sprintf("ascii=%v", st.ascii), func(t *testing.T) { cutPickCounts(t, st) })
+		t.Run(fmt.Sprintf("ascii=%v", st.ascii), func(t *testing.T) {
+			t.Parallel()
+			cutPickCounts(t, st)
+		})
 	}
 }
 
 func cutPickCounts(t *testing.T, st stream) {
+	t.Helper()
 	const n = 28
 	var got string
 	f := huh.NewForm(huh.NewGroup(pickField(st, houseMessages(), "Which?", namedChoices(n), "--k", &got))).WithTheme(theme(st))
