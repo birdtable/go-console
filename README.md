@@ -99,8 +99,8 @@ go-console is tested on Linux (amd64), macOS (arm64) and Windows (amd64). It's a
 FreeBSD, but not tested there. On Windows, programs are tested through ConPTY; the look hasn't been
 checked in a native console window yet.
 
-`Session.HoldTerminal` turns input echo off and drops typed-ahead keys on Linux, macOS, the BSDs and
-Windows; on any other system it only runs your function.
+`Session.HoldTerminal` turns input echo off and drops typed-ahead keys, tested on Linux, macOS and
+Windows; on FreeBSD it builds, not tested. On any other system it only runs your function.
 
 ## Compared with
 
