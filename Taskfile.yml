@@ -160,20 +160,7 @@ tasks:
     env:
       GOPROXY: 'https://proxy.golang.org'
     cmds:
-      - |
-        go tool -modfile=tools/task.mod task fmt
-      - |
-        go tool -modfile=tools/task.mod task size
-      - |
-        go tool -modfile=tools/task.mod task secrets
-      - |
-        go tool gate marks
-      - |
-        go tool gate contract
-      - |
-        go tool -modfile=tools/task.mod task apigate
-      - |
-        go tool -modfile=tools/task.mod task vet-systems
+      - bash .github/ci/ci-checks.sh
 
   ci-msys:
     desc: 'test.yml''s msys job, as birdtable/ci tools/callers moved it'
