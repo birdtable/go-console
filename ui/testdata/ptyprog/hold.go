@@ -21,6 +21,17 @@ func runPicked(run *ui.Session) {
 	switch os.Getenv("PTYPROG_RUN") {
 	case "read":
 		readLine("running", "read")
+	case "askpw":
+		_ = run.HoldTerminal(func() error {
+			var pw string
+			f := huh.NewForm(huh.NewGroup(huh.NewInput().Title("Password?").EchoMode(huh.EchoModePassword).Value(&pw)))
+			if e := run.Ask(f, "--password"); e != nil {
+				fmt.Println("ask refused")
+				return nil
+			}
+			fmt.Printf("pw-len=%d\n", len(pw))
+			return nil
+		})
 	case "ask":
 		_ = run.HoldTerminal(func() error {
 			var name string

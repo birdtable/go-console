@@ -8,6 +8,7 @@ package ui
 
 import (
 	"errors"
+	"fmt"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
@@ -17,7 +18,10 @@ import (
 func (s *Session) runKept(f *huh.Form) error {
 	defer s.lendTerminal()() // a question takes the terminal as found, and a hold takes it back after
 	if s.Accessible() {
-		return f.Run()
+		if err := f.WithInput(dropReplies(s.inR())).Run(); err != nil {
+			return fmt.Errorf("%w", err) // the same text and the same errors.Is as huh's
+		}
+		return nil
 	}
 	// tea.Quit renders once more on a cancel, tea.Interrupt does not.
 	f.SubmitCmd, f.CancelCmd = tea.Quit, tea.Quit
