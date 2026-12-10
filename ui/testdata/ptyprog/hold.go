@@ -39,7 +39,7 @@ func runPicked(run *ui.Session) {
 // termReply is an answer the terminal gives to a query the menu made as it started (a mode report such
 // as ESC [ ? 2026 ; 2 $ y). A slow machine delivers it after the hold began, ahead of what the test
 // typed, and it is the terminal's, not the person's, so it is not counted.
-var termReply = regexp.MustCompile(`^(\x1b\[\?[0-9;]*[$a-zA-Z])+`)
+var termReply = regexp.MustCompile(`^(\x1b\[\?[0-9;]*\$?[a-zA-Z])+`)
 
 func readLine(says, count string) {
 	fmt.Println(says)
