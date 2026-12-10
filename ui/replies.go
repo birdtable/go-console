@@ -14,24 +14,43 @@ type replyFilter struct {
 	r    io.Reader
 	held []byte // the start of what may be a reply, not yet known to be one
 	out  []byte // what is ready to be read
+	err  error  // what the source ended with, given once out is read
 }
 
-func dropReplies(r io.Reader) io.Reader { return &replyFilter{r: r} }
+// maxReply is past the length of any reply: a held start longer than this is text.
+const maxReply = 32
+
+// fdReplyFilter is a replyFilter over a source that has a file descriptor, which it keeps: huh reads a
+// password from the descriptor, and asks for it by this method.
+type fdReplyFilter struct {
+	*replyFilter
+	fd uintptr
+}
+
+func (f fdReplyFilter) Fd() uintptr { return f.fd }
+
+func dropReplies(r io.Reader) io.Reader {
+	f := &replyFilter{r: r}
+	if d, ok := r.(interface{ Fd() uintptr }); ok {
+		return fdReplyFilter{f, d.Fd()}
+	}
+	return f
+}
 
 func (f *replyFilter) Read(p []byte) (int, error) {
 	buf := make([]byte, 256)
-	for len(f.out) == 0 {
+	for len(f.out) == 0 && f.err == nil {
 		n, err := f.r.Read(buf)
 		for _, c := range buf[:n] {
 			f.feed(c)
 		}
 		if err != nil {
 			f.out = append(f.out, f.held...) // what ends the input is not a reply
-			f.held = f.held[:0]
-			if len(f.out) == 0 {
-				return 0, err //nolint:wrapcheck // io.Reader's contract: callers compare io.EOF by ==, so a wrapped one ends no read loop
-			}
+			f.held, f.err = f.held[:0], err
 		}
+	}
+	if len(f.out) == 0 {
+		return 0, f.err //nolint:wrapcheck // io.Reader's contract: callers compare io.EOF by ==, so a wrapped one ends no read loop
 	}
 	n := copy(p, f.out)
 	f.out = f.out[n:]
@@ -44,7 +63,7 @@ func (f *replyFilter) feed(c byte) {
 	switch {
 	case whole:
 		f.held = f.held[:0]
-	case prefix:
+	case prefix && len(f.held) <= maxReply:
 	default:
 		f.out = append(f.out, f.held[:len(f.held)-1]...)
 		f.held = f.held[:0]
