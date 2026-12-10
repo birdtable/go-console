@@ -110,23 +110,14 @@ func (f *fitting) View() string {
 func (f *fitting) hidden(view string) (above, below int, prefix string, ok bool) {
 	lines := strings.Split(view, "\n")
 	plain := make([][]rune, len(lines))
-	col := -1
 	for i, l := range lines {
 		plain[i] = []rune(ansi.Strip(l))
-		if col >= 0 {
-			continue
-		}
-		for k := 0; k+2 <= len(plain[i]) && isBorder(plain[i][:k]); k++ {
-			if string(plain[i][k:k+2]) == "> " {
-				col = k + 2
-				prefix = ansi.Cut(l, 0, k)
-				break
-			}
-		}
 	}
+	col, at := pickedRow(plain)
 	if col < 0 {
 		return 0, 0, "", false
 	}
+	prefix = ansi.Cut(lines[at], 0, col-2)
 	var matching []pickRow
 	filter := f.filterText(plain)
 	for _, r := range f.rows {
@@ -134,26 +125,60 @@ func (f *fitting) hidden(view string) (above, below int, prefix string, ok bool)
 			matching = append(matching, r)
 		}
 	}
-	first, last, next := -1, -1, 0
-	for _, l := range plain {
-		if len(l) < col || string(l[col-2:col]) != "> " && string(l[col-2:col]) != "  " || !isBorder(l[:col-2]) {
-			continue
-		}
-		text := string(l[col:])
-		for q := next; q < len(matching); q++ {
-			if rest, found := strings.CutPrefix(text, matching[q].label); found && (rest == "" || rest[0] == ' ') {
-				if first < 0 {
-					first = q
-				}
-				last, next = q, q+1
-				break
-			}
-		}
-	}
+	first, last := rowsInView(plain, col, matching)
 	if first < 0 {
 		return 0, 0, "", false
 	}
 	return first, len(matching) - 1 - last, prefix, true
+}
+
+// pickedRow is the column the rows' text starts at and the line of the picked row,
+// which starts with "> " after the border; col is -1 when there is none.
+func pickedRow(plain [][]rune) (col, at int) {
+	for i, l := range plain {
+		for k := 0; k+2 <= len(l) && isBorder(l[:k]); k++ {
+			if string(l[k:k+2]) == "> " {
+				return k + 2, i
+			}
+		}
+	}
+	return -1, -1
+}
+
+// rowsInView is the place, among the rows the filter matches, of the first and the
+// last row whose line is in view, or -1 when none is. A row's line has the selector
+// in the two columns before col, and then the row's label.
+func rowsInView(plain [][]rune, col int, matching []pickRow) (first, last int) {
+	first, last = -1, -1
+	next := 0
+	for _, l := range plain {
+		if len(l) < col || !isBorder(l[:col-2]) || !isSelector(string(l[col-2:col])) {
+			continue
+		}
+		q := rowOf(string(l[col:]), matching, next)
+		if q < 0 {
+			continue
+		}
+		if first < 0 {
+			first = q
+		}
+		last, next = q, q+1
+	}
+	return first, last
+}
+
+// isSelector is whether s is what stands before a row: "> " on the picked one.
+func isSelector(s string) bool { return s == "> " || s == "  " }
+
+// rowOf is the place, from next on, of the row whose label starts text and ends at
+// a space or the end of it, or -1.
+func rowOf(text string, matching []pickRow, next int) int {
+	for q := next; q < len(matching); q++ {
+		if rest, found := strings.CutPrefix(text, matching[q].label); found && (rest == "" || rest[0] == ' ') {
+			return q
+		}
+	}
+	return -1
 }
 
 // filterText is what the filter on the field's first line holds, in lower case,

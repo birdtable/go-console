@@ -16,7 +16,7 @@ v0.24.0 adds one method and two `Messages` fields to `ui`, and fixes three thing
 
 Names added, removed or moved since v0.23.0, by package: ui adds `Session.HoldTerminal`, `Messages.PickMoreAbove` and `Messages.PickMoreBelow`.
 
-Size: the non-test Go lines are 9812, at the ceiling of 9812, where v0.23.0 had 9416: 396 more, 4.2%, for the hold and its system adapters, the title fix, and the count of choices out of view.
+Size: the non-test Go lines are 9837, at the ceiling of 9837, where v0.23.0 had 9416: 421 more, 4.5%, for the hold and its system adapters, the title fix, and the count of choices out of view.
 
 Where the checks ran: Linux, macOS and Windows in CI on the last pull request, and the release tier at the tag; the run ids are in Tag check: The proved runs.
 
