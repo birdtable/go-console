@@ -80,3 +80,23 @@ func TestTheCountFollowsTheFilter(t *testing.T) {
 		t.Errorf("name2 matches 8 choices, which all show, and the frame counts some out of view:\n%s", frame)
 	}
 }
+
+// huh matches a filter against the whole key of a row, the escape codes of a painted blurb included, so
+// a filter of "m" keeps every row that has a blurb, and the count is of those.
+//
+// What it costs when this fails: at a terminal, typing a letter that is in a colour code gives a count
+// of rows out of view that is wrong, or none while rows are out of view.
+func TestTheCountMatchesWhatHuhKeepsOnAPaintingStream(t *testing.T) {
+	t.Parallel()
+	cs := make([]Choice, 28)
+	for i := range cs {
+		cs[i] = Choice{Label: fmt.Sprintf("row%02d", i), Blurb: "a note", Value: fmt.Sprintf("v%d", i)}
+	}
+	var got string
+	f := huh.NewForm(huh.NewGroup(pickField(stream{rich: true}, houseMessages(), "Which?", cs, "--k", &got)))
+	frame := uitest.Run(uitest.FormScreen(f), 60, 40, "m").Frame
+	shown := strings.Count(frame, "row")
+	if want := fmt.Sprintf("%d more below", len(cs)-shown); shown == 0 || !strings.Contains(frame, want) {
+		t.Errorf("%d rows are in view of 28 that the filter keeps, and the frame lacks %q:\n%s", shown, want, frame)
+	}
+}

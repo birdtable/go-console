@@ -58,6 +58,7 @@ ui	TestTheApplyLineIsWrittenToATerminalOnly	all	The apply line is shown at a ter
 ui	TestTheApplyWordsAreAskedOnlyOfAProgramThatNamesTheFlag	all	Execute asks for the apply words of a Messages only when Flags.Apply is set, and names the first one missing; a Messages with none passes when no apply flag is named.
 ui	TestTheClosingLinePastedIntoShRunsTheCommandApplied	linux,darwin	The line a dry run ends on, pasted into sh, runs the same command applied, with a spaced value and a dash-led argument quoted back.
 ui	TestTheCountFollowsTheFilter	all	The count of choices out of view is of the choices the filter matches: a filter that leaves them all in view takes it away.
+ui	TestTheCountMatchesWhatHuhKeepsOnAPaintingStream	all	On a stream that paints, the count of choices out of view is of the rows huh keeps for a filter, which matches the whole key of a row, colour codes included.
 ui	TestTheEmojiJoinerAndSelectorsAreTheOneExceptionToShellInvisible	all	The joiner between two pictures and the selectors an emoji or a keycap is drawn with stay in a name, and are quoted between letters.
 ui	TestTheSharedFlagCheckMergesNothingIntoACommand	all	After Execute with FlagNames a command that did not run holds no flag it did not define: the shared-flag check merges no parent's persistent flag into it.
 ui	TestYesNeverAnswersTheOffer	all	prog fix --yes at a terminal ends dry, makes no offer and reruns nothing.
