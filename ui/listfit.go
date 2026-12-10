@@ -37,7 +37,8 @@ type fitting struct {
 }
 
 // pickRow is a choice as the list shows it: its label to find its row by, and
-// the text a filter is matched against.
+// the text a filter is matched against, as huh matches it: the option's key as it
+// is, escape codes of a painted blurb included. A label is plain text.
 type pickRow struct{ label, key string }
 
 // fitList is a menu of choices that shows every row up to maxListHeight, and
@@ -46,7 +47,7 @@ type pickRow struct{ label, key string }
 func fitList(f huh.Field, choices []Choice, opts []huh.Option[string], m Messages, note func(string) string, setHeight func(int)) huh.Field {
 	rows := make([]pickRow, len(choices))
 	for i, c := range choices {
-		rows[i] = pickRow{label: c.Label, key: strings.ToLower(ansi.Strip(opts[i].Key))}
+		rows[i] = pickRow{label: c.Label, key: strings.ToLower(opts[i].Key)}
 	}
 	fit := &fitting{Field: f, setHeight: setHeight, rows: rows, above: m.PickMoreAbove, below: m.PickMoreBelow, note: note}
 	fit.size(pickLines(choices) + 4)
