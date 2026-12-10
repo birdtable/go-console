@@ -37,8 +37,7 @@ type fitting struct {
 }
 
 // pickRow is a choice as the list shows it: its label to find its row by, and
-// the text a filter is matched against, as huh matches it: the option's key as it
-// is, escape codes of a painted blurb included. A label is plain text.
+// the text a filter is matched against: huh's raw key, colour codes included.
 type pickRow struct{ label, key string }
 
 // fitList is a menu of choices that shows every row up to maxListHeight, and
