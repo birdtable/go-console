@@ -124,3 +124,15 @@ func TestARefusalExitsRedAndAFailedMemberHoldsTheTierBack(t *testing.T) {
 		t.Errorf("a tier with a refusing member exits %d with %q, want 1 and no budget line", code, out.String())
 	}
 }
+
+// What it costs when this fails: a release is tagged on a CHANGELOG.md that lacks the version's heading, because a
+// heading that is only part of a line passed for the line.
+func TestAHeadingIsHeldAsAWholeLine(t *testing.T) {
+	t.Parallel()
+	const log = "# Changelog\r\n## v0.23.0 (2026-12-09)\n- a\n"
+	for heading, want := range map[string]bool{"## v0.23.0 (2026-12-09)": true, "## v0.23.0": false} {
+		if got := hasLine(log, heading); got != want {
+			t.Errorf("heading %q: %v, want %v", heading, got, want)
+		}
+	}
+}

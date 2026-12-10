@@ -7,6 +7,8 @@
 //	go run ./tools/gate help-pty             the pty help bound and the exits-at-once stress, each held to a PASS line
 //	go run ./tools/gate marks                no name of api/marks.txt has a doc that says Experimental
 //	go run ./tools/gate contract             api/contract.txt against the last tag's, by internal/contract/removed
+//	go run ./tools/gate changelog           nothing waits in .changes/unreleased, and CHANGELOG.md holds the last version's heading
+//	go run ./tools/gate notices             LICENSE and NOTICE are not empty
 //	go tool gate tier <tier> <member>...   a tier: the time and the load taken, the members run side by side, the budget judged
 //
 // A tier's member is a name, or name:arg. fmt, size:<ceiling>, marks, contract and help-pty are run here, in this
@@ -53,6 +55,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return marks(ctx, stdout, stderr)
 	case args[0] == "contract" && len(rest) == 0:
 		return contract(ctx, stdout, stderr)
+	case args[0] == "changelog" && len(rest) == 0:
+		return changelog(ctx, stdout, stderr)
+	case args[0] == "notices" && len(rest) == 0:
+		return notices(stdout, stderr)
 	case args[0] == "tier" && len(rest) >= 2:
 		return tier(ctx, rest[0], rest[1:], stdout, stderr)
 	}
@@ -61,7 +67,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 // usage is the refusal of arguments the command does not take.
 func usage(stderr io.Writer) int {
-	say(stderr, stderr, "usage: gate fmt | size <ceiling> | help-pty | marks | contract | tier <tier> <member>...")
+	say(stderr, stderr, "usage: gate fmt | size <ceiling> | help-pty | marks | contract | changelog | notices | tier <tier> <member>...")
 	return 2
 }
 
