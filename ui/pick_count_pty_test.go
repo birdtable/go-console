@@ -1,0 +1,69 @@
+package ui
+
+import (
+	"fmt"
+	"os/exec"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/birdtable/go-console/uitest"
+)
+
+// A Pick of 28 choices, each a label and a blurb, on a real pty says how many choices are out of view: "N more
+// below" before a key, and "N more above" once it is scrolled down, whatever the height of the terminal. The
+// other tests of the count run under uitest.Run, which is not a terminal.
+//
+// What it costs when this fails: a program with 28 choices scrolls in a terminal and nobody is told that
+// there are more to reach.
+func TestACutPickCountsTheChoicesOutOfViewAtATerminal(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("a long note about it ", 4)
+	for _, c := range []struct {
+		rows  int
+		blurb string
+	}{{40, "a note"}, {70, "a note"}, {40, long}, {70, long}} {
+		rows := c.rows
+		t.Run(strconv.Itoa(rows)+"-"+strconv.Itoa(len(c.blurb)), func(t *testing.T) {
+			t.Parallel()
+			exe, err := ptyProgram()
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.CommandContext(t.Context(), exe)
+			cmd.Env = []string{"TERM=xterm-256color", "LANG=C.UTF-8", "PTYPROG=longmenu", "PTYPROG_BLURB=" + c.blurb}
+			p, err := uitest.StartPty(t.Context(), cmd, 80, rows, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(p.Close)
+			quiet := func(s string, idle time.Duration) bool {
+				return strings.Contains(s, "Which?") && idle >= 200*time.Millisecond
+			}
+			first, ok := p.WaitFor(20*time.Second, quiet)
+			if !ok {
+				t.Fatalf("the menu was not drawn, and quiet, in 20 s:\n%s", p.Screen())
+			}
+			shown := strings.Count(first, "name")
+			if shown == 0 || shown >= 28 {
+				t.Fatalf("%d of 28 choices are in view, so the list is not cut:\n%s", shown, first)
+			}
+			if want := fmt.Sprintf("%d more below", 28-shown); !strings.Contains(first, want) {
+				t.Errorf("%d of 28 choices are in view at %d rows and the screen lacks %q:\n%s", shown, rows, want, first)
+			}
+			_ = p.Send(strings.Repeat("\x1b[B", 27))
+			last, ok := p.WaitFor(20*time.Second, func(s string, idle time.Duration) bool {
+				return quiet(s, idle) && strings.Contains(s, "> name27")
+			})
+			if !ok {
+				t.Fatalf("27 presses of down did not reach the last choice:\n%s", p.Screen())
+			}
+			if !strings.Contains(last, "more above") || strings.Contains(last, "more below") {
+				t.Errorf("at the last choice the screen should count those above, and none below:\n%s", last)
+			}
+			_ = p.Send("\x03")
+			waitPty(t, p, cmd)
+		})
+	}
+}

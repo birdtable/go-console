@@ -48,6 +48,9 @@ func main() {
 			return strings.Fields(os.Getenv("PTYPROG_ARGS") + " " + v), ok
 		}))
 	}
+	if os.Getenv("PTYPROG") == "longmenu" {
+		opts = append(opts, ui.WithMenu(longMenu))
+	}
 	if os.Getenv("PTYPROG") == "ask" {
 		opts = append(opts, ui.WithMenu(askMenu))
 	}
