@@ -54,6 +54,9 @@ type Messages struct {
 	MenuCouldNotShow, CouldNotAskFor, MenuNothingPicked string
 	// InternalError is the sentence of a command that panicked.
 	InternalError string
+	// PickMoreAbove and PickMoreBelow are the line under a menu cut to the screen: how many of its choices are out of
+	// view above and below (%d: the count). Both show, joined by " • ", when rows are out of view on both sides.
+	PickMoreAbove, PickMoreBelow string
 	// HelpFlagHelp is the help flag's description (%s: the command), HelpCommandArgs follows `help` in the plain help
 	// command's use line, HelpAnyShort is its one line. VersionLine is what --version says before the version (%s:
 	// the version).

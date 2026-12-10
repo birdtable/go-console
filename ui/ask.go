@@ -178,14 +178,15 @@ func (s *Session) Pick(title string, choices []Choice, flag string) (string, boo
 // description, so the question would be on the screen twice, in the frame that stays. The blurred
 // title is drawn as nothing, which leaves its row blank and the frame as high as it was.
 func pickField(st stream, m Messages, title string, choices []Choice, flag string, got *string) huh.Field {
+	opts := pickOptions(st, choices)
 	sel := huh.NewSelect[string]().
 		Title(title).
 		Description(questionAbove(title, flagNote(m, flag))).
-		Options(pickOptions(st, choices)...).
+		Options(opts...).
 		Filtering(true).
 		Value(got)
 	sel.WithTheme(titleOnce(theme(st))) // the field's own theme wins over the form's
-	return fitList(sel, choices, true, func(h int) { sel.Height(h) })
+	return fitList(sel, choices, opts, m, func(s string) string { return roleNote().on(st, s) }, func(h int) { sel.Height(h) })
 }
 
 // titleOnce is t with the title of a blurred field drawn as nothing.

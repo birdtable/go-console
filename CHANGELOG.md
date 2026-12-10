@@ -4,7 +4,7 @@ What each release of go-console changed.
 
 ## v0.24.0 (2026-12-10)
 
-v0.24.0 adds one method to `ui` and fixes two things in a bare run's menu at a terminal. No exported name is removed or moved since v0.23.0, no dependency moves, and no output or stored format changes beyond the two fixes.
+v0.24.0 adds one method and two `Messages` fields to `ui`, and fixes three things in a menu at a terminal. No exported name is removed or moved since v0.23.0, no dependency moves, and no output or stored format changes beyond the two fixes.
 
 ### Added
 - **ui:** `Session.HoldTerminal(run func() error) error` turns input echo off and drops typed-ahead input around a run the program does itself, calls `run`, drops typed-ahead input again, and gives back the mode it found, on every return and on a panic. It returns `run`'s error unchanged. Off a terminal, inside another hold, and on a system with no adapter it only calls `run`. A question asked inside it (`Pick`, `Ask`, `Confirm` and the form methods) gets the terminal as found for as long as it is asked, so a typed answer still shows. Echo and flush work on Linux, macOS, the BSDs and Windows. `Main` holds the terminal this way around the command a menu picked.
@@ -12,10 +12,11 @@ v0.24.0 adds one method to `ui` and fixes two things in a bare run's menu at a t
 ### Fixed
 - **ui:** an answered `Pick` leaves its question on the screen once, not twice.
 - **ui:** keys typed while the command a menu picked runs are no longer echoed into its output.
+- **ui:** a `Pick` of more choices than fit the screen says how many are out of view, above and below, on the line under the list, in the words of `Messages.PickMoreAbove` and `Messages.PickMoreBelow`. Before, a list of 28 showed 21 and nothing said the other 7 were there. Every choice is reached with the arrow keys and by the filter, and a list that fits has no such line. `Execute` refuses a session whose `Messages` leave either field empty, as it does for any other.
 
-Names added, removed or moved since v0.23.0, by package: ui adds `Session.HoldTerminal`.
+Names added, removed or moved since v0.23.0, by package: ui adds `Session.HoldTerminal`, `Messages.PickMoreAbove` and `Messages.PickMoreBelow`.
 
-Size: the non-test Go lines are 9680, at the ceiling of 9680, where v0.23.0 had 9416: 264 more, all for the hold and its system adapters, and for the title fix.
+Size: the non-test Go lines are 9812, at the ceiling of 9812, where v0.23.0 had 9416: 396 more, 4.2%, for the hold and its system adapters, the title fix, and the count of choices out of view.
 
 Where the checks ran: Linux, macOS and Windows in CI on the last pull request, and the release tier at the tag; the run ids are in Tag check: The proved runs.
 
