@@ -216,23 +216,23 @@ func TestTheMembersOfATierAreTheTaskfilesTasks(t *testing.T) {
 	}
 }
 
-// The release tier asks for the jobs, not the verdict: a run of test.yml at the tagged tree must have its tests on
-// three systems, checks and gragas each green, since verdict is green for a draft pull request, where the shared call
-// tests nothing.
+// The release tier takes the proof of the tagged tree from test.yml: the release calls go-release-proof for the
+// workflow file, and test.yml's verdict uploads the proved tree only when the whole tree's jobs are green, which a draft
+// pull request's run, where the shared call tests nothing, never is. A push to main is the run the tree is read from.
 //
-// What it costs when this fails: a tag is proved by a draft's run, with no test run at its tree.
-func TestTheReleaseTierAsksForTheJobsAtTheTree(t *testing.T) {
+// What it costs when this fails: a tag is proved by a draft's run, with no test run at its tree, or by no run at all.
+func TestTheReleaseTierReadsTheWholeTreeProof(t *testing.T) {
 	t.Parallel()
-	step := block(read(t, ".github/workflows/release-tier.yml"), "jobs:")
-	for _, want := range []string{
-		`.name == "ci / unit all"`, `.name == "ci / race ubuntu-latest all"`, `.name == "ci / os-leg windows-latest all"`,
-		`.name == "ci / os-leg macos-latest all"`, `.name == "checks"`, `.name == "gragas"`, `"$green" = 6`, `.head_commit.tree_id == `,
-	} {
-		if !strings.Contains(step, want) {
-			t.Errorf("the release tier's step at the tree has no %q", want)
+	release := read(t, ".github/workflows/release-tier.yml")
+	test := read(t, ".github/workflows/test.yml")
+	for _, want := range []string{"/.github/workflows/go-release-proof.yml@", "workflow-paths: '[\".github/workflows/test.yml\"]'"} {
+		if !strings.Contains(release, want) {
+			t.Errorf("release-tier.yml has no %q", want)
 		}
 	}
-	if strings.Contains(step, "check_name=verdict") {
-		t.Error("the release tier reads the verdict check, which a draft's run passes with no test")
+	for _, want := range []string{"  push:\n    branches: [main]\n", "proof: true"} {
+		if !strings.Contains(test, want) {
+			t.Errorf("test.yml has no %q", want)
+		}
 	}
 }
