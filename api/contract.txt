@@ -16,6 +16,7 @@ shell	TestShownSaysNothingOfTheOtherRefusals	all	Shown is true for a text that Q
 shell	TestSplitReadsNoCmdAndNoOtherDialect	all	Split answers ErrDialect for Cmd and for a value that is no dialect.
 shell	TestSplitReadsWhatQuoteWrote	all	Split gives back the argv Quote wrote, in POSIX, PowerShell and Windows, for plain, spaced, quoted, empty and quote-holding words.
 shell	TestSplitRefusesWhatQuoteNeverWrites	all	Split refuses with ErrNotQuoted, naming the byte offset, an unclosed quote, an operator, a dollar, a backtick, a glob, a comment, a backslash form, a bare word Quote would quote and a word Quote refuses, per dialect.
+ui	TestACutPickCountsTheChoicesOutOfView	all	A Session.Pick of more choices than fit the screen says how many are out of view, above and below; every one is reached with the arrow keys and answered.
 ui	TestAFlagMarkedSecretIsNeverInTheLineAndTheOfferKeepsItsValue	all	A flag marked Secret is a placeholder in the apply line, on every stream and in the run's result, and the words the offer runs keep the value that was typed.
 ui	TestAGradientDrawsNothingOffATerminal	all	A Brand with a Gradient draws no banner off a terminal, and Arrive says so.
 ui	TestAGradientWordmarkInSixteenColoursIsTheActionColour	all	A Brand with a Gradient draws the wordmark on a terminal of 16 colours, or whose ColourBits is not said, in the action colour, byte for byte as without one.
@@ -24,9 +25,12 @@ ui	TestAGradientWordmarkIsPlainUnderNOCOLOR	all	A Brand with a Gradient draws th
 ui	TestAGradientWordmarkIsTheNearestOf256Colours	all	A Brand with a Gradient draws the wordmark on a terminal of 256 colours in each column's nearest of them, and writes no 24-bit colour.
 ui	TestANameHidesWhatShellInvisibleHidesAndNothingElse	all	Name and a followed line hide a rune exactly when shell.Invisible says it is invisible, for every rune in a plain text: an unassigned rune, a space that is not U+0020 and a blank-drawing rune are quoted.
 ui	TestANilGradientDrawsTheActionColourAtEveryDepth	all	A Brand with no Gradient draws the wordmark in the action colour at every colour depth.
+ui	TestAPickThatFitsHasNoCount	all	A Session.Pick whose choices all fit shows no line of choices out of view.
+ui	TestAQuestionInAHeldRunEchoesItsAnswer	linux,darwin	A question asked inside Session.HoldTerminal shows what is typed to answer it, and the hold is taken again after it: what is typed next is not shown.
 ui	TestASecondSignalNeitherEndsTheProcessNorChangesTheCause	linux,darwin	A second signal, while the command the first one stopped still runs, does not end the process and does not change what Stopped answers.
 ui	TestASecretFlagTypedWithItsValueInTheSameWordOrRepeatedIsNeverInTheLine	all	A flag marked Secret and typed as --name=value, or given more than once, is a placeholder in the apply line, once for each value, and the words the offer runs keep every value typed.
 ui	TestAddFlagsGivesATreeTheSharedFlagsBeforeExecute	all	After Session.AddFlags, once or twice, a parse of the tree before Execute sets the session, and Execute on that tree runs with no refusal and one flag of each name.
+ui	TestAnAnsweredPickShowsItsTitleOnce	linux,darwin	An answered Session.Pick leaves its question on the screen once.
 ui	TestAnErrorHandlerThatHandlesGivesTheCodeAndNoEnding	all	A WithErrorHandler that answers handled gives Main its exit code, held to 0..255, and ui paints no ending.
 ui	TestContrastRatioRows	all	ContrastRatio answers the WCAG ratio of two colours, from 1 for a colour against itself to 21 for black on white.
 ui	TestCtrlBreakCancelsMainsContextAndEndsOnTheFailedEnding	windows	Ctrl+Break cancels the context Main gives its commands, and a command that returns it ends the run on the failed ending.
@@ -37,6 +41,7 @@ ui	TestHereDialectNamesTheShellOnWindows	windows	HereDialect names the shell the
 ui	TestHereDialectPassesOverItsOwnGroup	linux,darwin	HereDialect passes over a POSIX shell in the program's own process group, and answers ErrNoDialect for the shell behind it that it cannot quote for.
 ui	TestHereDialectReadsTheParentChainOffWindows	linux,darwin	HereDialect reads the parent chain and wraps ErrNoDialect for fish, csh and tcsh, so a line is never quoted for POSIX under them.
 ui	TestJSONEndingsOnStderrPrintsTheWordBesideTheDocument	all	With JSONEndingsOnStderr, under --json, End prints the closing word on stderr and stdout holds only the one document, with EndingsOnStdout and without; without it the word prints nowhere.
+ui	TestKeysTypedAfterThePickAreNotEchoed	linux,darwin	Keys typed while the command a menu picked runs are not echoed into its output, and the terminal's mode when Main returns is the one it had before.
 ui	TestLinesDiscardEndsWithItsContextAndIsJoinedByTheNext	all	Lines.Discard ends with its context while its read goes on, and a later call joins that read and never starts a second.
 ui	TestMainCallsFinishOnceWithTheCodeItReturns	all	Main calls a WithFinish function once, last, with the code it returns, on every return.
 ui	TestMainCancelsTheCommandsContextOnInterruptAndStop	linux,darwin	Main cancels the context its command runs under on SIGINT and on SIGTERM, and the run ends with a non-zero code.
@@ -52,6 +57,8 @@ ui	TestStoppedNamesTheSignalThatStoppedTheRun	linux,darwin	Stopped answers true 
 ui	TestTheApplyLineIsWrittenToATerminalOnly	all	The apply line is shown at a terminal and nowhere else: never off a terminal, never under --json, and never in the ending the run keeps or the result it writes.
 ui	TestTheApplyWordsAreAskedOnlyOfAProgramThatNamesTheFlag	all	Execute asks for the apply words of a Messages only when Flags.Apply is set, and names the first one missing; a Messages with none passes when no apply flag is named.
 ui	TestTheClosingLinePastedIntoShRunsTheCommandApplied	linux,darwin	The line a dry run ends on, pasted into sh, runs the same command applied, with a spaced value and a dash-led argument quoted back.
+ui	TestTheCountFollowsTheFilter	all	The count of choices out of view is of the choices the filter matches: a filter that leaves them all in view takes it away.
+ui	TestTheCountMatchesWhatHuhKeepsOnAPaintingStream	all	On a stream that paints, the count of choices out of view is of the rows huh keeps for a filter, which matches the whole key of a row, colour codes included.
 ui	TestTheEmojiJoinerAndSelectorsAreTheOneExceptionToShellInvisible	all	The joiner between two pictures and the selectors an emoji or a keycap is drawn with stay in a name, and are quoted between letters.
 ui	TestTheSharedFlagCheckMergesNothingIntoACommand	all	After Execute with FlagNames a command that did not run holds no flag it did not define: the shared-flag check merges no parent's persistent flag into it.
 ui	TestYesNeverAnswersTheOffer	all	prog fix --yes at a terminal ends dry, makes no offer and reruns nothing.

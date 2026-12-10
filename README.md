@@ -99,6 +99,9 @@ go-console is tested on Linux (amd64), macOS (arm64) and Windows (amd64). It's a
 FreeBSD, but not tested there. On Windows, programs are tested through ConPTY; the look hasn't been
 checked in a native console window yet.
 
+`Session.HoldTerminal` turns input echo off and drops typed-ahead keys on Linux, macOS, the BSDs and
+Windows; on any other system it only runs your function.
+
 ## Compared with
 
 - [**Lip Gloss, Bubble Tea and Huh**](https://charm.sh): go-console is built on them. Use them directly to design your own look or a full-screen app.

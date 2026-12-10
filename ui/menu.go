@@ -48,11 +48,21 @@ func menuMain(ctx context.Context, m bareRun) int {
 	}
 	fresh := m.newRoot(m.run)
 	fresh.SetArgs(argv)
-	code := codeOf(m.run, Execute(ctx, fresh, m.run, m.brand, m.opts...))
+	code := m.run.holdCode(func() int { return codeOf(m.run, Execute(ctx, fresh, m.run, m.brand, m.opts...)) })
 	if code == 0 {
 		if again := m.run.offerApply(); again != nil {
-			return applyAgain(ctx, again, m.newRoot, m.brand, m.set, m.opts)
+			return m.run.holdCode(func() int { return applyAgain(ctx, again, m.newRoot, m.brand, m.set, m.opts) })
 		}
+	}
+	return code
+}
+
+// holdCode is the code run returns, with the terminal held while it runs. HoldTerminal returns what its
+// run returns, and this one returns nil, so the failed code is for a hold that is not the one asked for.
+func (s *Session) holdCode(run func() int) int {
+	code := 0
+	if err := s.HoldTerminal(func() error { code = run(); return nil }); err != nil {
+		return s.failedCode()
 	}
 	return code
 }

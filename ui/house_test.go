@@ -108,7 +108,8 @@ func houseMessages() Messages {
 		HelpArgs: "[topic or command]", HelpShort: "Help about a command, or a lesson on a topic", HelpUnknownTopic: "Unknown help topic %#q",
 		NameOnCommandLine: "Or name it on the command line: %s", AnswerWith: "Or answer with %s",
 		MenuCouldNotShow: "could not show the menu (%s), so here is the help instead", CouldNotAskFor: "could not ask for %s (%s)", MenuNothingPicked: "nothing was picked",
-		InternalError:   "the command stopped on an internal error",
+		InternalError: "the command stopped on an internal error",
+		PickMoreAbove: "%d more above", PickMoreBelow: "%d more below",
 		FollowFollowing: "following", FollowPaused: "paused, end follows", FollowKeys: " · ↑/↓ scroll · ctrl-c leave", PageKeys: "%3.0f%% · ↑/↓ scroll · q leave",
 		HelpFlagHelp: "help for %s", HelpCommandArgs: "[command]", HelpAnyShort: "Help about any command", VersionLine: "version %s",
 	}

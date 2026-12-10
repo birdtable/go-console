@@ -39,7 +39,8 @@ func swedish() ui.Messages {
 		HelpArgs: "[ämne eller kommando]", HelpShort: "Hjälp om ett kommando", HelpUnknownTopic: "Okänt hjälpämne %#q",
 		NameOnCommandLine: "Eller ange det på kommandoraden: %s", AnswerWith: "Eller svara med %s",
 		MenuCouldNotShow: "kunde inte visa menyn (%s), så här är hjälpen i stället", CouldNotAskFor: "kunde inte fråga efter %s (%s)", MenuNothingPicked: "inget valdes",
-		InternalError:   "kommandot stoppade på ett internt fel",
+		InternalError: "kommandot stoppade på ett internt fel",
+		PickMoreAbove: "%d till ovanför", PickMoreBelow: "%d till nedanför",
 		FollowFollowing: "följer", FollowPaused: "pausad, slutet följer", FollowKeys: " · ↑/↓ rulla · ctrl-c lämna", PageKeys: "%3.0f%% · ↑/↓ rulla · q lämna",
 		HelpFlagHelp: "hjälp för %s", HelpCommandArgs: "[kommando]", HelpAnyShort: "Hjälp om vilket kommando som helst", VersionLine: "version %s",
 	}

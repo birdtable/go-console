@@ -37,6 +37,7 @@ func words() ui.Messages {
 		HelpArgs: "[topic or command]", HelpShort: "Help about a command", HelpUnknownTopic: "Unknown help topic %#q",
 		NameOnCommandLine: "Or name it on the command line: %s", AnswerWith: "Or answer with %s",
 		MenuCouldNotShow: "could not show the menu (%s)", CouldNotAskFor: "could not ask for %s (%s)", MenuNothingPicked: "nothing was picked",
+		PickMoreAbove: "%d more above", PickMoreBelow: "%d more below",
 		InternalError: "the command stopped on an internal error", FollowFollowing: "following", FollowPaused: "paused",
 		FollowKeys: " · ↑/↓ scroll · ctrl-c leave", PageKeys: "%3.0f%% · ↑/↓ scroll · q leave",
 		HelpFlagHelp: "help for %s", HelpCommandArgs: "[command]", HelpAnyShort: "Help about any command", VersionLine: "version %s",
