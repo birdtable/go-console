@@ -106,7 +106,7 @@ func TestWhatLeftThePushRunsOnAPullRequest(t *testing.T) {
 	call := block(read(t, ".github/workflows/test.yml"), "  ci:")
 	for _, want := range []string{
 		"uses: birdtable/ci/.github/workflows/go-lib.yml@", "select: 'off'", "fetch-depth: 0", "gragas: blocking",
-		`lint-goos: '["linux", "darwin", "windows"]'`, `extra-checks: '["ci-checks", `,
+		`lint-goos: '["linux", "darwin", "windows"]'`, `extra-checks: '[{"task":"ci-checks", "paths":["**"]}`,
 	} {
 		if !strings.Contains(call, want) {
 			t.Errorf("the ci job has no %q", want)
