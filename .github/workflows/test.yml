@@ -1,188 +1,36 @@
-# The merge gate, on every pull request and by hand, as a caller of birdtable/ci's go-lib.yml: what each shared job
-# does and every setting is in birdtable/ci docs/go-lib.md. The shared call runs the tests on Linux, Windows and macOS
-# (under the race detector on Linux), the test counts, the static checks, the module checks and the workflow lint.
-# What it cannot express is go-console's own, in the jobs beside it: checks (the format, the size ceiling, the secrets
-# scan, the marks, the contract index, the API gate, build and vet for every system), gragas (the lint of three
-# systems, and gragas check with its plugin) and msys (the MSYS rows in both MSYS runtimes). select: off runs every
-# job on every pull request, since release-tier.yml takes a green run at a tree as the proof of its tests. daily.yml
-# holds the long runs and the other architectures. It holds no secret, and its token reads the repository's contents
-# alone.
+# .github/workflows/test.yml: the go-lib preset, written by birdtable/ci tools/callers from this file's
+# earlier jobs. What each job does and every setting: birdtable/ci docs/go-lib.md
 name: test
-
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
   workflow_dispatch:
-
-permissions:
-  contents: read
-
-# One run per ref: a newer push to the same ref cancels the older run.
 concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: true
-
+permissions:
+  contents: read
 jobs:
   ci:
-    uses: birdtable/ci/.github/workflows/go-lib.yml@main
+    uses: birdtable/ci/.github/workflows/go-lib.yml@7edaf14b085603bf34c7c2fd045fd44cfe067d5a # main
     with:
-      select: off
+      select: 'off'
       no-test-packages: '["github.com/birdtable/go-console/cmd/probe", "github.com/birdtable/go-console/internal/bestfit", "github.com/birdtable/go-console/internal/english", "github.com/birdtable/go-console/tools/bestfit"]'
-      # go-console records its deliberate breaks in api/breaks, which apigate in checks reads and api does not.
       api: false
-      # gragas check needs its plugin added and approved first, which the gragas job below does.
-      gragas: off
-
-  # What a push does not run and one system can check for all: the format, the size ceiling, a scan of the tree for
-  # secrets, the marks, the contract index, the API gate, and build and vet for every system. The lint is the gragas
-  # job's, beside this one: as one job the two would run past 6 minutes. Each step runs even where one before it
-  # failed. The history and its tags are fetched, which apigate and the contract check read. go runs at its default
-  # -mod=readonly.
-  checks:
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    env:
-      GOPROXY: https://proxy.golang.org
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
-      - name: fmt
-        if: ${{ !cancelled() }}
-        run: go tool -modfile=tools/task.mod task fmt
-        timeout-minutes: 10
-      - name: size
-        if: ${{ !cancelled() }}
-        run: go tool -modfile=tools/task.mod task size
-        timeout-minutes: 5
-      - name: secrets
-        if: ${{ !cancelled() }}
-        run: go tool -modfile=tools/task.mod task secrets
-        timeout-minutes: 10
-      - name: marks
-        if: ${{ !cancelled() }}
-        run: go tool gate marks
-        timeout-minutes: 5
-      - name: contract
-        if: ${{ !cancelled() }}
-        run: go tool gate contract
-        timeout-minutes: 5
-      - name: apigate
-        if: ${{ !cancelled() }}
-        run: go tool -modfile=tools/task.mod task apigate
-        timeout-minutes: 10
-      - name: vet-systems
-        if: ${{ !cancelled() }}
-        run: go tool -modfile=tools/task.mod task vet-systems
-        timeout-minutes: 15
-      # Saves the cache only on main's dispatch at its own commit; any other run reads it alone.
-      - uses: birdtable/.github/.github/actions/setup-go-lib/save@555e3ef446310518b460e1b35c00c69d382aaaf0
-
-  gragas:
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    env:
-      GOPROXY: https://proxy.golang.org
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # gragas check's counts read main, at GRAGAS_BASE_REF
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
-      - name: lint, linux, darwin and windows
-        id: lint
-        run: |
-          lint=$(CGO_ENABLED=0 go tool -modfile=tools/golangci-lint.mod -n golangci-lint)
-          echo "lint=$lint" >> "$GITHUB_OUTPUT"
-          red=0
-          for os in linux darwin windows; do
-            echo "== lint, GOOS=$os"
-            CGO_ENABLED=0 GOOS=$os "$lint" run --allow-parallel-runners --show-stats ./... || red=1
-          done
-          echo "red=$red" >> "$GITHUB_OUTPUT"
-        timeout-minutes: 20
-      # gragas reads the pinned rulebook from its cache, which fetch fills from the pin's source, and asks
-      # golangci-lint through its plugin, added from gragas's own tree at the pinned tag and approved by
-      # the digest gragas's tools.yaml pins for it.
-      - name: gragas check
-        env:
-          GRAGAS_COMMIT: c2643de52fd6d1d0e2be13d558e92713792b33e7
-          PLUGIN: golangci-lint@1.0.2
-          PLUGIN_DIGEST: sha256:4f4a86c3f0bbe017410d5b7535aeb4f62f3e091b0f32db4d8fed567c00811570
-          LINT: ${{ steps.lint.outputs.lint }}
-        run: |
-          gragas=$(go tool -modfile=tools/gragas.mod -n gragas)
-          src="$RUNNER_TEMP/gragas"
-          git -c advice.detachedHead=false clone --quiet --depth 1 --branch v0.1.0-rc.2 https://github.com/birdtable/gragas.git "$src"
-          if [ "$(git -C "$src" rev-parse HEAD)" != "$GRAGAS_COMMIT" ]; then
-            echo "gragas v0.1.0-rc.2 is not $GRAGAS_COMMIT"; exit 1
-          fi
-          mkdir -p "$HOME/.config/gragas"
-          printf 'version: 1\nprograms:\n  git: %s\ntool-paths:\n  %s:\n    golangci-lint@2.15.0: %s\n' \
-            "$(command -v git)" "$(pwd -P)" "$LINT" > "$HOME/.config/gragas/settings.yaml"
-          cat "$HOME/.config/gragas/settings.yaml"
-          "$gragas" fetch --apply
-          "$gragas" plugin add "$src/plugins/golangci-lint/1.0.2" --apply
-          "$gragas" plugin approve "$PLUGIN" --digest "$PLUGIN_DIGEST" --apply
-          code=0
-          GRAGAS_BASE_REF=origin/main "$gragas" check || code=$?
-          if [ "$code" -ne 0 ]; then echo "gragas check ended $code"; exit 1; fi
-        timeout-minutes: 15
-      - name: the lint's verdict
-        if: ${{ !cancelled() && steps.lint.outputs.red != '' }}
-        env:
-          RED: ${{ steps.lint.outputs.red }}
-        run: |
-          if [ "$RED" != 0 ]; then echo "the lint found what it lists above"; exit 1; fi
-        timeout-minutes: 5
-      # Saves the cache only on main's dispatch at its own commit; any other run reads it alone.
-      - uses: birdtable/.github/.github/actions/setup-go-lib/save@555e3ef446310518b460e1b35c00c69d382aaaf0
-
-  # On Windows, shell.MSYS is proven in both MSYS runtimes on the image, Git for Windows and MSYS2: the step is
-  # red if either bash is missing, since go test only logs a missing MSYS2. It runs the live row, which pastes each
-  # MSYS line into each bash, and the probe, which prints with -v what a native program is given for each word,
-  # bare and behind each assignment, as the run's table.
-  msys:
-    runs-on: windows-latest
-    timeout-minutes: 30
-    env:
-      GOPROXY: https://proxy.golang.org
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
-      - name: MSYS
-        shell: pwsh
-        env:
-          GOCONSOLE_MSYS_PROBE: '1'
-        run: |
-          foreach ($bash in "$env:ProgramFiles\Git\bin\bash.exe", "$env:SystemDrive\msys64\usr\bin\bash.exe") {
-            if (-not (Test-Path -LiteralPath $bash -PathType Leaf)) { Write-Error "no bash at $bash"; exit 1 }
-          }
-          go test ./shell -run '^(TestQuoteMSYSLineGivesAProgramTheArgvInGitBash|TestMSYSProbe)$' -count=1 -v
-          exit $LASTEXITCODE
-        timeout-minutes: 10
-      # Saves the cache only on main's dispatch at its own commit; any other run reads it alone.
-      - uses: birdtable/.github/.github/actions/setup-go-lib/save@555e3ef446310518b460e1b35c00c69d382aaaf0
-
-  # The one check of this workflow that main requires: green only when the shared call and every job beside it are. A
-  # job added above is added to needs, which internal/taskcheck holds.
+      gragas: blocking
+      lint-goos: '["linux", "darwin", "windows"]'
+      # contract, apigate and size read history.
+      fetch-depth: 0
+      build-targets: '["darwin/arm64", "freebsd/amd64", "linux/amd64", "windows/amd64"]'
+      checks-os: '["ubuntu-latest", "windows-latest"]'
+      extra-checks: '[{"task":"ci-checks", "paths":["**"]}, {"task":"ci-msys", "systems":["windows-latest"], "timeout":10, "paths":["**"]}]'
   verdict:
     if: always()
-    needs: [ci, checks, gragas, msys]
+    needs: [ci]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: birdtable/ci/actions/verdict@abee660db6d86480e63d2519a4b0cd3f7f4935eb # main
+      # A commit of birdtable/ci's main, which Dependabot moves on.
+      - uses: birdtable/ci/actions/verdict@077c7642edae75468549a600da9e600842b5730e # main
         with:
           needs: ${{ toJSON(needs) }}

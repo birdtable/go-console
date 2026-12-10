@@ -97,38 +97,37 @@ func TestThePushTierIsTheLeakTierAlone(t *testing.T) {
 	}
 }
 
-// What left the push runs on a pull request: the checks job's steps, the lint of all three systems in the gragas job,
-// and the tests in the call of birdtable/ci's go-lib.yml, every job on every pull request.
+// What left the push runs on a pull request: the checks of task ci-checks, the lint of all three systems in go-lib's
+// gragas job, and the tests, all in the one call of birdtable/ci's go-lib.yml, on every pull request.
 //
 // What it costs when this fails: a check that no push runs any more is run by no job either, and nothing is red.
 func TestWhatLeftThePushRunsOnAPullRequest(t *testing.T) {
 	t.Parallel()
-	workflow := read(t, ".github/workflows/test.yml")
-	checks := block(workflow, "  checks:")
-	if !strings.Contains(checks, "fetch-depth: 0") {
-		t.Error("the checks job does not fetch the history and its tags")
+	call := block(read(t, ".github/workflows/test.yml"), "  ci:")
+	for _, want := range []string{
+		"uses: birdtable/ci/.github/workflows/go-lib.yml@", "select: 'off'", "fetch-depth: 0", "gragas: blocking",
+		`lint-goos: '["linux", "darwin", "windows"]'`, `extra-checks: '[{"task":"ci-checks", "paths":["**"]}`,
+	} {
+		if !strings.Contains(call, want) {
+			t.Errorf("the ci job has no %q", want)
+		}
 	}
+	_, cmds, _ := strings.Cut(block(read(t, "Taskfile.yml"), "  ci-checks:"), "    cmds:\n")
+	if got := commands(cmds); !slices.Equal(got, []string{"- bash .github/ci/ci-checks.sh"}) {
+		t.Errorf("task ci-checks runs %q, want its script alone", got)
+	}
+	script := commands(read(t, ".github/ci/ci-checks.sh"))
 	const task = "go tool -modfile=tools/task.mod task "
 	for _, run := range []string{
 		task + "fmt", task + "size", task + "secrets", "go tool gate marks", "go tool gate contract",
 		task + "apigate", task + "vet-systems",
 	} {
-		step := "        if: ${{ !cancelled() }}\n        run: " + run + "\n"
-		if !strings.Contains(checks, step) {
-			t.Errorf("the checks job has no step that runs %q after a failed one", run)
+		if !slices.ContainsFunc(script, func(l string) bool { return strings.HasPrefix(l, run+` || failed="`) }) {
+			t.Errorf("ci-checks.sh does not run %q and go on to the next check when it fails", run)
 		}
 	}
-	lint := block(workflow, "  gragas:")
-	for _, want := range []string{"for os in linux darwin windows; do", `GOOS=$os "$lint" run`, "the lint's verdict"} {
-		if !strings.Contains(lint, want) {
-			t.Errorf("the gragas job has no %q", want)
-		}
-	}
-	call := block(workflow, "  ci:")
-	for _, want := range []string{"uses: birdtable/ci/.github/workflows/go-lib.yml@main", "select: off"} {
-		if !strings.Contains(call, want) {
-			t.Errorf("the ci job has no %q", want)
-		}
+	if len(script) == 0 || !strings.Contains(script[len(script)-1], "exit 1") {
+		t.Error("ci-checks.sh does not end red when a check failed")
 	}
 }
 

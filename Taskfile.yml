@@ -153,3 +153,19 @@ tasks:
     cmds:
       - cmd: go tool gate tier release fmt build vet secrets vet-systems lint test tidy size:9416 apigate marks contract verify help-pty
         timeout: 30m
+
+  # The jobs birdtable/ci tools/callers moved out of the workflows, each run by go-lib's extra-checks.
+  ci-checks:
+    desc: 'test.yml''s checks job, as birdtable/ci tools/callers moved it'
+    env:
+      GOPROXY: 'https://proxy.golang.org'
+    cmds:
+      - bash .github/ci/ci-checks.sh
+
+  ci-msys:
+    desc: 'test.yml''s msys job, as birdtable/ci tools/callers moved it'
+    env:
+      GOPROXY: 'https://proxy.golang.org'
+      GOCONSOLE_MSYS_PROBE: '1'
+    cmds:
+      - bash .github/ci/ci-msys.sh
