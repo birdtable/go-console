@@ -62,8 +62,12 @@ func TestACutPickCountsTheChoicesOutOfViewAtATerminal(t *testing.T) {
 					t.Fatal(err)
 				}
 				t.Cleanup(p.Close)
-				quiet := func(s string, idle time.Duration) bool {
-					return strings.Contains(s, "Which?") && idle >= 200*time.Millisecond
+				// quiet is a screen at rest: 200 ms with no output when it holds the count line, and a full second when
+				// it does not, so a slow runner stalled between two writes of a frame is not read as a frame without it.
+				quiet := func(count string) func(string, time.Duration) bool {
+					return func(s string, idle time.Duration) bool {
+						return strings.Contains(s, "Which?") && (idle >= 200*time.Millisecond && strings.Contains(s, count) || idle >= time.Second)
+					}
 				}
 				if c.twice {
 					if _, ok := p.WaitFor(20*time.Second, func(s string, idle time.Duration) bool {
@@ -73,7 +77,7 @@ func TestACutPickCountsTheChoicesOutOfViewAtATerminal(t *testing.T) {
 					}
 					_ = p.Send("\r")
 				}
-				first, ok := p.WaitFor(20*time.Second, quiet)
+				first, ok := p.WaitFor(20*time.Second, quiet("more below"))
 				if !ok {
 					t.Fatalf("the menu was not drawn, and quiet, in 20 s:\n%s", p.Screen())
 				}
@@ -86,7 +90,7 @@ func TestACutPickCountsTheChoicesOutOfViewAtATerminal(t *testing.T) {
 				}
 				_ = p.Send(strings.Repeat("\x1b[B", 27))
 				last, ok := p.WaitFor(20*time.Second, func(s string, idle time.Duration) bool {
-					return quiet(s, idle) && strings.Contains(s, "> name27")
+					return quiet("more above")(s, idle) && strings.Contains(s, "> name27")
 				})
 				if !ok {
 					t.Fatalf("27 presses of down did not reach the last choice:\n%s", p.Screen())
