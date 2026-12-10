@@ -50,7 +50,7 @@ func (f *replyFilter) Read(p []byte) (int, error) {
 		}
 	}
 	if len(f.out) == 0 {
-		return 0, f.err //nolint:wrapcheck // io.Reader's contract: callers compare io.EOF by ==, so a wrapped one ends no read loop
+		return 0, f.err // as the source gave it: io.Reader's callers compare io.EOF by ==
 	}
 	n := copy(p, f.out)
 	f.out = f.out[n:]
