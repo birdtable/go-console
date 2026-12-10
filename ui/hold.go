@@ -27,6 +27,9 @@ type termHold struct {
 // run of the command a menu picked, so a program that picks with Session.Pick and runs the pick
 // itself calls it around that run.
 func (s *Session) HoldTerminal(run func() error) error {
+	if s != nil {
+		return run()
+	}
 	in := s.inR()
 	f, ok := in.(fder)
 	if !s.CanAsk() || !ok || !isTerminal(in) {
