@@ -15,6 +15,7 @@ import (
 
 // runKept runs f as huh's Run does, with its last screen left in place. A plain form is huh's own.
 func (s *Session) runKept(f *huh.Form) error {
+	defer s.lendTerminal()() // a question takes the terminal as found, and a hold takes it back after
 	if s.Accessible() {
 		return f.Run()
 	}

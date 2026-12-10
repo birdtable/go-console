@@ -72,11 +72,11 @@ tasks:
 
   size:
     silent: true
-    desc: print the non-test Go lines of the module, and fail above the ceiling of 9416
+    desc: print the non-test Go lines of the module, and fail above the ceiling of 9651
     cmds:
       # The measure and its exclusions are tools/gate's: every *.go file git knows that is not
       # *_test.go, outside tools/, ui/testdata and uitest/golden.
-      - cmd: go tool gate size 9416
+      - cmd: go tool gate size 9651
         timeout: 2m
 
   api:
@@ -163,7 +163,7 @@ tasks:
   release:
     desc: "every check and test, the module graph verified, and the pty help bound, by hand (CI splits these over test.yml and daily.yml; release-tier.yml reads the verdict)"
     cmds:
-      - cmd: go tool gate tier release fmt build vet secrets vet-systems lint test tidy size:9416 apigate marks contract verify help-pty
+      - cmd: go tool gate tier release fmt build vet secrets vet-systems lint test tidy size:9651 apigate marks contract verify help-pty
         timeout: 30m
 
   # The jobs birdtable/ci tools/callers moved out of the workflows, each run by go-lib's extra-checks.

@@ -170,9 +170,13 @@ func (s *Session) Pick(title string, choices []Choice, flag string) (string, boo
 }
 
 // The list filters from the first key, and huh draws its filter prompt where a select's
-// title goes, so the title is never on the screen. The question is also the first line of the
-// description, which is drawn above the rows whether or not a filter is typed, and which huh's
-// accessible mode does not print, so the question is shown once there too.
+// title goes, so the title is never on the screen while the field is focused. The question is also
+// the first line of the description, which is drawn above the rows whether or not a filter is typed,
+// and which huh's accessible mode does not print, so the question is shown once there too.
+//
+// Answered, the field blurs and huh draws the title in the slot the filter prompt had, above the
+// description, so the question would be on the screen twice, in the frame that stays. The blurred
+// title is drawn as nothing, which leaves its row blank and the frame as high as it was.
 func pickField(st stream, m Messages, title string, choices []Choice, flag string, got *string) huh.Field {
 	sel := huh.NewSelect[string]().
 		Title(title).
@@ -180,7 +184,17 @@ func pickField(st stream, m Messages, title string, choices []Choice, flag strin
 		Options(pickOptions(st, choices)...).
 		Filtering(true).
 		Value(got)
+	sel.WithTheme(titleOnce(theme(st))) // the field's own theme wins over the form's
 	return fitList(sel, choices, true, func(h int) { sel.Height(h) })
+}
+
+// titleOnce is t with the title of a blurred field drawn as nothing.
+func titleOnce(t huh.Theme) huh.Theme {
+	return huh.ThemeFunc(func(dark bool) *huh.Styles {
+		s := t.Theme(dark)
+		s.Blurred.Title = s.Blurred.Title.Transform(func(string) string { return "" })
+		return s
+	})
 }
 
 func flagNote(m Messages, flag string) string {

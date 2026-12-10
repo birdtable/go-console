@@ -45,17 +45,19 @@ func main() {
 				{Label: "Make noise", Blurb: "run it loudly", Value: "--loud"},
 				{Label: "Stay quiet", Blurb: "run it", Value: "--folder=here"},
 			}, "--pick")
-			return strings.Fields(v), ok
+			return strings.Fields(os.Getenv("PTYPROG_ARGS") + " " + v), ok
 		}))
 	}
 	if os.Getenv("PTYPROG") == "ask" {
 		opts = append(opts, ui.WithMenu(askMenu))
 	}
-	os.Exit(ui.Main(context.Background(), func(*ui.Session) *cobra.Command {
+	before := sttyState()
+	code := ui.Main(context.Background(), func(run *ui.Session) *cobra.Command {
 		root := &cobra.Command{Use: "tool", Short: "does a thing for the folder it is run in, and says what it changed"}
 		root.Flags().Bool("loud", false, "make noise about every file the run reads or writes, one line each")
 		root.Flags().String("folder", "", "the folder to work in, when it is not the one the run starts in")
 		root.Run = func(c *cobra.Command, _ []string) {
+			runPicked(run)
 			loud, _ := c.Flags().GetBool("loud")
 			fmt.Printf("ran loud=%v\n", loud)
 		}
@@ -66,5 +68,9 @@ func main() {
 			root.AddCommand(&cobra.Command{Use: "go", Short: "goes", GroupID: "own", Run: func(*cobra.Command, []string) {}})
 		}
 		return root
-	}, brand, opts...))
+	}, brand, opts...)
+	if os.Getenv("PTYPROG_RUN") != "" {
+		fmt.Printf("mode-same:%v\n", sttyState() == before)
+	}
+	os.Exit(code)
 }

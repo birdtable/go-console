@@ -86,6 +86,10 @@ type Session struct {
 	// only the lines of the session it was given.
 	captured atomic.Pointer[captureTo]
 
+	// grip is the terminal HoldTerminal has taken, nil when none; holdMu guards it.
+	holdMu sync.Mutex
+	grip   *termHold
+
 	// out, errOut and in are the session's streams (Out, Err, In); nil is the
 	// process's, read when written to (detect.go).
 	out, errOut io.Writer

@@ -48,10 +48,17 @@ func menuMain(ctx context.Context, m bareRun) int {
 	}
 	fresh := m.newRoot(m.run)
 	fresh.SetArgs(argv)
-	code := codeOf(m.run, Execute(ctx, fresh, m.run, m.brand, m.opts...))
+	var code int
+	_ = m.run.HoldTerminal(func() error {
+		code = codeOf(m.run, Execute(ctx, fresh, m.run, m.brand, m.opts...))
+		return nil
+	})
 	if code == 0 {
 		if again := m.run.offerApply(); again != nil {
-			return applyAgain(ctx, again, m.newRoot, m.brand, m.set, m.opts)
+			_ = m.run.HoldTerminal(func() error {
+				code = applyAgain(ctx, again, m.newRoot, m.brand, m.set, m.opts)
+				return nil
+			})
 		}
 	}
 	return code

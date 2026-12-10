@@ -1,0 +1,3 @@
+kind: Added
+body: 'ui: Session.HoldTerminal(run) turns input echo off and drops typed-ahead input around a run the program does itself, and gives back the mode it found; a question asked inside it takes the terminal as found. Main holds the terminal this way around the command a menu picked.'
+time: 2026-12-10T13:00:00.000000+00:00
