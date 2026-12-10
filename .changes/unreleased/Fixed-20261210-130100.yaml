@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'ui: an answered Pick leaves its question on the screen once, and keys typed while the command a menu picked runs are no longer echoed into its output.'
-time: 2026-12-10T13:01:00.000000+00:00
