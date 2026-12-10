@@ -2,7 +2,11 @@
 
 package ui
 
-import "golang.org/x/sys/unix"
+import (
+	"fmt"
+
+	"golang.org/x/sys/unix" //nolint:depguard // the terminal mode is read and set where the system keeps it; no platform library holds a tty hold (arch.ports.24)
+)
 
 // holdState is the termios the terminal was found in.
 type holdState struct {
@@ -15,7 +19,7 @@ func takeHold(fd uintptr) (holdState, error) {
 	s := holdState{fd: int(fd)}
 	t, err := unix.IoctlGetTermios(s.fd, ioctlGetTermios)
 	if err != nil {
-		return s, err
+		return s, fmt.Errorf("ui: read the terminal mode: %w", err)
 	}
 	s.found = *t
 	if err := s.mute(); err != nil {
@@ -29,16 +33,20 @@ func takeHold(fd uintptr) (holdState, error) {
 func (s holdState) mute() error {
 	t, err := unix.IoctlGetTermios(s.fd, ioctlGetTermios)
 	if err != nil {
-		return err
+		return fmt.Errorf("ui: read the terminal mode: %w", err)
 	}
 	t.Lflag &^= unix.ECHO
-	return unix.IoctlSetTermios(s.fd, ioctlSetTermios, t)
+	if err := unix.IoctlSetTermios(s.fd, ioctlSetTermios, t); err != nil {
+		return fmt.Errorf("ui: turn the terminal's echo off: %w", err)
+	}
+	return nil
 }
 
-// restore puts back the mode the terminal was found in.
+// restore puts back the mode the terminal was found in. It is best effort: it runs as a run ends,
+// where there is nobody to tell.
 func (s holdState) restore() {
 	found := s.found
-	_ = unix.IoctlSetTermios(s.fd, ioctlSetTermios, &found)
+	_ = unix.IoctlSetTermios(s.fd, ioctlSetTermios, &found) //nolint:errcheck // best effort, as the run ends
 }
 
 // flush drops the input that was typed and not read.

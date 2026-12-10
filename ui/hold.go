@@ -78,8 +78,7 @@ func (s *Session) lendTerminal() (takeBack func()) {
 		defer h.mu.Unlock()
 		if !h.taken {
 			h.state.flush()
-			h.state.mute()
-			h.taken = true
+			h.taken = h.state.mute() == nil // a hold that cannot be retaken leaves the terminal as found
 		}
 	}
 }
