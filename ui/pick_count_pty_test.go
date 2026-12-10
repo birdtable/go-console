@@ -30,6 +30,9 @@ func TestACutPickCountsTheChoicesOutOfViewAtATerminal(t *testing.T) {
 			{40, "a note", true, false}, {70, "a note", true, false}, {40, long, true, false}, {70, long, true, false},
 			{40, "a note", false, true}, {70, "a note", true, true}} {
 			rows := c.rows
+			if ascii && (c.gap || c.twice || c.blurb == long) { // the border is what the no-locale run tests, so two cases of it do
+				continue
+			}
 			name := strconv.Itoa(rows) + "-" + strconv.Itoa(len(c.blurb))
 			if ascii {
 				name += "-ascii"

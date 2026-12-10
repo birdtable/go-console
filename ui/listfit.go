@@ -187,7 +187,7 @@ func (f *fitting) filterText(plain [][]rune) string {
 	if len(plain) == 0 {
 		return ""
 	}
-	s := strings.TrimLeft(string(plain[0]), "┃│▌ ")
+	s := strings.TrimLeft(string(plain[0]), "┃│▌| ")
 	if rest, ok := strings.CutPrefix(s, "/"); ok {
 		return strings.ToLower(strings.TrimRight(rest, " "))
 	}
