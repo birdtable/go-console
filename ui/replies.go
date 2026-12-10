@@ -29,7 +29,7 @@ func (f *replyFilter) Read(p []byte) (int, error) {
 			f.out = append(f.out, f.held...) // what ends the input is not a reply
 			f.held = f.held[:0]
 			if len(f.out) == 0 {
-				return 0, err
+				return 0, err //nolint:wrapcheck // io.Reader's contract: callers compare io.EOF by ==, so a wrapped one ends no read loop
 			}
 		}
 	}
