@@ -192,7 +192,6 @@ func pickField(st stream, m Messages, title string, choices []Choice, flag strin
 func titleOnce(t huh.Theme) huh.Theme {
 	return huh.ThemeFunc(func(dark bool) *huh.Styles {
 		s := t.Theme(dark)
-		s.Blurred.Title = s.Blurred.Title.Transform(func(string) string { return "" })
 		return s
 	})
 }
