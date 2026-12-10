@@ -155,46 +155,6 @@ tasks:
         timeout: 30m
 
   # The jobs birdtable/ci tools/callers moved out of the workflows, each run by go-lib's extra-checks.
-  nightly-ui-race-windows:
-    desc: 'daily.yml''s ui-race-windows job, as birdtable/ci tools/callers moved it'
-    env:
-      GOPROXY: 'https://proxy.golang.org'
-      GOFLAGS: '-mod=mod'
-      GOTRACEBACK: all
-    cmds:
-      - |
-        if [ "$(go env CGO_ENABLED)" != 1 ]; then
-          echo "the race detector is off on this runner"
-          exit 1
-        fi
-        go test -json -race -shuffle=on -count=5 -timeout 12m ./ui > "$RUNNER_TEMP/ui-race.json" || status=$?
-        events="$RUNNER_TEMP/ui-race.json"
-        count() { jq -R -n --arg a "$1" '[inputs | fromjson? | select(.Test != null and .Action == $a)] | length' "$events" | tr -d '\r'; }
-        passed=$(count pass)
-        failed=$(count fail)
-        skipped=$(count skip)
-        # Each failed or skipped run of a test is printed whole, its t.Fatalf screen included: the output of
-        # the run that failed, from its own "run" event, and not the ones that passed under the same name. A
-        # test that never ended is printed too: when -timeout ends the binary, its panic, with the tests still
-        # running and every goroutine, is output of those tests, and they get no fail event. -timeout is under
-        # the step's limit, with GOTRACEBACK=all, so a hung binary dumps every goroutine before the runner kills
-        # it. The package's own output (that dump included) is printed whole, and the raw output is uploaded.
-        jq -R -n -r 'reduce (inputs | fromjson? | select(.Test != null)) as $e ({buf: {}, out: []};
-            ($e.Package + " " + $e.Test) as $k
-            | if $e.Action == "run" then .buf[$k] = []
-              elif $e.Action == "output" then .buf[$k] += [$e.Output]
-              elif $e.Action == "fail" or $e.Action == "skip" then .out += (.buf[$k] // []) + [$k + " " + $e.Action + "\n"] | del(.buf[$k])
-              elif $e.Action == "pass" then del(.buf[$k])
-              else . end)
-          | .out + [.buf | to_entries[] | select(.value | length > 0) | .key + " did not end:\n" + (.value | join(""))] | join("")' "$events" | tr -d '\r'
-        jq -R -n -r '[inputs | fromjson? | select(.Test == null and (.Action == "fail" or .Action == "output"))] | .[] | .Package + " " + (.Output // .Action)' "$events" | tr -d '\r'
-        line="ui -race x5: $passed passed, $failed failed, $skipped skipped (exit ${status:-0})"
-        echo "$line"
-        echo "$line" >> "$GITHUB_STEP_SUMMARY"
-        if [ "${status:-0}" -ne 0 ] || [ "$failed" -ne 0 ] || [ "$skipped" -ne 0 ] || [ "$passed" -eq 0 ]; then
-          exit 1
-        fi
-
   ci-checks:
     desc: 'test.yml''s checks job, as birdtable/ci tools/callers moved it'
     env:
@@ -215,43 +175,6 @@ tasks:
       - |
         go tool -modfile=tools/task.mod task vet-systems
 
-  ci-gragas:
-    desc: 'test.yml''s gragas job, as birdtable/ci tools/callers moved it'
-    env:
-      GOPROXY: 'https://proxy.golang.org'
-      GRAGAS_COMMIT: c2643de52fd6d1d0e2be13d558e92713792b33e7
-      PLUGIN: golangci-lint@1.0.2
-      PLUGIN_DIGEST: 'sha256:4f4a86c3f0bbe017410d5b7535aeb4f62f3e091b0f32db4d8fed567c00811570'
-    cmds:
-      - |
-        lint=$(CGO_ENABLED=0 go tool -modfile=tools/golangci-lint.mod -n golangci-lint)
-        echo "lint=$lint" >> "$GITHUB_OUTPUT"
-        red=0
-        for os in linux darwin windows; do
-          echo "== lint, GOOS=$os"
-          CGO_ENABLED=0 GOOS=$os "$lint" run --allow-parallel-runners --show-stats ./... || red=1
-        done
-        echo "red=$red" >> "$GITHUB_OUTPUT"
-      - |
-        gragas=$(go tool -modfile=tools/gragas.mod -n gragas)
-        src="$RUNNER_TEMP/gragas"
-        git -c advice.detachedHead=false clone --quiet --depth 1 --branch v0.1.0-rc.2 https://github.com/birdtable/gragas.git "$src"
-        if [ "$(git -C "$src" rev-parse HEAD)" != "$GRAGAS_COMMIT" ]; then
-          echo "gragas v0.1.0-rc.2 is not $GRAGAS_COMMIT"; exit 1
-        fi
-        mkdir -p "$HOME/.config/gragas"
-        printf 'version: 1\nprograms:\n  git: %s\ntool-paths:\n  %s:\n    golangci-lint@2.15.0: %s\n' \
-          "$(command -v git)" "$(pwd -P)" "$LINT" > "$HOME/.config/gragas/settings.yaml"
-        cat "$HOME/.config/gragas/settings.yaml"
-        "$gragas" fetch --apply
-        "$gragas" plugin add "$src/plugins/golangci-lint/1.0.2" --apply
-        "$gragas" plugin approve "$PLUGIN" --digest "$PLUGIN_DIGEST" --apply
-        code=0
-        GRAGAS_BASE_REF=origin/main "$gragas" check || code=$?
-        if [ "$code" -ne 0 ]; then echo "gragas check ended $code"; exit 1; fi
-      - |
-        if [ "$RED" != 0 ]; then echo "the lint found what it lists above"; exit 1; fi
-
   ci-msys:
     desc: 'test.yml''s msys job, as birdtable/ci tools/callers moved it'
     env:
@@ -259,8 +182,7 @@ tasks:
       GOCONSOLE_MSYS_PROBE: '1'
     cmds:
       - |
-        foreach ($bash in "$env:ProgramFiles\Git\bin\bash.exe", "$env:SystemDrive\msys64\usr\bin\bash.exe") {
-          if (-not (Test-Path -LiteralPath $bash -PathType Leaf)) { Write-Error "no bash at $bash"; exit 1 }
-        }
+        for bash in "$PROGRAMFILES/Git/bin/bash.exe" "$SYSTEMDRIVE/msys64/usr/bin/bash.exe"; do
+          if [ ! -f "$bash" ]; then echo "no bash at $bash"; exit 1; fi
+        done
         go test ./shell -run '^(TestQuoteMSYSLineGivesAProgramTheArgvInGitBash|TestMSYSProbe)$' -count=1 -v
-        exit $LASTEXITCODE

@@ -17,10 +17,13 @@ jobs:
       select: 'off'
       no-test-packages: '["github.com/birdtable/go-console/cmd/probe", "github.com/birdtable/go-console/internal/bestfit", "github.com/birdtable/go-console/internal/english", "github.com/birdtable/go-console/tools/bestfit"]'
       api: false
-      gragas: 'off'
+      gragas: blocking
+      lint-goos: '["linux", "darwin", "windows"]'
+      # contract, apigate and size read history.
+      fetch-depth: 0
       build-targets: '["darwin/arm64", "freebsd/amd64", "linux/amd64", "windows/amd64"]'
       checks-os: '["ubuntu-latest", "windows-latest"]'
-      extra-checks: '["ci-checks", "ci-gragas", {"task":"ci-msys","systems":["windows-latest"],"timeout":30}]'
+      extra-checks: '["ci-checks", {"task":"ci-msys","systems":["windows-latest"],"timeout":10}]'
   verdict:
     if: always()
     needs: [ci]
