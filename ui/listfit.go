@@ -187,7 +187,7 @@ func (f *fitting) filterText(plain [][]rune) string {
 	if len(plain) == 0 {
 		return ""
 	}
-	s := strings.TrimLeft(string(plain[0]), "┃│▌ ")
+	s := strings.TrimLeft(string(plain[0]), "┃│▌| ")
 	if rest, ok := strings.CutPrefix(s, "/"); ok {
 		return strings.ToLower(strings.TrimRight(rest, " "))
 	}
@@ -195,10 +195,10 @@ func (f *fitting) filterText(plain [][]rune) string {
 }
 
 // isBorder is whether r holds only what stands left of a field's text: spaces
-// and the bar of its border.
+// and the bar of its border, a "|" where the terminal does not draw UTF-8.
 func isBorder(r []rune) bool {
 	for _, c := range r {
-		if c != ' ' && c != '┃' && c != '│' && c != '▌' {
+		if c != ' ' && c != '┃' && c != '│' && c != '▌' && c != '|' {
 			return false
 		}
 	}

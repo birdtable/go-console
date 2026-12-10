@@ -25,9 +25,19 @@ func namedChoices(n int) []Choice {
 // there, so they cannot be picked.
 func TestACutPickCountsTheChoicesOutOfView(t *testing.T) {
 	t.Parallel()
+	for _, st := range []stream{{}, {ascii: true}} { // ascii: no UTF-8, so the border of the field is a "|"
+		t.Run(fmt.Sprintf("ascii=%v", st.ascii), func(t *testing.T) {
+			t.Parallel()
+			cutPickCounts(t, st)
+		})
+	}
+}
+
+func cutPickCounts(t *testing.T, st stream) {
+	t.Helper()
 	const n = 28
 	var got string
-	f := huh.NewForm(huh.NewGroup(pickField(stream{}, houseMessages(), "Which?", namedChoices(n), "--k", &got)))
+	f := huh.NewForm(huh.NewGroup(pickField(st, houseMessages(), "Which?", namedChoices(n), "--k", &got))).WithTheme(theme(st))
 	s := uitest.FormScreen(f)
 
 	first := uitest.Run(s, 60, 40).Frame
@@ -73,11 +83,16 @@ func TestAPickThatFitsHasNoCount(t *testing.T) {
 // counts those it matches.
 func TestTheCountFollowsTheFilter(t *testing.T) {
 	t.Parallel()
-	var got string
-	f := huh.NewForm(huh.NewGroup(pickField(stream{}, houseMessages(), "Which?", namedChoices(28), "--k", &got)))
-	s := uitest.FormScreen(f)
-	if frame := uitest.Run(s, 60, 40, "n", "a", "m", "e", "2").Frame; strings.Contains(frame, "more below") {
-		t.Errorf("name2 matches 8 choices, which all show, and the frame counts some out of view:\n%s", frame)
+	for _, st := range []stream{{}, {ascii: true}} { // ascii: the border, and so the filter line, starts with a "|"
+		t.Run(fmt.Sprintf("ascii=%v", st.ascii), func(t *testing.T) {
+			t.Parallel()
+			var got string
+			f := huh.NewForm(huh.NewGroup(pickField(st, houseMessages(), "Which?", namedChoices(28), "--k", &got))).WithTheme(theme(st))
+			frame := uitest.Run(uitest.FormScreen(f), 60, 40, "n", "a", "m", "e", "2").Frame
+			if strings.Contains(frame, "more below") || strings.Contains(frame, "more above") {
+				t.Errorf("name2 matches 8 choices, which all show, and the frame counts some out of view:\n%s", frame)
+			}
+		})
 	}
 }
 
