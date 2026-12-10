@@ -23,7 +23,7 @@ jobs:
       fetch-depth: 0
       build-targets: '["darwin/arm64", "freebsd/amd64", "linux/amd64", "windows/amd64"]'
       checks-os: '["ubuntu-latest", "windows-latest"]'
-      extra-checks: '["ci-checks", {"task":"ci-msys","systems":["windows-latest"],"timeout":10}]'
+      extra-checks: '[{"task":"ci-checks", "paths":["**"]}, {"task":"ci-msys", "systems":["windows-latest"], "timeout":10, "paths":["**"]}]'
   verdict:
     if: always()
     needs: [ci]
