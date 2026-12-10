@@ -34,3 +34,4 @@ jobs:
       - uses: birdtable/ci/actions/verdict@077c7642edae75468549a600da9e600842b5730e # main
         with:
           needs: ${{ toJSON(needs) }}
+          proof: true
