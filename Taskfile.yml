@@ -102,14 +102,12 @@ tasks:
         timeout: 5m
 
   changelog:
-    internal: true
     desc: the tree is batched (no entry waits, CHANGELOG.md holds the last version); release-tier runs it
     cmds:
       - cmd: go tool gate changelog
         timeout: 5m
 
   notices:
-    internal: true
     desc: LICENSE and NOTICE are not empty; release-tier runs it
     cmds:
       - cmd: go tool gate notices

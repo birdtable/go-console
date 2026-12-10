@@ -25,7 +25,7 @@ func changelog(ctx context.Context, stdout, stderr io.Writer) int {
 		return fail(stderr, fmt.Sprintf("changelog: changie latest: %v", err))
 	}
 	version := strings.TrimSpace(out)
-	notes, err := os.ReadFile(filepath.Join(".changes", version+".md"))
+	notes, err := os.ReadFile(filepath.Join(".changes", version+".md")) //nolint:gosec // G304: the repository's own .changes, named by changie
 	if err != nil {
 		return fail(stderr, "changelog: "+err.Error())
 	}
@@ -43,7 +43,7 @@ func changelog(ctx context.Context, stdout, stderr io.Writer) int {
 
 // hasLine is whether text holds line as a whole line.
 func hasLine(text, line string) bool {
-	for _, l := range strings.Split(text, "\n") {
+	for l := range strings.SplitSeq(text, "\n") {
 		if strings.TrimRight(l, "\r") == line {
 			return true
 		}
