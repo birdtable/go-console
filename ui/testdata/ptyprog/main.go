@@ -50,6 +50,11 @@ func main() {
 	}
 	if os.Getenv("PTYPROG") == "longmenu" {
 		opts = append(opts, ui.WithMenu(longMenu))
+		if os.Getenv("PTYPROG_THEME") != "" {
+			th := ui.Contrast()
+			th.Muted = ui.Colour{Light: "#6b7078", Dark: "#8b9099"}
+			opts = append(opts, ui.WithSession(ui.WithTheme(th)))
+		}
 	}
 	if os.Getenv("PTYPROG") == "ask" {
 		opts = append(opts, ui.WithMenu(askMenu))

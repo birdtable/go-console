@@ -23,9 +23,20 @@ func TestACutPickCountsTheChoicesOutOfViewAtATerminal(t *testing.T) {
 	for _, c := range []struct {
 		rows  int
 		blurb string
-	}{{40, "a note"}, {70, "a note"}, {40, long}, {70, long}} {
+		gap   bool
+		twice bool
+	}{{40, "a note", false, false}, {70, "a note", false, false}, {40, long, false, false}, {70, long, false, false},
+		{40, "a note", true, false}, {70, "a note", true, false}, {40, long, true, false}, {70, long, true, false},
+		{40, "a note", false, true}, {70, "a note", true, true}} {
 		rows := c.rows
-		t.Run(strconv.Itoa(rows)+"-"+strconv.Itoa(len(c.blurb)), func(t *testing.T) {
+		name := strconv.Itoa(rows) + "-" + strconv.Itoa(len(c.blurb))
+		if c.gap {
+			name += "-gaps"
+		}
+		if c.twice {
+			name += "-twice"
+		}
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			exe, err := ptyProgram()
 			if err != nil {
@@ -33,6 +44,12 @@ func TestACutPickCountsTheChoicesOutOfViewAtATerminal(t *testing.T) {
 			}
 			cmd := exec.CommandContext(t.Context(), exe)
 			cmd.Env = []string{"TERM=xterm-256color", "LANG=C.UTF-8", "PTYPROG=longmenu", "PTYPROG_BLURB=" + c.blurb}
+			if c.twice {
+				cmd.Env = append(cmd.Env, "PTYPROG_TWICE=1")
+			}
+			if c.gap {
+				cmd.Env = append(cmd.Env, "PTYPROG_GAP=1", "PTYPROG_THEME=contrast")
+			}
 			p, err := uitest.StartPty(t.Context(), cmd, 80, rows, false)
 			if err != nil {
 				t.Fatal(err)
@@ -40,6 +57,14 @@ func TestACutPickCountsTheChoicesOutOfViewAtATerminal(t *testing.T) {
 			t.Cleanup(p.Close)
 			quiet := func(s string, idle time.Duration) bool {
 				return strings.Contains(s, "Which?") && idle >= 200*time.Millisecond
+			}
+			if c.twice {
+				if _, ok := p.WaitFor(20*time.Second, func(s string, idle time.Duration) bool {
+					return strings.Contains(s, "First?") && idle >= 200*time.Millisecond
+				}); !ok {
+					t.Fatalf("the first menu was not drawn, and quiet, in 20 s:\n%s", p.Screen())
+				}
+				_ = p.Send("\r")
 			}
 			first, ok := p.WaitFor(20*time.Second, quiet)
 			if !ok {
