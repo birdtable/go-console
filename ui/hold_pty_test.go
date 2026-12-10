@@ -93,3 +93,22 @@ func TestAReplyToAQueryAfterAQuestionOpensIsNotTyped(t *testing.T) {
 		t.Errorf("the answer holds more than the 3 bytes typed:\n%s", got)
 	}
 }
+
+// A password asked as a plain line, through Session.Ask, is read with the echo off at a terminal.
+//
+// What it costs when this fails: a form with a password Input, asked with --accessible, ends the usage
+// refusal ("password asking needs a tty") where it used to read the password.
+func TestAPasswordAskedAsAPlainLineIsReadWithoutEcho(t *testing.T) {
+	t.Parallel()
+	got, _, code := menuAt(t, 100, holdEnv("askpw", "PTYPROG_ARGS=--accessible"),
+		typed{"\r", "Password?"}, typed{"hunter2\n", "pw-len="})
+	if code != 0 {
+		t.Fatalf("code %d, screen %q", code, got)
+	}
+	if !strings.Contains(got, "pw-len=7") {
+		t.Errorf("the password was not read:\n%s", got)
+	}
+	if strings.Contains(got, "hunter2") {
+		t.Errorf("the password was echoed:\n%s", got)
+	}
+}
