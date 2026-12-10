@@ -76,3 +76,20 @@ func TestAQuestionInAHeldRunEchoesItsAnswer(t *testing.T) {
 		t.Errorf("the terminal's mode after Main is not the one before it:\n%s", got)
 	}
 }
+
+// The terminal's answer to a query the menu sent, delivered after a question opened inside a held run, is
+// not part of the answer typed to it: the answer is what was typed, and nothing the terminal said.
+//
+// What it costs when this fails: a form asked while a command runs takes ESC [ ? 2027 ; 0 $ y into its
+// answer, a name that is 14 bytes long when three were typed.
+func TestAReplyToAQueryAfterAQuestionOpensIsNotTyped(t *testing.T) {
+	t.Parallel()
+	got, _, code := menuAt(t, 100, holdEnv("ask", "PTYPROG_ARGS=--accessible"),
+		typed{"\r", "Name?"}, typed{send: "\x1b[?2027;0$y"}, typed{"abc\n", "asked"}, typed{"\n", "mode-same:"})
+	if code != 0 {
+		t.Fatalf("code %d, screen %q", code, got)
+	}
+	if !strings.Contains(got, "name-len=3") {
+		t.Errorf("the answer holds more than the 3 bytes typed:\n%s", got)
+	}
+}
