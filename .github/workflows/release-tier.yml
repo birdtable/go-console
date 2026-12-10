@@ -24,4 +24,4 @@ jobs:
       os-proof-paths: '[".github/workflows/daily.yml"]'
       build-targets: '["darwin/amd64", "darwin/arm64", "freebsd/amd64", "linux/amd64", "linux/arm64", "windows/amd64", "windows/arm64"]'
       api: 'true'
-      extra-checks: '[{"task":"tidy"}, {"task":"verify"}]'
+      extra-checks: '[{"task":"tidy"}, {"task":"verify"}, {"task":"changelog"}, {"task":"notices"}]'

@@ -101,6 +101,20 @@ tasks:
       - cmd: go tool gate marks
         timeout: 5m
 
+  changelog:
+    internal: true
+    desc: the tree is batched (no entry waits, CHANGELOG.md holds the last version); release-tier runs it
+    cmds:
+      - cmd: go tool gate changelog
+        timeout: 5m
+
+  notices:
+    internal: true
+    desc: LICENSE and NOTICE are not empty; release-tier runs it
+    cmds:
+      - cmd: go tool gate notices
+        timeout: 1m
+
   contract:
     internal: true
     desc: api/contract.txt has every line the last tag's had, or the line is listed in api/breaks/<tag>.contract.txt
