@@ -2,6 +2,19 @@
 
 What each release of go-console changed.
 
+## v0.24.2 (2026-12-10)
+
+v0.24.2 fixes one thing in a question asked as plain lines. No exported name is added, removed or moved since v0.24.1, no dependency moves, and no output or stored format changes beyond the fix.
+
+### Fixed
+- **ui:** a terminal's reply to a query `ui` sent, such as `ESC [ ? 2027 ; 0 $ y`, is no longer typed into the answer of a question asked as plain lines (`--accessible`, `--plain`), whether the reply arrives before the question opens or after, inside `Session.HoldTerminal` or not. The reply is read by its shape and dropped whole, however the reads split it, with no wait. In v0.24.1 a form asked in a held run took the reply into its answer: a name of 3 typed bytes read 14.
+
+Names added, removed or moved since v0.24.1: none.
+
+Size: the non-test Go lines are 9920, at the ceiling of 9920, where v0.24.1 had 9837: 83 more, for the reader that drops the replies.
+
+Where the checks ran: Linux, macOS and Windows in CI on the last pull request, and the release tier at the tag; the run ids are in Tag check: The proved runs.
+
 ## v0.24.1 (2026-12-10)
 
 v0.24.1 fixes one thing in a menu at a terminal. No exported name is added, removed or moved since v0.24.0, no dependency moves, and no output or stored format changes beyond the fix.
