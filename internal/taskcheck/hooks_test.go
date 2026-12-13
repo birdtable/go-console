@@ -1,12 +1,30 @@
 package taskcheck
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"slices"
 	"testing"
 )
 
-// hooks/ holds pre-push, the one hook task hooks arms a clone with, and pre-push-tier, which it runs and git does not.
+// shimSum is the sha256 of the shim of the hatch that tools/hatch.mod pins (v0.19.3), what `hatch hook shim` prints.
+// The shim runs the pinned hatch itself, so what a push checks changes by moving the pin; moving it to a hatch whose
+// shim differs moves this sum and hooks/pre-push in the same commit.
+const shimSum = "a8ce21b0bc10b03e761dc07300efbdcf3705c892cf6a90e576c08858178dd4ea"
+
+// What it costs when this fails: a line of its own in hooks/pre-push lets the pushed branch choose its own check, and a
+// review's eye alone keeps it off main.
+func TestPrePushIsHatchsShimByteForByte(t *testing.T) {
+	t.Parallel()
+	sum := sha256.Sum256([]byte(read(t, "hooks/pre-push")))
+	if got := hex.EncodeToString(sum[:]); got != shimSum {
+		t.Errorf("hooks/pre-push has sha256 %s, want hatch's shim at the pinned version, %s", got, shimSum)
+	}
+}
+
+// hooks/ holds pre-push, the one hook task hooks arms a clone with, which is hatch's own shim, and pre-push-tier, which
+// stays as main has it until the commit that deletes it.
 // A clone whose core.hooksPath names the tracked hooks/ runs the hooks of whatever tree it has checked out, so a
 // branch that adds a post-checkout, a post-merge or any other hook there runs it on the machine of whoever checks it
 // out, merges it or rebases onto it.

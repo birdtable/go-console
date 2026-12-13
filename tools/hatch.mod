@@ -11,7 +11,7 @@ require (
 	charm.land/huh/v2 v2.0.3
 	charm.land/lipgloss/v2 v2.1.1
 	charm.land/log/v2 v2.0.1
-	github.com/birdtable/go-console v0.0.0-20261125164837-0ec5dd5892b5
+	github.com/birdtable/go-console v0.24.2
 	github.com/birdtable/go-run v0.9.1
 	github.com/birdtable/go-testkit v0.3.1
 	github.com/birdtable/go-testkit/taskfile v0.1.1
@@ -29,9 +29,10 @@ require (
 
 require (
 	github.com/atotto/clipboard v0.1.4 // indirect
-	github.com/birdtable/go-files v0.16.1 // indirect
-	github.com/birdtable/go-proc v0.24.0 // indirect
-	github.com/birdtable/hatch v0.13.0 // indirect
+	github.com/birdtable/go-files v0.22.0 // indirect
+	github.com/birdtable/go-gitrun v0.3.9 // indirect
+	github.com/birdtable/go-proc v0.26.1 // indirect
+	github.com/birdtable/hatch v0.19.3 // indirect
 	github.com/bitfield/gotestdox v0.2.2 // indirect
 	github.com/catppuccin/go v0.2.0 // indirect
 	github.com/charmbracelet/x/conpty v0.2.0 // indirect

@@ -47,11 +47,9 @@ func commands(text string) []string {
 	return out
 }
 
-// A push runs the leak check and gofmt, by the armed hatch beside the hook, and nothing else.
+// task pre-push is the leak check and gofmt, and nothing else; hooks/pre-push is held to hatch's shim by hooks_test.go.
 //
-// What it costs when this fails: a push runs tests or a build on the machine again and takes minutes, arms the clone
-// in the middle of itself, is checked by a hatch the pushed branch pins, or a branch changes the hook or the pin and
-// the push does not refuse it.
+// What it costs when this fails: the by-hand push check runs tests or a build on the machine again and takes minutes.
 func TestThePushTierIsTheLeakTierAlone(t *testing.T) {
 	t.Parallel()
 	want := []string{
@@ -63,28 +61,6 @@ func TestThePushTierIsTheLeakTierAlone(t *testing.T) {
 	_, cmds, _ := strings.Cut(block(read(t, "Taskfile.yml"), "  pre-push:"), "    cmds:\n")
 	if got := commands(cmds); !slices.Equal(got, want) {
 		t.Errorf("task pre-push runs %q, want %q", got, want)
-	}
-	hook := []string{
-		`set -eu`,
-		`d=$(cd "$(dirname "$0")" && pwd)`,
-		`h="$d/hatch"`,
-		`refuse() {`,
-		`echo "pre-push: $1, so the push is not checked: refused. Arm the clone, then push again: go run github.com/birdtable/hatch/cmd/hatch@v0.13.0 hook arm" >&2`,
-		`exit 2`,
-		`}`,
-		`case "${1:-}" in -*) refuse "a remote named as a flag" ;; esac`,
-		`case "${2:-}" in -*) refuse "a remote named as a flag" ;; esac`,
-		`[ -x "$h" ] || refuse "no armed hatch is beside this hook"`,
-		`cd "$(git rev-parse --show-toplevel)"`,
-		`env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR "$h" hook armed >&2 || refuse "this clone is not armed with origin/main's hooks and pin"`,
-		`exec "$h" hook pre-push "$@" \`,
-		`--sources hooks/pre-push,hooks/pre-push-tier,tools/hatch.mod,tools/hatch.sum \`,
-		`--keep HATCH_ALLOW_HOOKS,GRAGAS_NAMES_FILE \`,
-		`--timeout 100s \`,
-		`-- sh "$d/pre-push-tier"`,
-	}
-	if got := commands(read(t, "hooks/pre-push")); !slices.Equal(got, hook) {
-		t.Errorf("hooks/pre-push runs\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(hook, "\n"))
 	}
 	tier := []string{
 		`set -eu`,
