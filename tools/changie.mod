@@ -1,6 +1,6 @@
 module github.com/birdtable/go-console/tools/changie
 
-go 1.27.4
+go 1.27.5
 
 tool github.com/miniscruff/changie
 
