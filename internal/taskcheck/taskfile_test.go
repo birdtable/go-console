@@ -145,7 +145,7 @@ func TestTheVerdictNeedsEveryJob(t *testing.T) {
 		}
 	}
 	verdict := block(workflow, "  verdict:")
-	for _, want := range []string{"if: always()", "needs: [" + strings.Join(jobs, ", ") + "]", "uses: birdtable/ci/actions/verdict@", "needs: ${{ toJSON(needs) }}"} {
+	for _, want := range []string{"if: ${{ !github.event.repository.private && always() && github.event_name != 'push' }}", "needs: [" + strings.Join(jobs, ", ") + "]", "uses: birdtable/ci/actions/verdict@", "needs: ${{ toJSON(needs) }}"} {
 		if len(jobs) == 0 || !strings.Contains(verdict, want) {
 			t.Errorf("the verdict job has no %q", want)
 		}
