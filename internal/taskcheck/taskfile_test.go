@@ -62,15 +62,6 @@ func TestThePushTierIsTheLeakTierAlone(t *testing.T) {
 	if got := commands(cmds); !slices.Equal(got, want) {
 		t.Errorf("task pre-push runs %q, want %q", got, want)
 	}
-	tier := []string{
-		`set -eu`,
-		`h="$(cd "$(dirname "$0")" && pwd)/hatch"`,
-		`"$h" leak --names-list-env GRAGAS_NAMES_FILE`,
-		`exec "$h" fmt`,
-	}
-	if got := commands(read(t, "hooks/pre-push-tier")); !slices.Equal(got, tier) {
-		t.Errorf("hooks/pre-push-tier runs\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(tier, "\n"))
-	}
 }
 
 // What left the push runs on a pull request: the checks of task ci-checks, the lint of all three systems in go-lib's

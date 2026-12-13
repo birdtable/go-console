@@ -23,15 +23,14 @@ func TestPrePushIsHatchsShimByteForByte(t *testing.T) {
 	}
 }
 
-// hooks/ holds pre-push, the one hook task hooks arms a clone with, which is hatch's own shim, and pre-push-tier, which
-// stays as main has it until the commit that deletes it.
+// hooks/ holds pre-push alone, the one hook task hooks arms a clone with, which is hatch's own shim.
 // A clone whose core.hooksPath names the tracked hooks/ runs the hooks of whatever tree it has checked out, so a
 // branch that adds a post-checkout, a post-merge or any other hook there runs it on the machine of whoever checks it
 // out, merges it or rebases onto it.
 //
 // What it costs when this fails: a pull request that adds a hook is red here, on CI, before anyone takes
 // it into a clone. Without the check it is a review's eye alone that keeps the hook from running.
-func TestHooksHoldsThePushHookAndItsTierAlone(t *testing.T) {
+func TestHooksHoldsThePushHookAlone(t *testing.T) {
 	t.Parallel()
 	entries, err := os.ReadDir("../../hooks")
 	if err != nil {
@@ -51,7 +50,7 @@ func TestHooksHoldsThePushHookAndItsTierAlone(t *testing.T) {
 			names = append(names, e.Name()+" ("+e.Type().String()+")")
 		}
 	}
-	if want := []string{"pre-push", "pre-push-tier"}; !slices.Equal(names, want) {
+	if want := []string{"pre-push"}; !slices.Equal(names, want) {
 		t.Errorf("hooks/ holds %q; it holds the regular files %q alone", names, want)
 	}
 }
