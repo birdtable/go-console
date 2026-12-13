@@ -34,10 +34,11 @@ func TestUILinksNoTestingPackage(t *testing.T) {
 	}
 }
 
-// Of the packages that are ours, ui links go-run/exit and no other: the look reads an ending by
-// exit's words and codes and takes nothing else of go-run.
+// Of the packages that are ours, ui links go-run/exit and go-shell/shell and no other: the look
+// reads an ending by exit's words and codes and takes nothing else of go-run, and it takes
+// go-shell/shell for HereDialect and the quoting of the commands it shows.
 //
-// What it costs when this fails: a program that takes the look also links a package of go-run it
+// What it costs when this fails: a program that takes the look also links a package of ours it
 // never asked for, and the look can no longer be read apart from the rest.
 func TestUILinksOfOursOnlyTheExitPackage(t *testing.T) { //nolint:paralleltest // serial: it runs the go tool, as its neighbour does.
 	out, err := exec.CommandContext(t.Context(), "go", "list", "-deps", "-f", "{{.ImportPath}}", ".").Output()
@@ -50,7 +51,7 @@ func TestUILinksOfOursOnlyTheExitPackage(t *testing.T) { //nolint:paralleltest /
 			ours = append(ours, p)
 		}
 	}
-	if want := []string{"github.com/birdtable/go-run/exit"}; !slices.Equal(ours, want) {
+	if want := []string{"github.com/birdtable/go-run/exit", "github.com/birdtable/go-shell/shell"}; !slices.Equal(ours, want) {
 		t.Errorf("ui links %v of ours, want %v", ours, want)
 	}
 }

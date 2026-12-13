@@ -19,7 +19,7 @@ v0.25.0 moves the `shell` package to go-shell and takes `hooks/` to hatch's fixe
 ### Security
 - Go 1.27.5, for GO-2026-7038.
 
-Names removed since v0.24.2: package `shell` (moved to github.com/birdtable/go-shell/shell, no alias) and `tools/bestfit`; `ui.HereDialect` now answers go-shell's `shell.Dialect`. Listed in api/breaks/v0.25.0.txt and api/breaks/v0.25.0.contract.txt.
+Names removed since v0.24.2: package `shell` (moved to github.com/birdtable/go-shell/shell, no alias) and `tools/bestfit`; `ui.HereDialect` now answers go-shell's `shell.Dialect`. Listed in api/breaks/v0.24.2.txt and api/breaks/v0.24.2.contract.txt.
 
 New dependency: github.com/birdtable/go-shell v0.2.1.
 
