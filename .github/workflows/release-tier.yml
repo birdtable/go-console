@@ -26,12 +26,13 @@ permissions:
   actions: read
 jobs:
   proof:
-    uses: birdtable/ci/.github/workflows/go-release-proof.yml@e4c23e22d7999b6abb0f7abe73446f3263454941 # main
+    uses: birdtable/ci/.github/workflows/go-release-proof.yml@a46dbc584e4c02468156a8cc0f14cd79fb9aaa85 # main
     with:
       tag-sha: ${{ inputs.sha }}
       workflow-paths: '[".github/workflows/test.yml"]'
       os-proof-paths: '[".github/workflows/daily.yml"]'
       build-targets: '["darwin/amd64", "darwin/arm64", "freebsd/amd64", "linux/amd64", "linux/arm64", "windows/amd64", "windows/arm64"]'
       api: 'true'
+      api-next: 'v0.25.0'
       extra-checks: '[{"task":"tidy"}, {"task":"verify"}, {"task":"changelog"}, {"task":"notices"}]'
       proof-sources: 'batch,push,nightly,merge_group,label'
