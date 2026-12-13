@@ -181,3 +181,85 @@ tasks:
       GOCONSOLE_MSYS_PROBE: '1'
     cmds:
       - bash .github/ci/ci-msys.sh
+
+  # daily.yml's go-nightly runs help-pty above and these ten through extra-checks: the ui package's 20 shuffled
+  # runs under -race on Windows, as ten jobs of two, each inside an extra-check's 10 minutes.
+  ui-race-1:
+    desc: ui under -race on Windows, 2 shuffled runs, one tenth of the daily's 20
+    env:
+      GOPROXY: 'https://proxy.golang.org'
+      GOFLAGS: -mod=mod
+    cmds:
+      - bash .github/ci/ui-race.sh 2
+
+  ui-race-2:
+    desc: ui under -race on Windows, 2 shuffled runs, one tenth of the daily's 20
+    env:
+      GOPROXY: 'https://proxy.golang.org'
+      GOFLAGS: -mod=mod
+    cmds:
+      - bash .github/ci/ui-race.sh 2
+
+  ui-race-3:
+    desc: ui under -race on Windows, 2 shuffled runs, one tenth of the daily's 20
+    env:
+      GOPROXY: 'https://proxy.golang.org'
+      GOFLAGS: -mod=mod
+    cmds:
+      - bash .github/ci/ui-race.sh 2
+
+  ui-race-4:
+    desc: ui under -race on Windows, 2 shuffled runs, one tenth of the daily's 20
+    env:
+      GOPROXY: 'https://proxy.golang.org'
+      GOFLAGS: -mod=mod
+    cmds:
+      - bash .github/ci/ui-race.sh 2
+
+  ui-race-5:
+    desc: ui under -race on Windows, 2 shuffled runs, one tenth of the daily's 20
+    env:
+      GOPROXY: 'https://proxy.golang.org'
+      GOFLAGS: -mod=mod
+    cmds:
+      - bash .github/ci/ui-race.sh 2
+
+  ui-race-6:
+    desc: ui under -race on Windows, 2 shuffled runs, one tenth of the daily's 20
+    env:
+      GOPROXY: 'https://proxy.golang.org'
+      GOFLAGS: -mod=mod
+    cmds:
+      - bash .github/ci/ui-race.sh 2
+
+  ui-race-7:
+    desc: ui under -race on Windows, 2 shuffled runs, one tenth of the daily's 20
+    env:
+      GOPROXY: 'https://proxy.golang.org'
+      GOFLAGS: -mod=mod
+    cmds:
+      - bash .github/ci/ui-race.sh 2
+
+  ui-race-8:
+    desc: ui under -race on Windows, 2 shuffled runs, one tenth of the daily's 20
+    env:
+      GOPROXY: 'https://proxy.golang.org'
+      GOFLAGS: -mod=mod
+    cmds:
+      - bash .github/ci/ui-race.sh 2
+
+  ui-race-9:
+    desc: ui under -race on Windows, 2 shuffled runs, one tenth of the daily's 20
+    env:
+      GOPROXY: 'https://proxy.golang.org'
+      GOFLAGS: -mod=mod
+    cmds:
+      - bash .github/ci/ui-race.sh 2
+
+  ui-race-10:
+    desc: ui under -race on Windows, 2 shuffled runs, one tenth of the daily's 20
+    env:
+      GOPROXY: 'https://proxy.golang.org'
+      GOFLAGS: -mod=mod
+    cmds:
+      - bash .github/ci/ui-race.sh 2

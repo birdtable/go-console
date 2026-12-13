@@ -29,7 +29,7 @@ Give your Go CLI one style: painted at a terminal, plain in a pipe, JSON for scr
 go get github.com/birdtable/go-console
 ```
 
-You need Go 1.27.4 or later.
+You need Go 1.27.5 or later.
 
 ## Quick start
 
