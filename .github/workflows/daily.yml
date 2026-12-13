@@ -20,7 +20,7 @@ permissions:
   actions: read
 jobs:
   nightly:
-    uses: birdtable/ci/.github/workflows/go-nightly.yml@545dbf5905d527874aa1a9726f3e738ed83c512a # main
+    uses: birdtable/ci/.github/workflows/go-nightly.yml@b0a3eac1f2484b760ac8364fcdf3f4c7068824db # main
     with:
       no-test-packages: '["github.com/birdtable/go-console/cmd/probe", "github.com/birdtable/go-console/internal/bestfit", "github.com/birdtable/go-console/internal/english", "github.com/birdtable/go-console/tools/bestfit"]'
       race: all
@@ -34,7 +34,7 @@ jobs:
     needs: nightly
     runs-on: ubuntu-latest
     steps:
-      - uses: birdtable/ci/actions/verdict@545dbf5905d527874aa1a9726f3e738ed83c512a # main
+      - uses: birdtable/ci/actions/verdict@b0a3eac1f2484b760ac8364fcdf3f4c7068824db # main
         with:
           needs: ${{ toJSON(needs) }}
           proof: true
@@ -47,9 +47,9 @@ jobs:
       actions: write
     steps:
       # The report writes, so it runs at a full commit, passed again as ref.
-      - uses: birdtable/ci/actions/nightly-report@545dbf5905d527874aa1a9726f3e738ed83c512a # main
+      - uses: birdtable/ci/actions/nightly-report@b0a3eac1f2484b760ac8364fcdf3f4c7068824db # main
         with:
-          ref: 545dbf5905d527874aa1a9726f3e738ed83c512a
+          ref: b0a3eac1f2484b760ac8364fcdf3f4c7068824db
           result: ${{ needs.nightly.result }}
           moved: ${{ needs.nightly.outputs.moved }}
           vuln: ${{ needs.nightly.outputs.vuln }}
