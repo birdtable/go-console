@@ -1,10 +1,10 @@
 # go-console's layer table: the one place its packages and what they may import are written.
-# ui is the terminal look, uitest the driver its screens are tested with and shell the quoter of a pasted line, so the table was three
-# rows, and measure, the pure measures of text and colour, is a fourth. Imports are checked by hand until a ticket adds the test that reads this table; the test
+# ui is the terminal look, uitest the driver its screens are tested with, and measure the pure measures of text and colour.
+# The quoter of a pasted line, shell, moved to go-shell (v0.25.0). Imports are checked by hand until a ticket adds the test that reads this table; the test
 # that held them in the source module was not moved. A row says what is meant, and a review holds
 # a change to it.
 #
-# ui's code names shell for one thing, HereDialect's answer, a shell.Dialect; ui's tests also name it,
+# ui's code names go-shell's shell package for one thing, HereDialect's answer, a shell.Dialect; ui's tests also name it,
 # to run its lines through a real sh, where a test may start a program.
 #
 # The two rows may each name the other because of the tests alone: ui's own tests drive its
@@ -24,7 +24,6 @@ layers:
       - .
     may:
       - uitest
-      - shell
       - measure
     external:
       - charm.land/bubbles/v2/help
@@ -46,6 +45,7 @@ layers:
       - github.com/spf13/cobra
       - github.com/spf13/pflag
       - github.com/birdtable/go-run/exit
+      - github.com/birdtable/go-shell/shell
     holds: "the terminal look: the brand, the lines, the banner, tables, forms, the pager, the live view, the wait and the ending"
     why: "the one package of ours that links Charm, so a program that takes only the plumbing never downloads it, and each library it wraps is named here"
   - layer: driver
@@ -70,13 +70,6 @@ layers:
     external: []
     holds: "a screen drawn as an SVG in a ui theme's own colours: its light halves, and the numbered colours of its pairs"
     why: "uitest cannot name ui, since ui's tests drive their screens with uitest and a package may not import one that imports it back, so the one place that holds both is a package of its own"
-  - layer: quoter
-    packages:
-      - shell
-    may: []
-    external: []
-    holds: "an argument vector quoted as one line for POSIX sh, PowerShell or cmd, read back as the same vector, and the named refusals of what a dialect cannot carry"
-    why: "a leaf of the standard library alone, so the other libraries and the programs that quote a line for a person to paste take it with nothing else; ui offers a convenience on it and nothing more"
   - layer: measures
     packages:
       - measure

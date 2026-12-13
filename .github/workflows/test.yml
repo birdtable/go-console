@@ -28,7 +28,7 @@ jobs:
     uses: birdtable/ci/.github/workflows/go-lib.yml@a46dbc584e4c02468156a8cc0f14cd79fb9aaa85 # main
     with:
       select: 'off'
-      no-test-packages: '["github.com/birdtable/go-console/cmd/probe", "github.com/birdtable/go-console/internal/bestfit", "github.com/birdtable/go-console/internal/english", "github.com/birdtable/go-console/tools/bestfit"]'
+      no-test-packages: '["github.com/birdtable/go-console/cmd/probe", "github.com/birdtable/go-console/internal/english"]'
       api: false
       gragas: blocking
       lint-goos: '["linux", "darwin", "windows"]'
@@ -36,7 +36,7 @@ jobs:
       fetch-depth: 0
       build-targets: '["darwin/arm64", "freebsd/amd64", "linux/amd64", "windows/amd64"]'
       checks-os: '["ubuntu-latest", "windows-latest"]'
-      extra-checks: '[{"task":"ci-checks", "paths":["**"]}, {"task":"ci-msys", "systems":["windows-latest"], "timeout":10, "paths":["**"]}]'
+      extra-checks: '[{"task":"ci-checks", "paths":["**"]}]'
       proof-from-label: true
   verdict:
     if: ${{ !github.event.repository.private && always() && github.event_name != 'push' }}

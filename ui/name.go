@@ -9,9 +9,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/birdtable/go-shell/shell"
 	"github.com/charmbracelet/x/ansi"
-
-	"github.com/birdtable/go-console/shell"
 )
 
 // Name renders a filename for display.

@@ -9,8 +9,7 @@ import (
 	"time"
 
 	"github.com/birdtable/go-run/exit"
-
-	"github.com/birdtable/go-console/shell"
+	"github.com/birdtable/go-shell/shell"
 )
 
 // An Ending is the last thing a run prints: the closing word, the sentence

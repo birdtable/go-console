@@ -10,6 +10,7 @@ require (
 	charm.land/lipgloss/v2 v2.1.0
 	charm.land/log/v2 v2.0.1
 	github.com/birdtable/go-run v0.9.1
+	github.com/birdtable/go-shell v0.2.1
 	github.com/birdtable/go-testkit v0.3.1
 	github.com/birdtable/go-testkit/taskfile v0.1.1
 	github.com/charmbracelet/colorprofile v0.4.3

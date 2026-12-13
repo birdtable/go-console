@@ -1,0 +1,3 @@
+- ./ui.HereDialect: changed from func() (github.com/birdtable/go-console/shell.Dialect, error) to func() (github.com/birdtable/go-shell/shell.Dialect, error)
+- package github.com/birdtable/go-console/shell: removed
+- package github.com/birdtable/go-console/tools/bestfit: removed
