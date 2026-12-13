@@ -27,7 +27,7 @@ permissions:
   contents: read
 jobs:
   hunt:
-    uses: birdtable/ci/.github/workflows/go-flake-hunt.yml@65664bd4b22e7b209abd900cf3ddfd1c20b6430f # main
+    uses: birdtable/ci/.github/workflows/go-flake-hunt.yml@2e0297273e59374bf76f8d15ae58c274c8b42cd6 # main
     with:
       test: ${{ inputs.test }}
       count: ${{ inputs.count }}
