@@ -1,0 +1,3 @@
+kind: Breaking
+body: "**shell:** the `shell` package moved to github.com/birdtable/go-shell (v0.2.1) and is removed here, with no alias and no forwarding package, so a program imports `github.com/birdtable/go-shell/shell` for Quote, Split, Dialect and the rest. The code is go-shell's, byte-identical: Quote and Split output bytes do not change. `ui.HereDialect` answers go-shell's `shell.Dialect`, so its type path changes."
+time: 2026-12-13T22:10:00Z

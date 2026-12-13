@@ -3,7 +3,7 @@ package ui
 import (
 	"unsafe"
 
-	"github.com/birdtable/go-console/shell"
+	"github.com/birdtable/go-shell/shell"
 	"golang.org/x/sys/windows"
 )
 

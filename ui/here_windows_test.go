@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/birdtable/go-console/shell"
+	"github.com/birdtable/go-shell/shell"
 )
 
 // shellEnv is the environment a shell is started in: the tests' own, which the test main stripped to a few

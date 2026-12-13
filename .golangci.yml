@@ -269,7 +269,7 @@ linters:
         # rendered from the project's layer table, never written here.
         # slot layer-rows begin
         # go-console's layers.yaml, held in lint: ui's code takes the standard library, the Charm
-        # libraries, cobra and its pflag, go-humanize for a count's commas, and of ours only go-run/exit, go-console/measure and go-console/shell (HereDialect answers a shell.Dialect), so the look reads an
+        # libraries, cobra and its pflag, go-humanize for a count's commas, and of ours only go-run/exit, go-console/measure and go-shell/shell (HereDialect answers a shell.Dialect), so the look reads an
         # ending by exit's words and codes and no other package of go-run reaches it.
         ui-imports:
           files: ["**/ui/**", "!$test"]
@@ -284,15 +284,9 @@ linters:
             - golang.org/x/sys/unix
             - golang.org/x/sys/windows
             - github.com/birdtable/go-console/measure
-            - github.com/birdtable/go-console/shell
             - github.com/birdtable/go-console/ui
             - github.com/birdtable/go-run/exit
-        # shell, the quoter of a pasted line, takes the standard library alone.
-        shell-imports:
-          files: ["**/shell/**", "!$test"]
-          list-mode: strict
-          allow:
-            - $gostd
+            - github.com/birdtable/go-shell/shell
         # measure, the pure measures of text and colour, takes the standard library and the cell width of charmbracelet/x/ansi
         # and does no I/O.
         measure-imports:
@@ -784,11 +778,6 @@ linters:
       - path: ^(ui|uitest)/
         linters: [forbidigo]
         text: "cli\\.(errors\\.3|config\\.3):"
-      # tools/bestfit is a generator a person runs by hand on Windows to write shell's best-fit table:
-      # it is a main like those of cmd/, so it writes the process's streams and exits with a code.
-      - path: ^tools/bestfit/main\.go$
-        linters: [forbidigo]
-        text: "(cli\\.errors\\.3|go\\.errors\\.4):"
       # internal/contract/removed is a main that task api runs with three file paths from the command line:
       # it writes the process's stderr, exits with a code and reads the files it is given.
       - path: ^internal/contract/removed/main\.go$

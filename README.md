@@ -82,7 +82,6 @@ At a terminal, the same table is drawn and painted. To run it, add
 | Package | What it does |
 |---|---|
 | [`ui`](https://pkg.go.dev/github.com/birdtable/go-console/ui) | Everything your program prints and asks. Built on [Charm](https://charm.sh) and [cobra](https://github.com/spf13/cobra). |
-| [`shell`](https://pkg.go.dev/github.com/birdtable/go-console/shell) | Quotes arguments as one line your user can paste into their shell. |
 | [`measure`](https://pkg.go.dev/github.com/birdtable/go-console/measure) | Pads text to terminal columns and checks the contrast of two colours. |
 | [`uitest`](https://pkg.go.dev/github.com/birdtable/go-console/uitest) | Drives a screen with keys in a test and reads back what's drawn. |
 | [`uitest/golden`](https://pkg.go.dev/github.com/birdtable/go-console/uitest/golden) | Compares test output with saved files, byte for byte. |

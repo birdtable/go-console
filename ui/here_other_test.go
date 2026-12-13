@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/birdtable/go-console/shell"
+	"github.com/birdtable/go-shell/shell"
 )
 
 // hereRun runs a command and answers what it printed, what it said on stderr and how it ended.

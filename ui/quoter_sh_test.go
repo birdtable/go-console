@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/birdtable/go-console/shell"
+	"github.com/birdtable/go-shell/shell"
 )
 
 // A POSIX line from shell.Quote is run by a real sh, which reads back the argv it was made from. The test is

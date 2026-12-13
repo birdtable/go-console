@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/birdtable/go-console/shell"
+	"github.com/birdtable/go-shell/shell"
 )
 
 // ErrNoDialect is what HereDialect wraps when the shell the program was started from is one the kit knows and

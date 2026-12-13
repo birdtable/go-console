@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/birdtable/go-console/shell"
+	"github.com/birdtable/go-shell/shell"
 )
 
 // On Linux a process started through a link is named for the link, so a PowerShell preview or LTS, which its
