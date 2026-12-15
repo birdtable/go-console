@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/term"
-	"github.com/charmbracelet/x/xpty"
+	"github.com/charmbracelet/x/xpty" //nolint:depguard // the test is the terminal, a pty as uitest holds one (arch.ports.24)
 )
 
 // A reply to an earlier query that is in the input when a password question is about to open, here written

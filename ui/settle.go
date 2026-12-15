@@ -15,20 +15,19 @@ package ui
 // not read when it ends. A key pressed before a question opens is not part of the answer to it. What it
 // drops is never logged and never returned: it is cleared.
 //
-// What it does not do: a terminal that answers nothing within settleBound is gone on from, since a question
+// What it does not do: a terminal that sends nothing for settleBound is gone on from, since a question
 // is not held back for ever, and a reply that comes after that bound can still land in the answer. The bound
-// is a second, as answerWindow is, where a loaded machine's reply to a query has come. That case is not covered
+// is three seconds: a loaded macOS runner has been over one second to answer. That case is not covered
 // by the guard in hold_pty_test.go, which answers.
 
 import (
 	"fmt"
 	"io"
-	"os"
 	"time"
 )
 
-// settleBound is how long settleReplies waits for the answer to its query.
-const settleBound = time.Second
+// settleBound is how long settleReplies waits, with nothing to read, for the answer to its query.
+const settleBound = 3 * time.Second
 
 // settleQuery is DA1.
 const settleQuery = "\x1b[c"
@@ -39,7 +38,7 @@ const settleQuery = "\x1b[c"
 func (s *Session) settleReplies() {
 	in := s.inR()
 	f, ok := in.(fder)
-	if !ok || !isTerminal(in) || os.Getenv("TERM") == "dumb" {
+	if !ok || !isTerminal(in) || envValue(s.term.Env, "TERM") == "dumb" {
 		return
 	}
 	var w io.Writer
@@ -55,7 +54,7 @@ func (s *Session) settleReplies() {
 	if _, err := fmt.Fprint(w, settleQuery); err != nil {
 		return
 	}
-	settleRead(f.Fd(), settleBound, endsWithDA1)
+	settleRead(f.Fd(), endsWithDA1)
 }
 
 // endsWithDA1 is whether b ends with a DA1 answer, ESC [ ? digits and semicolons c, whatever came before it.
