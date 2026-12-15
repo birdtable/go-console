@@ -19,7 +19,7 @@ const (
 // looked for or settleBound has gone with nothing to read. The terminal is read as it is not a line: no canonical
 // mode, no echo, and a read that gives up after a tenth of a second, so the wait is kept without the clock. Its
 // mode is put back, and what was typed and not read is flushed.
-func settleRead(fd uintptr, done func([]byte) bool) {
+func settleRead(fd uintptr, ask func(), done func([]byte) bool) {
 	n := int(fd)
 	found, err := unix.IoctlGetTermios(n, ioctlGetTermios)
 	if err != nil {
@@ -35,15 +35,22 @@ func settleRead(fd uintptr, done func([]byte) bool) {
 		_ = unix.IoctlSetTermios(n, ioctlSetTermios, found) //nolint:errcheck // best effort, the question opens next
 		flushInput(n)
 	}()
+	ask() // with the echo and the line already off, so an answer that comes at once is not shown
+	settleLoop(func(b []byte) (int, error) { return unix.Read(n, b) }, done)
+}
+
+// settleLoop reads with read until done says the last of it is the answer or settleReads reads in a row find nothing.
+// A read that fails with no byte, EINTR included, gives -1, and is no input.
+func settleLoop(read func([]byte) (int, error), done func([]byte) bool) {
 	var got []byte
 	defer func() { clear(got) }()
 	chunk := make([]byte, 64)
 	for idle := 0; idle < settleReads; {
-		k, err := unix.Read(n, chunk)
+		k, err := read(chunk)
 		if err != nil && !errors.Is(err, unix.EINTR) {
 			return
 		}
-		if k == 0 {
+		if k <= 0 {
 			idle++
 			continue
 		}
