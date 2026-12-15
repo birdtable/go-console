@@ -17,7 +17,7 @@ package ui
 //
 // What it does not do: a terminal that sends nothing for settleBound is gone on from, since a question
 // is not held back for ever, and a reply that comes after that bound can still land in the answer. The bound
-// is three seconds: a loaded macOS runner has been over one second to answer. That case is not covered
+// is three seconds, so a terminal that never answers holds the question for three seconds; a loaded macOS runner has been over one second to answer. That case is not covered
 // by the guard in hold_pty_test.go, which answers.
 
 import (
