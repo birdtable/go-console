@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'A password asked as a plain line (--accessible) no longer reads a terminal'"'"'s reply to an earlier query as typed: before such a question opens, ui asks the terminal for its primary device attributes and drops the input up to the answer, so a reply still in flight is gone first. This drops what was typed ahead of the question too, and a terminal that does not answer within a second is gone on from, where a reply can still land. Nothing typed is ever stripped by its shape.'
+time: 2026-12-15T23:00:00Z

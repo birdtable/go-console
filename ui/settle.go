@@ -1,0 +1,76 @@
+package ui
+
+// A terminal's reply to a query ui sent, gone before a password is read.
+//
+// A password asked as a plain line is read by huh from the terminal's descriptor itself, past dropReplies, so
+// a reply to a query an earlier program of the run sent (bubbletea's DECRQM at its start) that arrives while
+// the question is open is read into the password: 7 bytes typed, 18 read, as the reply is 11. The password is
+// never stripped by the shape of what it holds, since a password may hold anything. The reply is kept out
+// instead: before the question opens, settleReplies asks the terminal for its primary device attributes
+// (DA1, ESC [ c) and reads, and drops, everything up to the answer. A terminal answers its queries in the
+// order it was asked them, and every one answers DA1, so the answer to this query is the last one: no
+// reply to an earlier query is still to come.
+//
+// What it drops: everything in the input until that answer, typed-ahead keys with it, and what was typed and
+// not read when it ends. A key pressed before a question opens is not part of the answer to it. What it
+// drops is never logged and never returned: it is cleared.
+//
+// What it does not do: a terminal that answers nothing within settleBound is gone on from, since a question
+// is not held back for ever, and a reply that comes after that bound can still land in the answer. The bound
+// is a second, as answerWindow is, where a loaded machine's reply to a query has come. That case is not covered
+// by the guard in hold_pty_test.go, which answers.
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"time"
+)
+
+// settleBound is how long settleReplies waits for the answer to its query.
+const settleBound = time.Second
+
+// settleQuery is DA1.
+const settleQuery = "\x1b[c"
+
+// settleReplies keeps the replies to queries already sent from being read into the answer to the question about
+// to open. It does nothing when the input is not a terminal, none of the session's streams is one to write the
+// query to, or the terminal is a dumb one, which answers nothing.
+func (s *Session) settleReplies() {
+	in := s.inR()
+	f, ok := in.(fder)
+	if !ok || !isTerminal(in) || os.Getenv("TERM") == "dumb" {
+		return
+	}
+	var w io.Writer
+	for _, c := range []io.Writer{s.outW(), s.errW()} {
+		if isTerminal(c) {
+			w = c
+			break
+		}
+	}
+	if w == nil {
+		return
+	}
+	if _, err := fmt.Fprint(w, settleQuery); err != nil {
+		return
+	}
+	settleRead(f.Fd(), settleBound, endsWithDA1)
+}
+
+// endsWithDA1 is whether b ends with a DA1 answer, ESC [ ? digits and semicolons c, whatever came before it.
+func endsWithDA1(b []byte) bool {
+	if len(b) < 5 || b[len(b)-1] != 'c' {
+		return false
+	}
+	for i := len(b) - 2; i >= 2; i-- {
+		switch c := b[i]; {
+		case c >= '0' && c <= '9', c == ';':
+		case c == '?':
+			return b[i-2] == 0x1b && b[i-1] == '['
+		default:
+			return false
+		}
+	}
+	return false
+}
