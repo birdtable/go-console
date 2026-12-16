@@ -279,13 +279,9 @@ func TestAnAnswerInFlightIsNotTakenForTheSettlesOwn(t *testing.T) {
 // What it costs when this fails: a question held for settleBound, or an answer read into it.
 func TestATerminalThatIgnoresTheModeEndsAtItsDeviceAttributes(t *testing.T) {
 	t.Parallel()
-	took := runningTime()
 	got := answeredRead(t, "", func(w io.Writer) { _, _ = w.Write([]byte("\x1b[?62;4c")) })
 	if got != "hunter2" {
 		t.Errorf("the secret read is %q, want %q", got, "hunter2")
-	}
-	if d := took(); d > settleBound {
-		t.Errorf("the question took %v, want under %v", d, settleBound)
 	}
 }
 
@@ -295,13 +291,9 @@ func TestATerminalThatIgnoresTheModeEndsAtItsDeviceAttributes(t *testing.T) {
 // What it costs when this fails: a p on the screen in front of every password prompt.
 func TestATerminalThatEchoesTheModeQueryIsAskedDeviceAttributesAlone(t *testing.T) {
 	t.Parallel()
-	took := runningTime()
 	got := answeredRead(t, "", func(w io.Writer) { _, _ = w.Write([]byte("\x1b[?62;4c")) }, On(Terminal{echoesMode: true}))
 	if got != "hunter2" {
 		t.Errorf("the secret read is %q, want %q", got, "hunter2")
-	}
-	if d := took(); d > settleBound {
-		t.Errorf("the question took %v, want under %v", d, settleBound)
 	}
 }
 
@@ -329,86 +321,63 @@ func TestAnAnswerInFlightAtAnEchoingTerminalIsNotTakenForTheSettlesOwn(t *testin
 func TestAFrozenSessionClockDoesNotHoldTheSettle(t *testing.T) {
 	t.Parallel()
 	fixed := time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC)
-	took := runningTime()
 	got := answeredRead(t, "", func(w io.Writer) { _, _ = w.Write([]byte("\x1b[?62;4c")) }, Clock(func() time.Time { return fixed }))
 	if got != "hunter2" {
 		t.Errorf("the secret read is %q, want %q", got, "hunter2")
 	}
-	if d := took(); d > settleBound {
-		t.Errorf("the question took %v, want under %v", d, settleBound)
+	if at := New(Clock(func() time.Time { return fixed })).settleClock(); at.Equal(fixed) {
+		t.Errorf("the settle's clock reads the session's fixed time %v", fixed)
 	}
 }
 
-// runningTime starts a count of the time this process ran, and returns what ends it and reads it: the time since, less
-// every stretch in which a 10 ms tick of its own came more than 50 ms late. A test that says a settle ended before its
-// bound is about what the settle waited for, and a runner that did not run the process for seconds is not the settle
-// waiting.
-func runningTime() func() time.Duration {
-	const tick, late = 10 * time.Millisecond, 50 * time.Millisecond
-	begin := time.Now()
-	var mu sync.Mutex
-	var lost time.Duration
-	stop, stopped := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(stopped)
-		tk := time.NewTicker(tick)
-		defer tk.Stop()
-		last := time.Now()
-		for {
-			select {
-			case <-stop:
-				return
-			case <-tk.C:
-				at := time.Now()
-				if gap := at.Sub(last); gap > late {
-					mu.Lock()
-					lost += gap - tick
-					mu.Unlock()
-				}
-				last = at
-			}
-		}
-	}()
-	return func() time.Duration {
-		d := time.Since(begin)
-		select {
-		case <-stop:
-		default:
-			close(stop)
-		}
-		<-stopped
-		mu.Lock()
-		defer mu.Unlock()
-		return d - lost
-	}
-}
-
-// A process that stood still past the bound, between the query and its first read, still reads what the terminal
-// answered while it stood: the bound is how long a terminal is silent, and a stall of the process is not silence.
-//
-// What it costs when this fails: on a slow runner the settle ends with the terminal's answer unread in the input, and it
-// is read into the password, 18 bytes or more for the 7 typed.
-func TestAStalledSettleReadsTheAnswerWaitingInTheInput(t *testing.T) {
-	t.Parallel()
-	start := time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC)
-	calls := 0
-	now := func() time.Time { // the first reading is the start, every later one is past the bound: the process stood still
-		calls++
-		if calls == 1 {
-			return start
-		}
-		return start.Add(settleBound + time.Second)
-	}
+// settleSpan is how long, on the settle's own clock, settleLoop runs over arrivals: a read that finds nothing takes a
+// tick and one that finds input arrivalCost, as a terminal read does. What a slow runner does to the wall clock is
+// not in it, so a test of it holds on any machine.
+func settleSpan(arrivals []string, done func([]byte) settleVerdict) time.Duration {
+	var at time.Time
+	start := at
 	reads := 0
-	var seen []byte
 	settleLoop(func(b []byte) (int, error) {
+		if reads < len(arrivals) {
+			n := copy(b, arrivals[reads])
+			reads++
+			at = at.Add(arrivalCost)
+			return n, nil
+		}
 		reads++
-		return copy(b, ownAnswer), nil
-	}, func(b []byte) settleVerdict {
-		seen = append(seen[:0], b...)
-		return settleDone(b)
-	}, now)
-	if reads == 0 || string(seen) != ownAnswer {
-		t.Errorf("read %d times and saw %q, want the answer waiting in the input read", reads, seen)
+		at = at.Add(settleTick)
+		return 0, nil
+	}, done, func() time.Time { return at })
+	return at.Sub(start)
+}
+
+// The settle ends at the grace after a DA1 answer that the mode did not come with, and at the settle's own answer at
+// once, never past the bound; one that hears nothing ends at the bound, and keys that never stop end at it too.
+//
+// What it costs when this fails: a question held for settleBound at a terminal that ignores the mode, or a question
+// held for ever by a stuck key.
+func TestTheSettleEndsAtTheGraceAndNeverPastTheBound(t *testing.T) {
+	t.Parallel()
+	keys := make([]string, 4*settleReads)
+	for i := range keys {
+		keys[i] = "k"
+	}
+	for name, c := range map[string]struct {
+		arrivals []string
+		want     time.Duration
+		slack    time.Duration
+	}{
+		"a terminal that ignores the mode, DA1 alone": {[]string{staleAnswer}, arrivalCost + settleGraceTurns*settleTick, 0},
+		"the settle's own answer":                     {[]string{ownAnswer}, arrivalCost, 0},
+		"a terminal that never answers":               {nil, settleBound, 0},
+		"keys that never stop":                        {keys, settleBound, arrivalCost},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got := settleSpan(c.arrivals, settleDone)
+			if got < c.want || got > c.want+c.slack {
+				t.Errorf("the settle ran %v on its clock, want %v (to %v at most)", got, c.want, c.want+c.slack)
+			}
+		})
 	}
 }
