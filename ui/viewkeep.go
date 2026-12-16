@@ -18,6 +18,9 @@ import (
 func (s *Session) runKept(f *huh.Form) (result error) {
 	defer s.lendTerminal()() // a question takes the terminal as found, and a hold takes it back after
 	if s.Accessible() {
+		if terminalGone(s.inR()) {
+			return errTerminalGone
+		}
 		in, end := s.lineInput() // a password is read from the descriptor, past the filter below
 		defer func() {           // the layer ends on a panic too, and the terminal is put back
 			if gone := end(); gone != nil {

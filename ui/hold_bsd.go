@@ -16,3 +16,6 @@ const fread = 1
 func flushInput(fd int) {
 	_ = unix.IoctlSetPointerInt(fd, unix.TIOCFLUSH, fread) //nolint:errcheck // best effort
 }
+
+// redirect makes descriptor fd the open file of from.
+func redirect(from, fd int) { _ = unix.Dup2(from, fd) } //nolint:errcheck // the terminal is gone either way

@@ -21,15 +21,21 @@ import (
 // Nothing typed is kept anywhere but the answer.
 func (s *Session) Secret(prompt string, most int) (string, error) {
 	in := s.inR()
+	if terminalGone(in) {
+		return "", errTerminalGone
+	}
 	if f, ok := in.(fder); ok && isTerminal(in) {
-		line, end := s.lineInput()   // a reply in flight is not part of the line, as it is not part of a password
-		defer func() { _ = end() }() //nolint:errcheck // a gone terminal is #370's: ReadPassword has no end to give
+		line, end := s.lineInput() // a reply in flight is not part of the line, as it is not part of a password
 		if l, ok := line.(fder); ok {
 			f = l
 		}
 		fmt.Fprint(s.errW(), prompt)
 		b, err := term.ReadPassword(f.Fd())
 		fmt.Fprintln(s.errW())
+		if gone := end(); gone != nil {
+			clear(b)
+			return "", gone
+		}
 		if err != nil {
 			return "", err
 		}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -13,9 +14,6 @@ import (
 	"github.com/charmbracelet/x/xpty" //nolint:depguard // lib-pseudoconsole (supply.intake.6) denies xpty to ui files; it is the module's pty, as uitest holds it, and go-pty is not in the module
 	"golang.org/x/sys/unix"           //nolint:depguard // the terminal is read where the system keeps it; no platform library holds a tty read with a bound (arch.ports.24)
 )
-
-// errTerminalGone is what a question ends with when its terminal hung up.
-var errTerminalGone = errors.New("the terminal is gone")
 
 // filterTTY reads the terminal behind in, through dropReplies, into a pty, and returns the pty's slave to read the
 // line from: a lone ESC and every byte that is not a whole reply reach it as typed. The terminal is not a line
@@ -127,10 +125,10 @@ func editLike(fd int, found *unix.Termios) {
 // probe: the terminal is gone when the system reports a hang-up, a read fails, or the write is refused with EIO (and
 // where select holds the descriptor, it was ready to read and gave nothing again). A key that comes between the first
 // read and the select is taken by the second. EBADF from the write says nothing: it is a descriptor not open for
-// writing, which is why probe may be another descriptor of the same terminal.
+// writing, which is why probe is another descriptor of the same terminal.
 type tickReader struct {
 	fd    int
-	probe int // where the write of no bytes goes: fd, or a descriptor opened write-only from /dev/tty
+	probe int // where the write of no bytes goes: fd's own terminal, opened for writing (writeProbe), or fd
 	stop  chan struct{}
 	gone  *atomic.Bool
 }
@@ -190,6 +188,16 @@ func (t tickReader) afterNothing(b []byte) (int, error) {
 	return 0, nil
 }
 
+// goneAt is whether the terminal on fd is gone as far as a watch that cannot read can tell: poll reports a hang-up, or the
+// write of no bytes to probe is refused with EIO.
+func goneAt(fd, probe int) bool {
+	if hungUp(fd) {
+		return true
+	}
+	_, err := unix.Write(probe, nil)
+	return errors.Is(err, unix.EIO)
+}
+
 // hungUp is whether poll reports the terminal on fd hung up or in error. NVAL is not either: darwin gives it for every
 // descriptor opened from /dev/tty, a live terminal included.
 func hungUp(fd int) bool {
@@ -198,19 +206,115 @@ func hungUp(fd int) bool {
 	return err == nil && k > 0 && fds[0].Revents&(unix.POLLHUP|unix.POLLERR) != 0
 }
 
-// writeProbe is the descriptor the write of no bytes goes to, and what closes it. A terminal opened for reading only
-// (</dev/tty) refuses that write with EBADF whether it is there or gone, so a second descriptor is opened from /dev/tty,
-// write-only, once; it answers ok while the terminal is there and EIO once it is gone. A descriptor that can be written
-// is its own probe. Where /dev/tty cannot be opened (a program with no controlling terminal) the input is its own probe:
-// its EBADF says nothing, and the terminal is told gone by the hang-up poll reports and a read that fails, as at any
-// terminal that is not /dev/tty.
-func writeProbe(fd int) (int, func()) {
-	if _, err := unix.Write(fd, nil); !errors.Is(err, unix.EBADF) {
-		return fd, func() {}
+// guardGone watches the terminal on fd while a reader that takes a read of nothing for no news (x/term's, which huh's
+// accessible password uses) reads a password from it: when the terminal is gone, fd is made unreadable, so that read
+// fails. Gone is what tickReader says: poll reports a hang-up, or the write of no bytes is refused with EIO, to
+// fd's own terminal (writeProbe); no second read, which would take the password's keys. The returned function ends the
+// watch, puts back fd and its mode if it was made unreadable, and is errTerminalGone if the terminal went.
+func guardGone(fd int) func() error {
+	stop, over := make(chan struct{}), make(chan struct{})
+	probe, closeProbe := writeProbe(fd)
+	saved, err := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 0) // a second descriptor of the input, to put back by
+	if err != nil {
+		saved = -1
 	}
-	p, err := unix.Open("/dev/tty", unix.O_WRONLY|unix.O_NOCTTY|unix.O_CLOEXEC, 0)
+	mode, _ := unix.IoctlGetTermios(fd, ioctlGetTermios) //nolint:errcheck // nil: no mode to put back
+	var gone bool
+	go func() { defer close(over); gone = watchGone(fd, probe, stop) }()
+	return func() error {
+		close(stop)
+		<-over
+		defer closeProbe()
+		replaced := gone
+		gone = gone || goneAt(fd, probe) // Linux fails the read of a gone pty at once, before a tick has seen the hang-up
+		putBack(fd, saved, mode, replaced)
+		if gone {
+			return errTerminalGone
+		}
+		return nil
+	}
+}
+
+// watchGone is whether the terminal went before stop was closed; fd is made unreadable when it did.
+func watchGone(fd, probe int, stop <-chan struct{}) bool {
+	tick := time.NewTicker(settleTick / 4)
+	defer tick.Stop()
+	for {
+		select {
+		case <-stop:
+			return false
+		case <-tick.C:
+			if goneAt(fd, probe) {
+				unreadable(fd)
+				return true
+			}
+		}
+	}
+}
+
+// putBack gives fd its terminal and mode back if it was made unreadable, and lets saved, its second descriptor, go.
+func putBack(fd, saved int, mode *unix.Termios, replaced bool) {
+	if saved < 0 {
+		return
+	}
+	if replaced {
+		redirect(saved, fd)
+		if mode != nil {
+			_ = unix.IoctlSetTermios(fd, ioctlSetTermios, mode) //nolint:errcheck // best effort: the reader's own restore went to the pipe
+		}
+	}
+	_ = unix.Close(saved) //nolint:errcheck // nothing to do about a failed close
+}
+
+// unreadable makes fd one that cannot be read: a pipe's write end, over it, or where none can be made, closed. A read of
+// it fails, where one of a terminal that went returns nothing and a reader that takes nothing for no news waits on.
+func unreadable(fd int) {
+	var p [2]int
+	if unix.Pipe(p[:]) != nil {
+		_ = unix.Close(fd) //nolint:errcheck // a read of a closed one fails too
+		return
+	}
+	redirect(p[1], fd)
+	_ = unix.Close(p[0]) //nolint:errcheck // nothing to do about a failed close
+	_ = unix.Close(p[1]) //nolint:errcheck // nothing to do about a failed close
+}
+
+// writeProbe is the descriptor the write of no bytes goes to, and what closes it: the input's own terminal, opened by
+// name (ttyPath) for writing only and without waiting, so the write is refused with EIO once the terminal is gone and
+// never waits on a stopped one. /dev/tty may be another terminal, and a read-only one refuses with EBADF either way.
+// Where the name cannot be had or opened, the input is its own probe, told gone by poll's hang-up and a failed read.
+func writeProbe(fd int) (int, func()) {
+	p, err := unix.Open(ttyPath(fd), unix.O_WRONLY|unix.O_NONBLOCK|unix.O_NOCTTY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return fd, func() {}
 	}
 	return p, func() { _ = unix.Close(p) } //nolint:errcheck // nothing to do about a failed close
+}
+
+// ttyPath is the name of the terminal on fd, from the device /dev and /dev/pts hold the same number of, or "".
+func ttyPath(fd int) string {
+	var st unix.Stat_t
+	if unix.Fstat(fd, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFCHR {
+		return ""
+	}
+	for _, dir := range []string{"/dev/pts", "/dev"} {
+		names, _ := os.ReadDir(dir) //nolint:errcheck // a directory that cannot be read names nothing
+		for _, e := range names {
+			var c unix.Stat_t
+			p := dir + "/" + e.Name()
+			if unix.Lstat(p, &c) == nil && c.Mode&unix.S_IFMT == unix.S_IFCHR && c.Rdev == st.Rdev {
+				return p
+			}
+		}
+	}
+	return ""
+}
+
+// terminalGone is whether in is a terminal that hung up before now: Linux refuses its mode with EIO, so isTerminal says no.
+func terminalGone(in any) bool {
+	if f, ok := in.(fder); ok {
+		_, err := unix.IoctlGetTermios(int(f.Fd()), ioctlGetTermios)
+		return errors.Is(err, unix.EIO)
+	}
+	return false
 }
