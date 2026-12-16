@@ -4,7 +4,6 @@ package ui
 
 import (
 	"io"
-	"runtime"
 	"testing"
 	"time"
 
@@ -83,6 +82,6 @@ func TestTheProbeDoesNotWaitOnAStoppedTerminal(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(time.Second):
-		t.Errorf("the write of no bytes waited on a stopped terminal (%s)", runtime.GOOS)
+		t.Error("the write of no bytes waited on a stopped terminal")
 	}
 }
