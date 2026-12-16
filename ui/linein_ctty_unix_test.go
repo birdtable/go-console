@@ -91,7 +91,7 @@ func TestCttyChild(t *testing.T) { //nolint:paralleltest // it is a program, run
 	s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(out), Err(out))
 	s.in = f
 	var got string
-	if kind == "password" {
+	if strings.HasPrefix(kind, "password") { // "passwordset": the terminal answers the settle
 		pw, err := s.Secret("Password? ", 64)
 		got = "password:" + pw
 		if err != nil {
@@ -192,6 +192,7 @@ func runCtty(t *testing.T, mode, typed string, drive func(c *ctty)) ran {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
+	answers, answered := strings.HasPrefix(mode, "passwordset"), false
 	go func() {
 		defer close(c.drain)
 		fd, b := int32(pty.Master().Fd()), make([]byte, 512)
@@ -206,6 +207,10 @@ func runCtty(t *testing.T, mode, typed string, drive func(c *ctty)) ran {
 					c.mu.Lock()
 					c.shown.Write(b[:n])
 					c.mu.Unlock()
+					if answers && !answered && c.saw(settleQuery) {
+						answered = true
+						_, _ = pty.Write([]byte(ownAnswer))
+					}
 				}
 			}
 		}
