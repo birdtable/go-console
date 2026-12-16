@@ -41,7 +41,7 @@ const (
 	kinds
 )
 
-var kindData = [kinds]string{shapeStale, shapeKey, shapeOther, ""}
+func kindData(k shapeKind) string { return [kinds]string{shapeStale, shapeKey, shapeOther, ""}[k] }
 
 type shapeFinal int
 
@@ -53,7 +53,7 @@ const (
 	finals
 )
 
-var finalData = [finals]string{shapeFull, shapeStale, shapeMarked, ""}
+func finalData(f shapeFinal) string { return [finals]string{shapeFull, shapeStale, shapeMarked, ""}[f] }
 
 // shape is one terminal: items, each a kind, the reads that find nothing before it, and whether it comes in the read
 // of the item before it; then the final answer, with the same, then a late key.
@@ -90,10 +90,10 @@ func (s shape) groups() []group {
 		gs = append(gs, group{wait, data, intr, stale, final, late})
 	}
 	for i, k := range s.items {
-		add(s.waits[i], s.joined[i], kindData[k], k == kInterrupt, k == kStale, false, false)
+		add(s.waits[i], s.joined[i], kindData(k), k == kInterrupt, k == kStale, false, false)
 	}
-	if finalData[s.final] != "" {
-		add(s.finalWait, s.finalJoined, finalData[s.final], false, s.final == fBare, true, false)
+	if finalData(s.final) != "" {
+		add(s.finalWait, s.finalJoined, finalData(s.final), false, s.final == fBare, true, false)
 	}
 	if s.late {
 		add(s.lateWait, false, shapeLate, false, false, false, true)
@@ -222,7 +222,8 @@ func (s shape) check() error {
 	return nil
 }
 
-var shapeWaits = []int{0, 1, 2, 3, 4}
+// shapeWaits is how many different waits the table draws: 0 to 4 reads that find nothing, past the grace of 3.
+const shapeWaits = 5
 
 // eachShape calls f with every shape of up to two items before the final answer.
 func eachShape(f func(shape)) {
@@ -241,13 +242,13 @@ func eachShape(f func(shape)) {
 		case 0:
 			waitSets, joinSets = [][]int{{}}, [][]bool{{}}
 		case 1:
-			for _, w := range shapeWaits {
+			for w := range shapeWaits {
 				waitSets = append(waitSets, []int{w})
 			}
 			joinSets = [][]bool{{false}}
 		default:
-			for _, w0 := range shapeWaits {
-				for _, w1 := range shapeWaits {
+			for w0 := range shapeWaits {
+				for w1 := range shapeWaits {
 					waitSets = append(waitSets, []int{w0, w1})
 				}
 			}
@@ -256,7 +257,7 @@ func eachShape(f func(shape)) {
 		for _, ws := range waitSets {
 			for _, js := range joinSets {
 				for fin := range finals {
-					for _, fw := range shapeWaits {
+					for fw := range shapeWaits {
 						for _, fj := range []bool{false, true} {
 							for _, lw := range []int{0, 1} {
 								f(shape{items: it, waits: ws, joined: js, final: shapeFinal(fin), finalWait: fw, finalJoined: fj, late: true, lateWait: lw})
@@ -318,11 +319,11 @@ func FuzzSettleLoopShapes(f *testing.F) {
 		s := shape{late: true}
 		for i := range n {
 			s.items = append(s.items, shapeKind(at(1+i)%int(kinds)))
-			s.waits = append(s.waits, at(5+i)%len(shapeWaits))
+			s.waits = append(s.waits, at(5+i)%shapeWaits)
 			s.joined = append(s.joined, i > 0 && at(9+i)%2 == 1)
 		}
 		s.final = shapeFinal(at(13) % int(finals))
-		s.finalWait = at(14) % len(shapeWaits)
+		s.finalWait = at(14) % shapeWaits
 		s.finalJoined = at(15)%2 == 1
 		s.lateWait = at(16) % 2
 		if err := s.check(); err != nil {
