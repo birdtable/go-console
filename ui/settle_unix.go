@@ -46,7 +46,9 @@ func settleLoop(read func([]byte) (int, error), done func([]byte) settleVerdict,
 	chunk := make([]byte, 64)
 	var g settleGrace
 	end := now().Add(settleBound)
-	for idle := 0; idle < settleReads && now().Before(end); {
+	// The bound is judged after a read, not before it: a process that stood still past it (a slow runner) has the
+	// terminal's answer waiting in the input, and leaving without a read would leave it for the question to take.
+	for idle := 0; idle < settleReads; {
 		k, err := read(chunk)
 		if err != nil && !errors.Is(err, unix.EINTR) {
 			return
@@ -57,7 +59,8 @@ func settleLoop(read func([]byte) (int, error), done func([]byte) settleVerdict,
 			idle = 0
 			got = append(got, chunk[:k]...)
 		}
-		if g.turn(done(got), got, now()) {
+		at := now()
+		if g.turn(done(got), got, at) || !at.Before(end) {
 			return
 		}
 	}

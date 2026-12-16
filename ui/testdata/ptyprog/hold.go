@@ -26,9 +26,15 @@ func runPicked(run *ui.Session) {
 		_ = run.HoldTerminal(func() error {
 			if os.Getenv("PTYPROG_RUN") == "askpw-late" {
 				// "inflight" says the run is held and the question not yet open: the test writes a terminal's reply
-				// now, and it is in the input when the question opens, a moment later.
+				// now, and it is in the input when the question opens: once the test has made the gate file, which
+				// it does after the reply is written, and not after a time, which a slow machine is later than.
 				fmt.Println("inflight")
-				time.Sleep(1500 * time.Millisecond)
+				gate := os.Getenv("PTYPROG_GATE")
+				for end := time.Now().Add(60 * time.Second); gate != "" && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+					if _, err := os.Stat(gate); err == nil {
+						break
+					}
+				}
 			}
 			var pw string
 			f := huh.NewForm(huh.NewGroup(huh.NewInput().Title("Password?").EchoMode(huh.EchoModePassword).Value(&pw)))

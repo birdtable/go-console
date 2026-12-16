@@ -44,7 +44,10 @@ func menuUp(screen string) bool {
 
 // typed is what the test sends and what the screen shows once the form has taken it. One with no
 // shows is the last, the one that ends the run.
-type typed struct{ send, shows string }
+type typed struct {
+	send, shows string
+	after       func() // run once send is written, if set
+}
 
 // menuAt runs ptyprog bare on a pty cols wide with env, sends keys once the menu is on the screen,
 // each after the screen shows the one before it (nothing when there are none), and returns what it
@@ -80,6 +83,9 @@ func menuAt(t *testing.T, cols int, env []string, keys ...typed) (final, menu st
 		if menu, _ = p.WaitFor(patience, func(s string, _ time.Duration) bool { return menuUp(s) }); menuUp(menu) {
 			for _, k := range keys {
 				_ = p.Send(k.send)
+				if k.after != nil {
+					k.after()
+				}
 				if s, ok := p.WaitFor(patience, func(s string, _ time.Duration) bool { return strings.Contains(s, k.shows) }); k.shows != "" && !ok {
 					t.Errorf("the screen never showed %q after the key %q; it shows:\n%s", k.shows, k.send, s)
 					_ = cmd.Process.Kill()
@@ -104,7 +110,7 @@ func TestABareRunAtAPtyShowsTheMenuAndRunsThePick(t *testing.T) {
 	for _, cols := range []int{80, 60, 40} {
 		t.Run(strconv.Itoa(cols), func(t *testing.T) {
 			t.Parallel()
-			got, menu, code := menuAt(t, cols, []string{"TERM=xterm-256color", "LANG=C.UTF-8", "PTYPROG=menu"}, typed{"noise", "/noise"}, typed{send: "\r"})
+			got, menu, code := menuAt(t, cols, []string{"TERM=xterm-256color", "LANG=C.UTF-8", "PTYPROG=menu"}, typed{send: "noise", shows: "/noise"}, typed{send: "\r"})
 			if code != 0 || !strings.Contains(got, "ran loud=true") || !strings.Contains(got, "What now") {
 				t.Fatalf("code %d, screen %q: want the menu, then a run with loud=true", code, got)
 			}

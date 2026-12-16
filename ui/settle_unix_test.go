@@ -279,12 +279,12 @@ func TestAnAnswerInFlightIsNotTakenForTheSettlesOwn(t *testing.T) {
 // What it costs when this fails: a question held for settleBound, or an answer read into it.
 func TestATerminalThatIgnoresTheModeEndsAtItsDeviceAttributes(t *testing.T) {
 	t.Parallel()
-	start := time.Now()
+	took := runningTime()
 	got := answeredRead(t, "", func(w io.Writer) { _, _ = w.Write([]byte("\x1b[?62;4c")) })
 	if got != "hunter2" {
 		t.Errorf("the secret read is %q, want %q", got, "hunter2")
 	}
-	if d := time.Since(start); d > settleBound {
+	if d := took(); d > settleBound {
 		t.Errorf("the question took %v, want under %v", d, settleBound)
 	}
 }
@@ -295,12 +295,12 @@ func TestATerminalThatIgnoresTheModeEndsAtItsDeviceAttributes(t *testing.T) {
 // What it costs when this fails: a p on the screen in front of every password prompt.
 func TestATerminalThatEchoesTheModeQueryIsAskedDeviceAttributesAlone(t *testing.T) {
 	t.Parallel()
-	start := time.Now()
+	took := runningTime()
 	got := answeredRead(t, "", func(w io.Writer) { _, _ = w.Write([]byte("\x1b[?62;4c")) }, On(Terminal{echoesMode: true}))
 	if got != "hunter2" {
 		t.Errorf("the secret read is %q, want %q", got, "hunter2")
 	}
-	if d := time.Since(start); d > settleBound {
+	if d := took(); d > settleBound {
 		t.Errorf("the question took %v, want under %v", d, settleBound)
 	}
 }
@@ -329,12 +329,86 @@ func TestAnAnswerInFlightAtAnEchoingTerminalIsNotTakenForTheSettlesOwn(t *testin
 func TestAFrozenSessionClockDoesNotHoldTheSettle(t *testing.T) {
 	t.Parallel()
 	fixed := time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC)
-	start := time.Now()
+	took := runningTime()
 	got := answeredRead(t, "", func(w io.Writer) { _, _ = w.Write([]byte("\x1b[?62;4c")) }, Clock(func() time.Time { return fixed }))
 	if got != "hunter2" {
 		t.Errorf("the secret read is %q, want %q", got, "hunter2")
 	}
-	if d := time.Since(start); d > settleBound {
+	if d := took(); d > settleBound {
 		t.Errorf("the question took %v, want under %v", d, settleBound)
+	}
+}
+
+// runningTime starts a count of the time this process ran, and returns what ends it and reads it: the time since, less
+// every stretch in which a 10 ms tick of its own came more than 50 ms late. A test that says a settle ended before its
+// bound is about what the settle waited for, and a runner that did not run the process for seconds is not the settle
+// waiting.
+func runningTime() func() time.Duration {
+	const tick, late = 10 * time.Millisecond, 50 * time.Millisecond
+	begin := time.Now()
+	var mu sync.Mutex
+	var lost time.Duration
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		tk := time.NewTicker(tick)
+		defer tk.Stop()
+		last := time.Now()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-tk.C:
+				at := time.Now()
+				if gap := at.Sub(last); gap > late {
+					mu.Lock()
+					lost += gap - tick
+					mu.Unlock()
+				}
+				last = at
+			}
+		}
+	}()
+	return func() time.Duration {
+		d := time.Since(begin)
+		select {
+		case <-stop:
+		default:
+			close(stop)
+		}
+		<-stopped
+		mu.Lock()
+		defer mu.Unlock()
+		return d - lost
+	}
+}
+
+// A process that stood still past the bound, between the query and its first read, still reads what the terminal
+// answered while it stood: the bound is how long a terminal is silent, and a stall of the process is not silence.
+//
+// What it costs when this fails: on a slow runner the settle ends with the terminal's answer unread in the input, and it
+// is read into the password, 18 bytes or more for the 7 typed.
+func TestAStalledSettleReadsTheAnswerWaitingInTheInput(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC)
+	calls := 0
+	now := func() time.Time { // the first reading is the start, every later one is past the bound: the process stood still
+		calls++
+		if calls == 1 {
+			return start
+		}
+		return start.Add(settleBound + time.Second)
+	}
+	reads := 0
+	var seen []byte
+	settleLoop(func(b []byte) (int, error) {
+		reads++
+		return copy(b, ownAnswer), nil
+	}, func(b []byte) settleVerdict {
+		seen = append(seen[:0], b...)
+		return settleDone(b)
+	}, now)
+	if reads == 0 || string(seen) != ownAnswer {
+		t.Errorf("read %d times and saw %q, want the answer waiting in the input read", reads, seen)
 	}
 }
