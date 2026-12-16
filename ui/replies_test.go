@@ -60,7 +60,7 @@ func TestTheLongestReplyIsDroppedWhole(t *testing.T) {
 // error after held bytes is returned after them, and a source's file descriptor is the filter's.
 //
 // What it costs when this fails: a long run of digits after ESC [ ? is held without end, a Ctrl-D ends no
-// question, or a password question cannot read its answer.
+// question, or a plain question cannot read its answer.
 func TestRepliesFilterKeepsLongTextTheErrorAndTheDescriptor(t *testing.T) {
 	t.Parallel()
 	long := "\x1b[?" + strings.Repeat("1", 80)
