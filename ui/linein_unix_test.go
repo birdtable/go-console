@@ -189,13 +189,17 @@ func TestATerminalThatAnsweredTheSettleIsReadWithNoPty(t *testing.T) {
 // gets a line with a stray byte or a key in it, at the terminals that were slow to answer only.
 func TestALineReadThroughTheLayerIsEditedAsTheTerminalEditsIt(t *testing.T) {
 	t.Parallel()
+	whole := "ax\n" // a system with no flag for it erases a byte, as the terminal does there
+	if iutf8 == 0 {
+		whole = "a\xc3x\n"
+	}
 	for _, row := range []struct {
 		name  string
 		mode  func(*unix.Termios)
 		typed string
 		want  string
 	}{
-		{"a multi-byte character erased, utf-8 on", func(x *unix.Termios) { x.Iflag |= iutf8 }, "aé\x7fx\n", "ax\n"},
+		{"a multi-byte character erased, utf-8 on", func(x *unix.Termios) { x.Iflag |= iutf8 }, "aé\x7fx\n", whole},
 		{"an erase key that is not DEL", func(x *unix.Termios) { x.Cc[unix.VERASE] = 0x08 }, "ab\x08c\n", "ac\n"},
 	} {
 		t.Run(row.name, func(t *testing.T) {
@@ -205,9 +209,6 @@ func TestALineReadThroughTheLayerIsEditedAsTheTerminalEditsIt(t *testing.T) {
 			x, err := unix.IoctlGetTermios(fd, ioctlGetTermios)
 			if err != nil {
 				t.Fatal(err)
-			}
-			if iutf8 == 0 && strings.Contains(row.name, "utf-8") {
-				t.Skip("the system has no flag for it")
 			}
 			row.mode(x)
 			if err := unix.IoctlSetTermios(fd, ioctlSetTermios, x); err != nil {

@@ -2,7 +2,12 @@
 
 package ui
 
-import "io"
+import (
+	"io"
+	"time"
+)
 
 // filterTTY is nothing: where a late answer cannot be told from a key, the input is as it was.
-func filterTTY(in io.Reader, _ io.Writer) (io.Reader, func()) { return in, func() {} }
+func filterTTY(in io.Reader, _ io.Writer, _ func() time.Time) (io.Reader, func()) {
+	return in, func() {}
+}
