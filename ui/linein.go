@@ -8,8 +8,12 @@ package ui
 
 import (
 	"cmp"
+	"errors"
 	"io"
 )
+
+// errTerminalGone is what a question ends with when its terminal hung up.
+var errTerminalGone = errors.New("the terminal is gone")
 
 // lineInput settles the input and returns what to read a password line from, and what ends it, with an error when
 // the terminal went. It is the input itself unless the settle ended with no answer. A terminal that is read is watched
