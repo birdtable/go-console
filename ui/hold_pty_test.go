@@ -35,7 +35,7 @@ func TestAnAnsweredPickShowsItsTitleOnce(t *testing.T) {
 func TestKeysTypedAfterThePickAreNotEchoed(t *testing.T) {
 	t.Parallel()
 	got, _, code := menuAt(t, 100, holdEnv("read"),
-		typed{"\r", "running"}, typed{"\x1b[A\x1b[B\n", "mode-same:"})
+		typed{send: "\r", shows: "running"}, typed{send: "\x1b[A\x1b[B\n", shows: "mode-same:"})
 	if code != 0 {
 		t.Fatalf("code %d, screen %q", code, got)
 	}
@@ -58,7 +58,7 @@ func TestKeysTypedAfterThePickAreNotEchoed(t *testing.T) {
 func TestAQuestionInAHeldRunEchoesItsAnswer(t *testing.T) {
 	t.Parallel()
 	got, _, code := menuAt(t, 100, holdEnv("ask", "PTYPROG_ARGS=--accessible"),
-		typed{"\r", "Name?"}, typed{"abc\n", "asked"}, typed{"zzz\n", "mode-same:"})
+		typed{send: "\r", shows: "Name?"}, typed{send: "abc\n", shows: "asked"}, typed{send: "zzz\n", shows: "mode-same:"})
 	if code != 0 {
 		t.Fatalf("code %d, screen %q", code, got)
 	}
@@ -81,7 +81,7 @@ func TestAQuestionInAHeldRunEchoesItsAnswer(t *testing.T) {
 func TestAReplyToAQueryAfterAQuestionOpensIsNotTyped(t *testing.T) {
 	t.Parallel()
 	got, _, code := menuAt(t, 100, holdEnv("ask", "PTYPROG_ARGS=--accessible"),
-		typed{"\r", "Name?"}, typed{send: "\x1b[?2027;0$y"}, typed{"abc\n", "asked"}, typed{"\n", "mode-same:"})
+		typed{send: "\r", shows: "Name?"}, typed{send: "\x1b[?2027;0$y"}, typed{send: "abc\n", shows: "asked"}, typed{send: "\n", shows: "mode-same:"})
 	if code != 0 {
 		t.Fatalf("code %d, screen %q", code, got)
 	}

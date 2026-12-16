@@ -5,6 +5,8 @@ package ui
 // ConPTY and the settle reads the console's input records.
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -23,7 +25,7 @@ func holdEnv(run string, more ...string) []string {
 func TestAPasswordAskedAsAPlainLineIsReadWithoutEcho(t *testing.T) {
 	t.Parallel()
 	got, _, code := menuAt(t, 100, holdEnv("askpw", "PTYPROG_ARGS=--accessible"),
-		typed{"\r", "Password?"}, typed{"hunter2\r", "pw-len="})
+		typed{send: "\r", shows: "Password?"}, typed{send: "hunter2\r", shows: "pw-len="})
 	if code != 0 {
 		t.Fatalf("code %d, screen %q", code, got)
 	}
@@ -43,8 +45,16 @@ func TestAPasswordAskedAsAPlainLineIsReadWithoutEcho(t *testing.T) {
 // at a ConPTY as on a pty.
 func TestAReplyInTheInputWhenAPasswordOpensIsNotPartOfIt(t *testing.T) {
 	t.Parallel()
-	got, _, code := menuAt(t, 100, holdEnv("askpw-late", "PTYPROG_ARGS=--accessible"),
-		typed{"\r", "inflight"}, typed{"\x1b[?2027;0$y", "Password?"}, typed{"hunter2\r", "pw-len="})
+	// The question opens when the test says the reply is written (the gate), not after a time: a slow runner is
+	// later than any sleep. The terminal's own answers to the settle's query come after the reply on the same wire.
+	gate := filepath.Join(t.TempDir(), "gate")
+	open := func() {
+		if err := os.WriteFile(gate, nil, 0o600); err != nil {
+			t.Error(err)
+		}
+	}
+	got, _, code := menuAt(t, 100, holdEnv("askpw-late", "PTYPROG_ARGS=--accessible", "PTYPROG_GATE="+gate),
+		typed{send: "\r", shows: "inflight"}, typed{send: "\x1b[?2027;0$y", shows: "Password?", after: open}, typed{send: "hunter2\r", shows: "pw-len="})
 	if code != 0 {
 		t.Fatalf("code %d, screen %q", code, got)
 	}
