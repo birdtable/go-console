@@ -43,7 +43,8 @@ func TestCttyChild(t *testing.T) { //nolint:paralleltest // it is a program, run
 		return // run by the rows, not on its own
 	}
 	kind, via, _ := strings.Cut(mode, ",")
-	signal.Ignore(unix.SIGHUP) // nohup: the terminal goes and the program is not told
+	via, slave, _ := strings.Cut(via, ":") // "ptyro" comes with the name of the pty to open
+	signal.Ignore(unix.SIGHUP)             // nohup: the terminal goes and the program is not told
 	ints := make(chan os.Signal, 16)
 	signal.Notify(ints, unix.SIGINT) // what Execute does with the first: the program goes on
 	usr := make(chan os.Signal, 4)
@@ -56,6 +57,13 @@ func TestCttyChild(t *testing.T) { //nolint:paralleltest // it is a program, run
 		}
 	}()
 	f := os.Stdin
+	if via == "ptyro" { // a program with no controlling terminal, its input a terminal opened for reading only
+		var err error
+		if f, err = os.OpenFile(slave, os.O_RDONLY|unix.O_NOCTTY, 0); err != nil {
+			_ = os.WriteFile(dir+"/result", []byte("open: "+err.Error()), 0o600)
+			return
+		}
+	}
 	if strings.HasPrefix(via, "tty") {
 		flag := os.O_RDWR
 		if via == "ttyro" {
@@ -77,7 +85,7 @@ func TestCttyChild(t *testing.T) { //nolint:paralleltest // it is a program, run
 		}
 	}
 	out := f
-	if via == "ttyro" {
+	if via == "ttyro" || via == "ptyro" {
 		out = os.Stdout // the question is shown at the terminal; f cannot be written
 	}
 	s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(out), Err(out))
@@ -172,10 +180,14 @@ func runCtty(t *testing.T, mode, typed string, drive func(c *ctty)) ran {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
+	attr := &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
+	if strings.HasSuffix(mode, ",ptyro") { // no controlling terminal: /dev/tty cannot be opened
+		attr, mode = &syscall.SysProcAttr{Setsid: true}, mode+":"+pty.SlaveName()
+	}
 	//nolint:gosec // G702: the program is this test binary
 	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestCttyChild$", "-test.outputdir="+dir+"|"+mode)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = pty.Slave(), pty.Slave(), pty.Slave()
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
+	cmd.SysProcAttr = attr
 	c := &ctty{t: t, master: pty, cmd: cmd, dir: dir, quit: make(chan struct{}), drain: make(chan struct{})}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -328,7 +340,7 @@ func TestAQuestionAtTheControllingTerminalWaitsOnForTheAnswer(t *testing.T) {
 // holds a core.
 func TestAQuestionAtTheControllingTerminalThatWentEndsWithAnError(t *testing.T) {
 	t.Parallel()
-	for _, via := range []string{"tty", "stdin", "ttyro", "ttyhi"} {
+	for _, via := range []string{"tty", "stdin", "ttyro", "ttyhi", "ptyro"} {
 		t.Run(via, func(t *testing.T) {
 			t.Parallel()
 			r := runCtty(t, "question,"+via, "", func(c *ctty) {
@@ -357,7 +369,7 @@ func TestAQuestionAtTheControllingTerminalThatWentEndsWithAnError(t *testing.T) 
 // thousand descriptors, holds a core at a terminal that is there.
 func TestAQuestionAtAReadOnlyOrHighDescriptorWaitsOnForTheAnswer(t *testing.T) {
 	t.Parallel()
-	for _, via := range []string{"ttyro", "ttyhi"} {
+	for _, via := range []string{"ttyro", "ttyhi", "ptyro"} {
 		for _, row := range stress() {
 			switch row.name {
 			case "nothing for a while", "another program sets min 0 time 0", "300 flushes of the input from outside":
