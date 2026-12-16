@@ -13,6 +13,9 @@ import (
 	"golang.org/x/sys/unix"           //nolint:depguard // the terminal is read where the system keeps it; no platform library holds a tty read with a bound (arch.ports.24)
 )
 
+// errTerminalGone is what a question ends with when its terminal hung up.
+var errTerminalGone = errors.New("the terminal is gone")
+
 // filterTTY reads the terminal behind in, through dropReplies, into a pty, and returns the pty's slave to read the
 // line from: a lone ESC and every byte that is not a whole reply reach it as typed. The terminal is not a line
 // meanwhile (quietTTY), its signal keys kept; end stops the reading, puts the terminal's mode back and closes the
@@ -133,7 +136,7 @@ func (t tickReader) Read(b []byte) (int, error) {
 			return n, nil
 		case err != nil && !errors.Is(err, unix.EINTR):
 			t.gone.Store(true)
-			return 0, err
+			return 0, fmt.Errorf("read the terminal: %w", err)
 		case err == nil && hungUp(t.fd):
 			t.gone.Store(true)
 			return 0, io.ErrUnexpectedEOF

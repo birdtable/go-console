@@ -5,6 +5,7 @@ package ui
 import (
 	"bufio"
 	"bytes"
+	"fmt"
 	"io"
 	"strings"
 	"sync"
@@ -265,6 +266,16 @@ func TestALineReadThroughTheLayerEndsWhenTheTerminalIsGone(t *testing.T) {
 	}
 }
 
+// typeKey types the byte k at the terminal.
+func typeKey(k byte) func(*xpty.UnixPty) error {
+	return func(m *xpty.UnixPty) error {
+		if _, err := m.Write([]byte{k}); err != nil {
+			return fmt.Errorf("type %#x: %w", k, err)
+		}
+		return nil
+	}
+}
+
 // A key or a flush that empties the terminal's input while a line is waited for is not a terminal that went: the
 // read waits on, and the line typed next is read, a password too, with no error.
 //
@@ -276,8 +287,8 @@ func TestALineReadThroughTheLayerWaitsOnWhenTheInputIsFlushed(t *testing.T) {
 		name string
 		do   func(master *xpty.UnixPty) error
 	}{
-		{"^C", func(m *xpty.UnixPty) error { _, err := m.Write([]byte{0x03}); return err }},
-		{"^Z", func(m *xpty.UnixPty) error { _, err := m.Write([]byte{0x1a}); return err }},
+		{"^C", typeKey(0x03)},
+		{"^Z", typeKey(0x1a)},
 		{"a flush from outside", func(m *xpty.UnixPty) error { flushInput(int(m.Slave().Fd())); return nil }},
 	} {
 		for _, secret := range []bool{false, true} {
@@ -333,7 +344,7 @@ type lockedWriter struct {
 func (w *lockedWriter) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.b.Write(p)
+	return w.b.Write(p) //nolint:wrapcheck // a builder's write has no error
 }
 
 // An accessible form at a terminal that went ends with an error that names the terminal, not as if it were answered.
