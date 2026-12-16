@@ -34,10 +34,7 @@ func filterTTY(in io.Reader, shown io.Writer) (io.Reader, func() error) {
 	if err != nil {
 		return in, nothing
 	}
-	probe, closeProbe, err := writeProbe(n)
-	if err != nil {
-		return failedInput{err}, func() error { return err }
-	}
+	probe, closeProbe := writeProbe(n)
 	p, err := xpty.NewUnixPty(80, 24)
 	if err != nil {
 		closeProbe()
@@ -237,19 +234,16 @@ func guardGone(fd int) func() error {
 // writeProbe is the descriptor the write of no bytes goes to, and what closes it. A terminal opened for reading only
 // (</dev/tty) refuses that write with EBADF whether it is there or gone, so a second descriptor is opened from /dev/tty,
 // write-only, once; it answers ok while the terminal is there and EIO once it is gone. A descriptor that can be written
-// is its own probe. When the second cannot be opened the error is the question's: the terminal cannot be told.
-func writeProbe(fd int) (int, func(), error) {
+// is its own probe. Where /dev/tty cannot be opened (a program with no controlling terminal) the input is its own probe:
+// its EBADF says nothing, and the terminal is told gone by the hang-up poll reports and a read that fails, as at any
+// terminal that is not /dev/tty.
+func writeProbe(fd int) (int, func()) {
 	if _, err := unix.Write(fd, nil); !errors.Is(err, unix.EBADF) {
-		return fd, func() {}, nil
+		return fd, func() {}
 	}
 	p, err := unix.Open("/dev/tty", unix.O_WRONLY|unix.O_NOCTTY|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return -1, nil, fmt.Errorf("open the terminal to tell it from a gone one: %w", err)
+		return fd, func() {}
 	}
-	return p, func() { _ = unix.Close(p) }, nil //nolint:errcheck // nothing to do about a failed close
+	return p, func() { _ = unix.Close(p) } //nolint:errcheck // nothing to do about a failed close
 }
-
-// failedInput is what a question reads when its terminal cannot be told gone from there: the error, never a loop.
-type failedInput struct{ err error }
-
-func (f failedInput) Read([]byte) (int, error) { return 0, f.err }
