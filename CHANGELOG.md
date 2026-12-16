@@ -9,6 +9,14 @@ What each release of go-console changed.
 - Session.Secret at a terminal no longer reads a terminal's reply to an earlier query as part of the code, as a password question no longer does, and the wait for that reply no longer panics on a read the system interrupts. The terminal's echo is off before the query is written, so an answer that comes at once is not shown. Like the password question, Secret drops what was typed ahead of it, and a terminal that never answers holds it for 3 seconds.
 - A plain question no longer reads the tail of a long terminal reply as typed: the answer to a device attributes query, about 40 bytes from a terminal that lists many features, is dropped whole, where a reply over 32 bytes was kept as text.
 
+Names added, removed or moved since v0.25.0: none.
+
+No dependency moves: go.mod is as it was at v0.25.0.
+
+Size: the non-test Go lines are 9456, at the ceiling of 9456, where v0.25.0 had 9237: 219 more, for the reader that settles a terminal's replies before a question.
+
+Where the checks ran: Linux, macOS and Windows in CI on the last pull request, and the release tier at the tag; the run ids are in Tag check: The proved runs.
+
 ## v0.25.0 (2026-12-13)
 
 v0.25.0 moves the `shell` package to go-shell and takes `hooks/` to hatch's fixed shim. Quote and Split output bytes do not change, and no stored format changes.
