@@ -8,6 +8,7 @@ import (
 	"io"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/charmbracelet/x/xpty" //nolint:depguard // lib-pseudoconsole (supply.intake.6) denies xpty to ui files; it is the module's pty, as uitest holds it, and go-pty is not in the module
 	"golang.org/x/sys/unix"           //nolint:depguard // the terminal is read where the system keeps it; no platform library holds a tty read with a bound (arch.ports.24)
@@ -149,4 +150,37 @@ func hungUp(fd int) bool {
 	fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}} //nolint:gosec // G115: a descriptor fits an int32; darwin reports the hang-up only to a poll that asks to read
 	k, err := unix.Poll(fds, 0)
 	return err == nil && k > 0 && fds[0].Revents&(unix.POLLHUP|unix.POLLERR|unix.POLLNVAL) != 0
+}
+
+// guardGone watches the terminal on fd while a password is read from it by a reader that takes a read of nothing for no
+// news (x/term's, which huh's accessible password uses too): when poll reports a hang-up on it, fd is made unreadable, so
+// that read fails. The returned function ends the watch, and is errTerminalGone if it came to that.
+func guardGone(fd int) func() error {
+	stop, over := make(chan struct{}), make(chan struct{})
+	var gone bool
+	go func() {
+		defer close(over)
+		tick := time.NewTicker(settleTick / 4)
+		defer tick.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-tick.C:
+				if hungUp(fd) {
+					gone = true
+					unreadable(fd)
+					return
+				}
+			}
+		}
+	}()
+	return func() error {
+		close(stop)
+		<-over
+		if gone {
+			return errTerminalGone
+		}
+		return nil
+	}
 }
