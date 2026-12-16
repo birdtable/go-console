@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+	"time"
 
 	"charm.land/huh/v2"
 
@@ -21,8 +22,14 @@ func runPicked(run *ui.Session) {
 	switch os.Getenv("PTYPROG_RUN") {
 	case "read":
 		readLine("running", "read")
-	case "askpw":
+	case "askpw", "askpw-late":
 		_ = run.HoldTerminal(func() error {
+			if os.Getenv("PTYPROG_RUN") == "askpw-late" {
+				// "inflight" says the run is held and the question not yet open: the test writes a terminal's reply
+				// now, and it is in the input when the question opens, a moment later.
+				fmt.Println("inflight")
+				time.Sleep(1500 * time.Millisecond)
+			}
 			var pw string
 			f := huh.NewForm(huh.NewGroup(huh.NewInput().Title("Password?").EchoMode(huh.EchoModePassword).Value(&pw)))
 			if e := run.Ask(f, "--password"); e != nil {

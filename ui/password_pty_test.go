@@ -34,3 +34,21 @@ func TestAPasswordAskedAsAPlainLineIsReadWithoutEcho(t *testing.T) {
 		t.Errorf("the password was echoed:\n%s", got)
 	}
 }
+
+// A terminal's reply to a query, in the input when a password question opens, is not part of the password:
+// the program says it is held and the question not yet open, the test writes the reply then, and the question
+// opens a moment later with the reply in the input. 7 typed is 7 read, not the 18 of a reply before them.
+//
+// What it costs when this fails: a password with ESC [ ? 2027 ; 0 $ y in front of it, 18 bytes for 7 typed,
+// at a ConPTY as on a pty.
+func TestAReplyInTheInputWhenAPasswordOpensIsNotPartOfIt(t *testing.T) {
+	t.Parallel()
+	got, _, code := menuAt(t, 100, holdEnv("askpw-late", "PTYPROG_ARGS=--accessible"),
+		typed{"\r", "inflight"}, typed{"\x1b[?2027;0$y", "Password?"}, typed{"hunter2\r", "pw-len="})
+	if code != 0 {
+		t.Fatalf("code %d, screen %q", code, got)
+	}
+	if !strings.Contains(got, "pw-len=7") {
+		t.Errorf("the password read holds more than the 7 typed:\n%s", got)
+	}
+}
