@@ -39,7 +39,7 @@ func settledRead(t *testing.T, read func(*Session) (string, error)) string {
 			}
 			seen = append(seen, buf[:n]...)
 		}
-		_, _ = pty.Write([]byte("\x1b[?2027;0$y\x1b[?62;4c"))
+		_, _ = pty.Write([]byte("\x1b[?2027;0$y\x1b[?62;4chunter2\n")) // a key typed right behind the answer, in the same read
 		close(asked)
 	}()
 	type result struct {
@@ -117,7 +117,7 @@ func TestAnInterruptedReadIsNotInput(t *testing.T) {
 			return -1, unix.EINTR
 		}
 		return copy(b, "\x1b[?62;4c"), nil
-	}, endsWithDA1)
+	}, hasDA1)
 	if reads != 2 {
 		t.Errorf("read %d times, want the interrupted one and the answer", reads)
 	}

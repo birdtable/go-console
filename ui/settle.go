@@ -51,7 +51,18 @@ func (s *Session) settleReplies() {
 	if w == nil {
 		return
 	}
-	settleRead(f.Fd(), func() { _, _ = fmt.Fprint(w, settleQuery) }, endsWithDA1) // the terminal is read as asked, once its mode is set
+	settleRead(f.Fd(), func() { _, _ = fmt.Fprint(w, settleQuery) }, hasDA1) // the terminal is read as asked, once its mode is set
+}
+
+// hasDA1 is whether b holds a DA1 answer, with whatever came before it and after it: a key typed right behind the
+// answer is read in the same chunk, and is typed-ahead, which the settle drops, and not a reason to wait on.
+func hasDA1(b []byte) bool {
+	for i, c := range b {
+		if c == 'c' && endsWithDA1(b[:i+1]) {
+			return true
+		}
+	}
+	return false
 }
 
 // endsWithDA1 is whether b ends with a DA1 answer, ESC [ ? digits and semicolons c, whatever came before it.

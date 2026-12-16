@@ -2,6 +2,31 @@ package ui
 
 import "testing"
 
+// A DA1 answer is found wherever it is in what settleReplies read, a key typed behind it included: the settle
+// ends at the answer and does not wait on for the idle bound.
+//
+// What it costs when this fails: a question held up to three seconds, and for ever while keys keep coming, when
+// a key was typed right behind the terminal's answer.
+func TestADeviceAttributesAnswerIsFoundBehindAKey(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		in   string
+		want bool
+	}{
+		{"\x1b[?64;1;2c", true},
+		{"\x1b[?64;1;2chunter2\n", true},
+		{"ahead\x1b[?2027;0$y\x1b[?62;4chunter2\nhunter2\n", true},
+		{"\x1b[?2027;0$yhunter2\n", false},
+		{"hunter2\n", false},
+		{"\x1b[c", false},
+		{"", false},
+	} {
+		if got := hasDA1([]byte(c.in)); got != c.want {
+			t.Errorf("hasDA1(%q) = %v, want %v", c.in, got, c.want)
+		}
+	}
+}
+
 // The answer settleReplies waits for is a DA1 answer at the end of what was read, however long, and nothing else.
 //
 // What it costs when this fails: a question waits its whole second for an answer that came, or goes on with a
