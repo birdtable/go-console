@@ -19,7 +19,7 @@ const (
 // looked for or settleBound has gone with nothing to read. The terminal is read as it is not a line: no canonical
 // mode, no echo, and a read that gives up after a tenth of a second, so the wait is kept without the clock. Its
 // mode is put back, and what was typed and not read is flushed.
-func settleRead(fd uintptr, ask func(), done func([]byte) bool) {
+func settleRead(fd uintptr, ask func(), done func([]byte) settleVerdict) {
 	n := int(fd)
 	found, err := unix.IoctlGetTermios(n, ioctlGetTermios)
 	if err != nil {
@@ -42,11 +42,15 @@ func settleRead(fd uintptr, ask func(), done func([]byte) bool) {
 
 // settleLoop reads with read until done says the last of it is the answer or settleReads reads in a row find nothing.
 // A read that fails with no byte, EINTR included, gives -1, and is no input.
-func settleLoop(read func([]byte) (int, error), done func([]byte) bool) {
+func settleLoop(read func([]byte) (int, error), done func([]byte) settleVerdict) {
 	var got []byte
 	defer func() { clear(got) }()
 	chunk := make([]byte, 64)
+	var soon time.Time // when a DA1 answer with no marked one before it was first read
 	for idle := 0; idle < settleReads; {
+		if !soon.IsZero() && time.Since(soon) >= settleGrace {
+			return // keys typed meanwhile do not hold it: the grace is a time, not a quiet
+		}
 		k, err := read(chunk)
 		if err != nil && !errors.Is(err, unix.EINTR) {
 			return
@@ -57,8 +61,13 @@ func settleLoop(read func([]byte) (int, error), done func([]byte) bool) {
 		}
 		idle = 0
 		got = append(got, chunk[:k]...)
-		if done(got) {
+		switch done(got) {
+		case settleEnd:
 			return
+		case settleSoon:
+			if soon.IsZero() {
+				soon = time.Now() // a DA1 answer that may be someone else's: wait a moment for the marked one
+			}
 		}
 	}
 }

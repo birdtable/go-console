@@ -4,6 +4,7 @@ package ui
 
 import (
 	"bytes"
+	"io"
 	"testing"
 	"time"
 
@@ -110,6 +111,16 @@ func TestASecretIsReadWithoutTheReplyInFlight(t *testing.T) {
 // it is asked, and hunter2 is typed until the question returns.
 func staleRead(t *testing.T, queued string) string {
 	t.Helper()
+	return answeredRead(t, queued, func(w io.Writer) {
+		time.Sleep(300 * time.Millisecond)
+		_, _ = w.Write([]byte("\x1b[?4242;0$y\x1b[?62;4c")) // the answer to the settle's own query
+	})
+}
+
+// answeredRead asks a Secret at a terminal whose input holds queued when the question opens, and has answer write what
+// the terminal sends once it has seen the settle's query. hunter2 is typed until the question returns.
+func answeredRead(t *testing.T, queued string, answer func(io.Writer)) string {
+	t.Helper()
 	pty, err := xpty.NewUnixPty(80, 24)
 	if err != nil {
 		t.Fatal(err)
@@ -132,8 +143,7 @@ func staleRead(t *testing.T, queued string) string {
 			}
 			seen = append(seen, buf[:n]...)
 		}
-		time.Sleep(300 * time.Millisecond)
-		_, _ = pty.Write([]byte("\x1b[?62;4c")) // the answer to the settle's own query
+		answer(pty)
 		close(answered)
 	}()
 	type result struct {
@@ -197,8 +207,8 @@ func TestAnInterruptedReadIsNotInput(t *testing.T) {
 		if reads == 1 {
 			return -1, unix.EINTR
 		}
-		return copy(b, "\x1b[?62;4c"), nil
-	}, hasDA1)
+		return copy(b, "\x1b[?4242;0$y\x1b[?62;4c"), nil
+	}, settleDone)
 	if reads != 2 {
 		t.Errorf("read %d times, want the interrupted one and the answer", reads)
 	}
@@ -206,8 +216,40 @@ func TestAnInterruptedReadIsNotInput(t *testing.T) {
 	settleLoop(func([]byte) (int, error) {
 		reads++
 		return -1, unix.EINTR
-	}, func([]byte) bool { return false })
+	}, func([]byte) settleVerdict { return settleOn })
 	if reads != settleReads {
 		t.Errorf("an interrupt that never ends was read %d times, want %d", reads, settleReads)
+	}
+}
+
+// The answer to a DA1 query someone else asked is written once the settle's query is seen, and the settle's own
+// answer comes a tick later. The settle ends at its own answer, the one that names the mode only it asks, and not at
+// the one in flight, so its answer is not read into the secret.
+//
+// What it costs when this fails: a sign-in code with ESC [ ? 4 2 4 2 ; 0 $ y ESC [ ? 6 2 ; 4 c in front of it.
+func TestAnAnswerInFlightIsNotTakenForTheSettlesOwn(t *testing.T) {
+	t.Parallel()
+	got := answeredRead(t, "", func(w io.Writer) {
+		_, _ = w.Write([]byte("\x1b[?62;4c")) // an earlier query's answer, in flight
+		time.Sleep(settleTick)
+		_, _ = w.Write([]byte("\x1b[?4242;0$y\x1b[?62;4c")) // the settle's own
+	})
+	if got != "hunter2" {
+		t.Errorf("the secret read is %q, want %q", got, "hunter2")
+	}
+}
+
+// A terminal that ignores the mode answers DA1 alone: the settle ends at it once nothing marked comes in settleGrace.
+//
+// What it costs when this fails: a question held for settleBound, or an answer read into it.
+func TestATerminalThatIgnoresTheModeEndsAtItsDeviceAttributes(t *testing.T) {
+	t.Parallel()
+	start := time.Now()
+	got := answeredRead(t, "", func(w io.Writer) { _, _ = w.Write([]byte("\x1b[?62;4c")) })
+	if got != "hunter2" {
+		t.Errorf("the secret read is %q, want %q", got, "hunter2")
+	}
+	if d := time.Since(start); d > settleBound {
+		t.Errorf("the question took %v, want under %v", d, settleBound)
 	}
 }

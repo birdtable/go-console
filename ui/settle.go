@@ -22,6 +22,7 @@ package ui
 // by the guard in hold_pty_test.go, which answers.
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"time"
@@ -30,8 +31,40 @@ import (
 // settleBound is how long settleReplies waits, with nothing to read, for the answer to its query.
 const settleBound = 3 * time.Second
 
-// settleQuery is DA1.
-const settleQuery = "\x1b[c"
+// settleQuery asks for a private mode only the settle asks (4242), then DA1 right behind it. A terminal that knows
+// DECRQM answers the mode by number, which no one else's query draws, and then DA1, in the order asked.
+const settleQuery = "\x1b[?4242$p\x1b[c"
+
+// settleMark is the start of the answer to the mode the settle asks; settleGrace is how long a DA1 answer with no
+// marked answer before it is waited on for one: a terminal that ignores DECRQM sends the DA1 answer alone.
+const (
+	settleMark  = "\x1b[?4242;"
+	settleGrace = 300 * time.Millisecond
+)
+
+// settleVerdict says what the settle has read: nothing to end on, a DA1 answer that may be its own, or its answer.
+type settleVerdict int
+
+const (
+	settleOn   settleVerdict = iota // keep reading
+	settleSoon                      // a DA1 answer with no marked one before it: end after settleGrace with nothing more
+	settleEnd                       // the marked answer, then a DA1 answer behind it
+)
+
+// settleDone judges what was read. The answer to the settle's own query is the DA1 answer behind the marked one: a DA1
+// answer before it is the answer to someone else's query, still on its way when this was written.
+func settleDone(b []byte) settleVerdict {
+	if i := bytes.Index(b, []byte(settleMark)); i >= 0 {
+		if j := bytes.IndexByte(b[i:], 'y'); j >= 0 && hasDA1(b[i+j+1:]) {
+			return settleEnd
+		}
+		return settleOn
+	}
+	if hasDA1(b) {
+		return settleSoon
+	}
+	return settleOn
+}
 
 // settleReplies keeps the replies to queries already sent from being read into the answer to the question about
 // to open. It does nothing when the input is not a terminal, none of the session's streams is one to write the
@@ -52,7 +85,7 @@ func (s *Session) settleReplies() {
 	if w == nil {
 		return
 	}
-	settleRead(f.Fd(), func() { _, _ = fmt.Fprint(w, settleQuery) }, hasDA1) // the terminal is read as asked, once its mode is set
+	settleRead(f.Fd(), func() { _, _ = fmt.Fprint(w, settleQuery) }, settleDone) // the terminal is read as asked, once its mode is set
 }
 
 // hasDA1 is whether b holds a DA1 answer, with whatever came before it and after it: a key typed right behind the

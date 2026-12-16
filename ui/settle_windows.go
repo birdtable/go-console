@@ -30,7 +30,7 @@ type inputRecord struct {
 // looked for or settleBound has gone with nothing to read. The console host writes a terminal's answer into the
 // input as key records, a character each, so the characters of the key-down records are what is read; any other
 // record is dropped. What was typed and not read is flushed.
-func settleRead(h uintptr, ask func(), done func([]byte) bool) {
+func settleRead(h uintptr, ask func(), done func([]byte) settleVerdict) {
 	hd := windows.Handle(h)
 	defer func() { _ = windows.FlushConsoleInputBuffer(hd) }() //nolint:errcheck // best effort, the question opens next
 	var got []byte
@@ -39,8 +39,17 @@ func settleRead(h uintptr, ask func(), done func([]byte) bool) {
 	recs := make([]inputRecord, recordBatch)
 	_ = windows.FlushConsoleInputBuffer(hd) //nolint:errcheck // best effort: what is in the input before the query is written cannot be its answer
 	ask()
+	var soon time.Time // when a DA1 answer with no marked one before it was first read
+	wait := settleWait
 	for {
-		if ev, err := windows.WaitForSingleObject(hd, settleWait); err != nil || ev != windows.WAIT_OBJECT_0 {
+		if !soon.IsZero() {
+			left := settleGrace - time.Since(soon) // the grace is a time, not a quiet: keys typed meanwhile do not hold it
+			if left <= 0 {
+				return
+			}
+			wait = uint32(left / time.Millisecond)
+		}
+		if ev, err := windows.WaitForSingleObject(hd, wait); err != nil || ev != windows.WAIT_OBJECT_0 {
 			return
 		}
 		var n uint32
@@ -56,8 +65,13 @@ func settleRead(h uintptr, ask func(), done func([]byte) bool) {
 				got = append(got, byte(c))
 			}
 		}
-		if done(got) {
+		switch done(got) {
+		case settleEnd:
 			return
+		case settleSoon:
+			if soon.IsZero() {
+				soon = time.Now() // a DA1 answer that may be someone else's: wait a moment for the marked one
+			}
 		}
 	}
 }
