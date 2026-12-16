@@ -14,7 +14,7 @@ package ui
 //
 // So that the answer to the settle's own query is told from an earlier one, the query is marked: a private mode only
 // the settle asks, then DA1 (settleQuery). The settle ends at the DA1 answer behind the marked answer, and at a DA1
-// answer alone after settleGraceTurns reads that find nothing, for a terminal that ignores the mode. Where the
+// answer alone settleGraceTurns ticks after it, for a terminal that ignores the mode. Where the
 // terminal prints the mode query's trailing p (Terminal.app, GNU screen, which Detect names) the query is DA1 alone.
 //
 // What it drops: everything in the input until that answer, typed-ahead keys with it, and what was typed and
@@ -45,38 +45,35 @@ const (
 )
 
 // settleMark is the start of the answer to the mode the settle asks. settleTick is how long one wait for input is, and
-// settleGraceTurns how many waits that find nothing a DA1 answer with no marked answer before it is held for: a
-// terminal that ignores DECRQM sends the DA1 answer alone. Input that arrives does not spend the grace.
+// settleGraceTurns how many ticks a DA1 answer with no marked answer before it is held for: a terminal that ignores
+// DECRQM sends the DA1 answer alone. Input that arrives does not spend the grace, and does not extend it.
 const (
 	settleMark       = "\x1b[?4242;"
 	settleTick       = 100 * time.Millisecond
 	settleGraceTurns = 3
 )
 
-// settleGrace counts the waits that found nothing since a DA1 answer that may be someone else's was read.
+// settleGrace is the deadline of the wait for the settle's own answer after a DA1 answer that may be someone else's.
 type settleGrace struct {
-	left int
+	end  time.Time
+	seen int
 	soon bool
 }
 
-// turn is called after each wait with what done says of what was read, and quiet says the wait found nothing. It is
-// whether the settle ends. Only a quiet wait spends the grace: a key, a paste or a stale reply that arrives behind
-// the DA1 answer is no sign that the settle's own is not coming, and the grace runs on while a marked answer is read.
-func (g *settleGrace) turn(v settleVerdict, quiet bool) bool {
-	switch v {
-	case settleEnd:
+// turn is called after each read with what done says of what was read, got, and the time. It is whether the settle
+// ends. The grace is a deadline of settleGraceTurns ticks from the DA1 answer, so typing neither spends it nor extends
+// it, and the clock runs it on while a marked answer is read. A further DA1 answer inside it is more in flight, and
+// restarts the wait for the settle's own.
+func (g *settleGrace) turn(v settleVerdict, got []byte, now time.Time) bool {
+	if v == settleEnd {
 		return true
-	case settleSoon:
-		if !g.soon {
-			g.soon, g.left = true, settleGraceTurns
+	}
+	if v == settleSoon {
+		if n := countDA1(got); !g.soon || n > g.seen {
+			g.soon, g.seen, g.end = true, n, now.Add(settleGraceTurns*settleTick)
 		}
-	case settleOn:
 	}
-	if g.soon && quiet {
-		g.left--
-		return g.left <= 0
-	}
-	return false
+	return g.soon && !now.Before(g.end)
 }
 
 // settleVerdict says what the settle has read: nothing to end on, a DA1 answer that may be its own, or its answer.
@@ -84,7 +81,7 @@ type settleVerdict int
 
 const (
 	settleOn   settleVerdict = iota // keep reading
-	settleSoon                      // a DA1 answer with no marked one behind it: end after settleGraceTurns quiet waits
+	settleSoon                      // a DA1 answer with no marked one behind it: end settleGraceTurns ticks on
 	settleEnd                       // the marked answer, then a DA1 answer behind it
 )
 
@@ -144,13 +141,16 @@ func (s *Session) settleReplies() {
 
 // hasDA1 is whether b holds a DA1 answer, with whatever came before it and after it: a key typed right behind the
 // answer is read in the same chunk, and is typed-ahead, which the settle drops, and not a reason to wait on.
-func hasDA1(b []byte) bool {
+func hasDA1(b []byte) bool { return countDA1(b) > 0 }
+
+// countDA1 is how many DA1 answers b holds.
+func countDA1(b []byte) (n int) {
 	for i, c := range b {
 		if c == 'c' && endsWithDA1(b[:i+1]) {
-			return true
+			n++
 		}
 	}
-	return false
+	return n
 }
 
 // endsWithDA1 is whether b ends with a DA1 answer, ESC [ ? digits and semicolons c, whatever came before it.

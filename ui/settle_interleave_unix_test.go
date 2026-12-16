@@ -10,13 +10,21 @@ import (
 	"time"
 )
 
-// tickedLoop is settleLoop on a clock that moves a tick with every read, as a read that waits its tick does: the
-// bound is then settleReads reads whatever they find.
+// arrivalCost is the time a read that finds input takes, a tenth of the tick a read that finds nothing waits.
+const arrivalCost = settleTick / 10
+
+// tickedLoop is settleLoop on a clock that moves a tick with every read that finds nothing, as one that waits its tick
+// does, and arrivalCost with every read that finds input.
 func tickedLoop(read func([]byte) (int, error), done func([]byte) settleVerdict) {
 	var at time.Time
 	settleLoop(func(b []byte) (int, error) {
-		at = at.Add(settleTick)
-		return read(b)
+		n, err := read(b)
+		if n > 0 {
+			at = at.Add(arrivalCost)
+		} else {
+			at = at.Add(settleTick)
+		}
+		return n, err
 	}, done, func() time.Time { return at })
 }
 
@@ -244,26 +252,36 @@ func FuzzSettleLoopInterleaving(f *testing.F) {
 	})
 }
 
-// A terminal that gets a key at every read, from the DA1 answer on, never gives a read that finds nothing. The settle
-// still ends: settleBound caps the whole of it from the query, typing or not, so a terminal that ignores the mode is
-// not held past it by a person or a paste that does not pause. The reads are given up at a thousand, so a loop with no
-// cap fails and does not hang.
+// A key at every read never gives a read that finds nothing, and the settle still ends on time: with a DA1 answer first
+// (a terminal that ignores the mode) at the grace, settleGraceTurns ticks from it, whatever is typed; with none, at
+// settleBound from the query. The reads are given up at a thousand, so a loop with no deadline fails and does not hang.
 //
-// What it costs when this fails: a question held for as long as keys keep coming, for a terminal that ignores DECRQM.
-func TestAKeyAtEveryReadDoesNotHoldTheSettlePastItsBound(t *testing.T) {
+// What it costs when this fails: a question held for as long as keys keep coming, which a loaded runner's typist, or a
+// paste, makes of a terminal that ignores DECRQM: 3.4s for a grace of 300ms.
+func TestAKeyAtEveryReadDoesNotHoldTheSettlePastItsDeadline(t *testing.T) {
 	t.Parallel()
-	reads := 0
-	tickedLoop(func(b []byte) (int, error) {
-		reads++
-		if reads > 1000 {
-			return -1, errors.New("never ended")
+	const perTick = int(settleTick / arrivalCost)
+	for _, c := range []struct {
+		name  string
+		first string
+		most  int
+	}{
+		{"after a DA1 answer, the grace", staleAnswer, settleGraceTurns*perTick + 2},
+		{"no DA1 answer, the bound", "k", settleReads*perTick + 2},
+	} {
+		reads := 0
+		tickedLoop(func(b []byte) (int, error) {
+			reads++
+			if reads > 1000 {
+				return -1, errors.New("never ended")
+			}
+			if reads == 1 {
+				return copy(b, c.first), nil
+			}
+			return copy(b, "k"), nil
+		}, settleDone)
+		if reads > c.most {
+			t.Errorf("%s: read %d times, want at most %d", c.name, reads, c.most)
 		}
-		if reads == 1 {
-			return copy(b, staleAnswer), nil
-		}
-		return copy(b, "k"), nil
-	}, settleDone)
-	if reads > settleReads {
-		t.Errorf("read %d times, want at most %d: the bound's worth of ticks", reads, settleReads)
 	}
 }
