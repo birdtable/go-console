@@ -15,11 +15,16 @@ import (
 )
 
 // runKept runs f as huh's Run does, with its last screen left in place. A plain form is huh's own.
-func (s *Session) runKept(f *huh.Form) error {
+func (s *Session) runKept(f *huh.Form) (result error) {
 	defer s.lendTerminal()() // a question takes the terminal as found, and a hold takes it back after
 	if s.Accessible() {
-		s.settleReplies() // a password is read from the descriptor, past the filter below
-		if err := f.WithInput(dropReplies(s.inR())).Run(); err != nil {
+		in, end := s.lineInput() // a password is read from the descriptor, past the filter below
+		defer func() {           // the layer ends on a panic too, and the terminal is put back
+			if gone := end(); gone != nil {
+				result = gone // huh takes the end of the input for the answer it has
+			}
+		}()
+		if err := f.WithInput(dropReplies(in)).Run(); err != nil {
 			return fmt.Errorf("%w", err) // the same text and the same errors.Is as huh's
 		}
 		return nil

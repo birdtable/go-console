@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"charm.land/huh/v2"
+	"github.com/charmbracelet/x/term"
 
 	"github.com/birdtable/go-console/ui"
 )
@@ -22,6 +23,15 @@ func runPicked(run *ui.Session) {
 	switch os.Getenv("PTYPROG_RUN") {
 	case "read":
 		readLine("running", "read")
+	case "readpw":
+		// A password read from the console as a line, with no question and no settle: what a terminal's reply is
+		// to a line read, which the test sends after "readpw-ready".
+		_ = run.HoldTerminal(func() error {
+			fmt.Println("readpw-ready")
+			b, err := term.ReadPassword(os.Stdin.Fd())
+			fmt.Printf("pw-len=%d err=%v\n", len(b), err)
+			return nil
+		})
 	case "askpw", "askpw-late":
 		_ = run.HoldTerminal(func() error {
 			if os.Getenv("PTYPROG_RUN") == "askpw-late" {

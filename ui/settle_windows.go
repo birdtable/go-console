@@ -33,7 +33,7 @@ type inputRecord struct {
 // input as key records, a character each, so the characters of the key-down records are what is read; any other
 // record is dropped. What was typed and not read is flushed. After a DA1 answer that may be someone else's the
 // wait is a tick, and the settle ends settleGraceTurns ticks after it, keys or not.
-func settleRead(h uintptr, ask func(), done func([]byte) settleVerdict, now func() time.Time) {
+func settleRead(h uintptr, ask func(), done func([]byte) settleVerdict, now func() time.Time) bool {
 	hd := windows.Handle(h)
 	defer func() { _ = windows.FlushConsoleInputBuffer(hd) }() //nolint:errcheck // best effort, the question opens next
 	var got []byte
@@ -48,23 +48,23 @@ func settleRead(h uintptr, ask func(), done func([]byte) settleVerdict, now func
 	for {
 		left := end.Sub(now()).Milliseconds()
 		if left <= 0 || left > math.MaxUint32 {
-			return // settleBound has gone from the query, keys coming or not (or the clock went back by more than a wait can hold)
+			return false // settleBound has gone from the query, keys coming or not (or the clock went back by more than a wait can hold)
 		}
 		ev, err := windows.WaitForSingleObject(hd, min(wait, uint32(left)))
 		if err != nil || (ev != windows.WAIT_OBJECT_0 && ev != uint32(windows.WAIT_TIMEOUT)) {
-			return
+			return false
 		}
 		quiet := ev != windows.WAIT_OBJECT_0
 		if !quiet {
 			var ok bool
 			if got, ok = readKeys(read, hd, recs, got); !ok {
-				return
+				return false
 			}
 		} else if !g.soon {
-			return // nothing came in settleBound
+			return false // nothing came in settleBound
 		}
 		if g.turn(done(got), got, now()) {
-			return
+			return true
 		}
 		if g.soon {
 			wait = tickWait
