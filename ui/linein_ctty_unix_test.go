@@ -316,10 +316,10 @@ func stress() []stressRow {
 // terminal that is there.
 func TestAQuestionAtTheControllingTerminalWaitsOnForTheAnswer(t *testing.T) {
 	t.Parallel()
-	for _, kind := range []string{"question", "password"} {
+	for _, kind := range []string{"question", "password", "passwordset"} {
 		for _, via := range []string{"tty", "stdin"} {
 			want, typed := "name:bob", "bob\n"
-			if kind == "password" {
+			if strings.HasPrefix(kind, "password") {
 				want, typed = "password:hunter2", "hunter2\n"
 			}
 			for _, row := range stress() {
@@ -345,7 +345,7 @@ func TestAQuestionAtTheControllingTerminalWaitsOnForTheAnswer(t *testing.T) {
 // holds a core.
 func TestAQuestionAtTheControllingTerminalThatWentEndsWithAnError(t *testing.T) {
 	t.Parallel()
-	for _, kind := range []string{"question", "password"} {
+	for _, kind := range []string{"question", "password", "passwordset"} {
 		for _, via := range []string{"tty", "stdin", "ttyro", "ttyhi", "ptyro"} {
 			t.Run(kind+" "+via, func(t *testing.T) {
 				t.Parallel()
