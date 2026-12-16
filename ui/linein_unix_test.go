@@ -3,11 +3,17 @@
 package ui
 
 import (
+	"bufio"
 	"bytes"
+	"io"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/term"
 	"github.com/charmbracelet/x/xpty" //nolint:depguard // the test is the terminal, a pty as uitest holds one (arch.ports.24)
+	"golang.org/x/sys/unix"           //nolint:depguard // the test reads the pty's mode (arch.ports.24)
 )
 
 // lateRead asks a Secret at a terminal that never answers the settle's query, and writes writes (a pause between
@@ -69,5 +75,109 @@ func TestAReplyAfterTheSettleEndedIsNotPartOfTheLine(t *testing.T) {
 				t.Errorf("the line read is %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+// lateTerminal is a session at a terminal that never answers the settle's query, and what it has shown so far.
+func lateTerminal(t *testing.T) (s *Session, master *xpty.UnixPty, screen func() string) {
+	t.Helper()
+	pty, err := xpty.NewUnixPty(80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pty.Close() })
+	s = New(Out(pty.Slave()), Err(pty.Slave()))
+	s.in = pty.Slave()
+	var mu sync.Mutex
+	var shown []byte
+	go func() {
+		buf := make([]byte, 256)
+		for {
+			n, err := pty.Read(buf)
+			mu.Lock()
+			shown = append(shown, buf[:n]...)
+			mu.Unlock()
+			if err != nil {
+				return
+			}
+		}
+	}()
+	return s, pty, func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		return string(shown)
+	}
+}
+
+// waitFor is whether what holds within a few seconds.
+func waitFor(what func() bool) bool {
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		if what() {
+			return true
+		}
+	}
+	return what()
+}
+
+// A plain answer read through the layer is shown as it is typed, and a password is not: the terminal's own echo is
+// off while the layer reads it, so what is shown is the pty's, which a plain line read leaves on and a password's
+// turns off.
+//
+// What it costs when this fails: a person who types an answer to an accessible question at a terminal that was slow
+// to answer sees nothing of it, or sees a password.
+func TestALineReadThroughTheLayerEchoesAnAnswerAndNotAPassword(t *testing.T) {
+	t.Parallel()
+	t.Run("a plain answer", func(t *testing.T) {
+		t.Parallel()
+		s, master, screen := lateTerminal(t)
+		in, end := s.lineInput()
+		defer end()
+		_, _ = master.Write([]byte("visible\n"))
+		line, err := bufio.NewReader(in).ReadString('\n')
+		if err != nil || line != "visible\n" {
+			t.Fatalf("the line read is %q (%v)", line, err)
+		}
+		if !waitFor(func() bool { return strings.Contains(screen(), "visible") }) {
+			t.Errorf("what was typed was not shown: %q", screen())
+		}
+	})
+	t.Run("a password", func(t *testing.T) {
+		t.Parallel()
+		s, master, screen := lateTerminal(t)
+		in, end := s.lineInput()
+		defer end()
+		fd := int(in.(fder).Fd())
+		go func() { // typed once the read has turned the pty's echo off
+			waitFor(func() bool {
+				x, err := unix.IoctlGetTermios(fd, ioctlGetTermios)
+				return err == nil && x.Lflag&unix.ECHO == 0
+			})
+			_, _ = master.Write([]byte("hunter2\n"))
+		}()
+		b, err := term.ReadPassword(uintptr(fd))
+		if err != nil || string(b) != "hunter2" {
+			t.Fatalf("the password read is %q (%v)", b, err)
+		}
+		time.Sleep(200 * time.Millisecond)
+		if strings.Contains(screen(), "hunter2") {
+			t.Errorf("the password was shown: %q", screen())
+		}
+	})
+}
+
+// A terminal that answered the settle runs as it did: no pty, the input is the one the session had.
+//
+// What it costs when this fails: a pty and a goroutine on every accessible question, at every terminal.
+func TestATerminalThatAnsweredTheSettleIsReadWithNoPty(t *testing.T) {
+	t.Parallel()
+	s, master, screen := lateTerminal(t)
+	go func() {
+		waitFor(func() bool { return strings.Contains(screen(), settleQuery) })
+		_, _ = master.Write([]byte(ownAnswer))
+	}()
+	in, end := s.lineInput()
+	defer end()
+	if in != io.Reader(s.in) {
+		t.Errorf("the input read from is %T, not the session's own", in)
 	}
 }

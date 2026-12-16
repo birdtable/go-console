@@ -6,7 +6,10 @@ package ui
 // descriptor itself, past dropReplies. In that case only, the descriptor huh reads is a pty's: ui reads the
 // terminal through dropReplies into the pty (filterTTY), and the line is read from the pty's other end.
 
-import "io"
+import (
+	"cmp"
+	"io"
+)
 
 // lineInput settles the input and returns what to read a password line from, and what ends it. It is the input
 // itself unless the settle ended with no answer.
@@ -15,5 +18,5 @@ func (s *Session) lineInput() (io.Reader, func()) {
 	if s.settleReplies() {
 		return in, func() {}
 	}
-	return filterTTY(in)
+	return filterTTY(in, cmp.Or(s.termWriter(), io.Discard))
 }

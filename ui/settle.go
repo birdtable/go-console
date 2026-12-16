@@ -116,13 +116,7 @@ func (s *Session) settleReplies() bool {
 	if !ok || !isTerminal(in) || envValue(s.term.Env, "TERM") == "dumb" {
 		return true
 	}
-	var w io.Writer
-	for _, c := range []io.Writer{s.outW(), s.errW()} {
-		if isTerminal(c) {
-			w = c
-			break
-		}
-	}
+	w := s.termWriter()
 	if w == nil {
 		return true
 	}
@@ -131,6 +125,16 @@ func (s *Session) settleReplies() bool {
 		query = settleBareQuery
 	}
 	return settleRead(f.Fd(), func() { _, _ = fmt.Fprint(w, query) }, settleDone, s.settleClock) // the terminal is read as asked, once its mode is set
+}
+
+// termWriter is the first of the session's output streams that is a terminal, or nil.
+func (s *Session) termWriter() io.Writer {
+	for _, c := range []io.Writer{s.outW(), s.errW()} {
+		if isTerminal(c) {
+			return c
+		}
+	}
+	return nil
 }
 
 // hasDA1 is whether b holds a DA1 answer, with whatever came before it and after it: a key typed right behind the

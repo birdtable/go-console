@@ -6,7 +6,7 @@ import (
 	"errors"
 	"io"
 
-	"github.com/charmbracelet/x/xpty" //nolint:depguard // the pty is made where the system keeps it, as uitest holds one, and go-pty is not in the module (arch.ports.24)
+	"github.com/charmbracelet/x/xpty" //nolint:depguard // lib-pseudoconsole (supply.intake.6) denies xpty to ui files; it is the module's pty, as uitest holds it, and go-pty is not in the module
 	"golang.org/x/sys/unix"           //nolint:depguard // the terminal is read where the system keeps it; no platform library holds a tty read with a bound (arch.ports.24)
 )
 
@@ -14,7 +14,7 @@ import (
 // line from: a lone ESC and every byte that is not a whole reply reach it as typed. The terminal is not a line
 // meanwhile (quietTTY), its signal keys kept; end stops the reading, puts the terminal's mode back and closes the
 // pty. When no pty can be made the input is as it was.
-func filterTTY(in io.Reader) (io.Reader, func()) {
+func filterTTY(in io.Reader, shown io.Writer) (io.Reader, func()) {
 	f, ok := in.(fder)
 	if !ok {
 		return in, func() {}
@@ -29,16 +29,21 @@ func filterTTY(in io.Reader) (io.Reader, func()) {
 		_ = p.Close() //nolint:errcheck // nothing to do about a failed close
 		return in, func() {}
 	}
-	stop, over := make(chan struct{}), make(chan struct{})
+	stop, over, echoed := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(over)
 		_, _ = io.Copy(p.Master(), dropReplies(tickReader{n, stop})) //nolint:errcheck // it ends when the line is read, or the pty is gone
 	}()
+	go func() { // the terminal's echo is off, so what the pty echoes is what is shown: a password's is off too
+		defer close(echoed)
+		_, _ = io.Copy(shown, p.Master()) //nolint:errcheck // it ends when the pty is closed
+	}()
 	return p.Slave(), func() {
 		close(stop)
+		_ = p.Close() //nolint:errcheck // nothing to do about a failed close: a write to the pty ends with it
 		<-over
+		<-echoed
 		restore()
-		_ = p.Close() //nolint:errcheck // nothing to do about a failed close
 	}
 }
 
