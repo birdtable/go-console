@@ -9,16 +9,14 @@ import (
 
 	"github.com/charmbracelet/x/term"
 	"github.com/charmbracelet/x/xpty" //nolint:depguard // the test is the terminal, a pty as uitest holds one (arch.ports.24)
+	"golang.org/x/sys/unix"           //nolint:depguard // the test names the error a read is interrupted with (arch.ports.24)
 )
 
-// A reply to an earlier query that is in the input when a password question is about to open, here written
-// to it after the query settleReplies sends and before the terminal's answer to that, is gone once settleReplies
-// returns, and the password read after it holds what was typed and nothing else. A key typed ahead of the question
-// goes with it.
-//
-// What it costs when this fails: a password with ESC [ ? 2027 ; 0 $ y in front of it, 18 bytes for 7 typed.
-func TestASettledTerminalReadsAPasswordWithoutTheReplyInFlight(t *testing.T) {
-	t.Parallel()
+// settledRead runs read at a terminal with a reply to an earlier query and "ahead" typed before it, in the input
+// when the question opens. The terminal answers the query settleReplies sends with the reply in flight and then
+// the answer to it; hunter2 is typed once it has been asked, or after a moment where it never is.
+func settledRead(t *testing.T, read func(*Session) (string, error)) string {
+	t.Helper()
 	pty, err := xpty.NewUnixPty(80, 24)
 	if err != nil {
 		t.Fatal(err)
@@ -31,7 +29,7 @@ func TestASettledTerminalReadsAPasswordWithoutTheReplyInFlight(t *testing.T) {
 		t.Fatal(err)
 	}
 	asked := make(chan struct{})
-	go func() { // the terminal: it sees the query, and answers the reply in flight and then the query's own
+	go func() {
 		var seen []byte
 		buf := make([]byte, 64)
 		for !bytes.Contains(seen, []byte(settleQuery)) {
@@ -41,32 +39,175 @@ func TestASettledTerminalReadsAPasswordWithoutTheReplyInFlight(t *testing.T) {
 			}
 			seen = append(seen, buf[:n]...)
 		}
-		_, _ = pty.Write([]byte("\x1b[?2027;0$y\x1b[?62;4c"))
+		_, _ = pty.Write([]byte("\x1b[?2027;0$y\x1b[?62;4chunter2\n")) // a key typed right behind the answer, in the same read
 		close(asked)
 	}()
-	settled := make(chan struct{})
+	type result struct {
+		got string
+		err error
+	}
+	done := make(chan result, 1)
 	go func() {
-		s.settleReplies()
-		close(settled)
+		got, err := read(s)
+		done <- result{got, err}
 	}()
 	select {
-	case <-settled:
-	case <-time.After(10 * time.Second):
-		t.Fatal("settleReplies did not return")
-	}
-	select {
 	case <-asked:
-	default:
-		t.Fatal("settleReplies returned before the terminal had been asked")
+	case <-time.After(time.Second): // a question that never asks the terminal
 	}
-	if _, err := pty.Write([]byte("hunter2\n")); err != nil {
-		t.Fatal(err)
+	// The line is typed again until the question returns: what is typed while the settle still reads, or before its
+	// flush, is dropped as it is meant to be, and the question takes the first line that stays. A line left over
+	// is never read.
+	for deadline := time.After(20 * time.Second); ; {
+		select {
+		case r := <-done:
+			if r.err != nil {
+				t.Fatal(r.err)
+			}
+			return r.got
+		case <-time.After(250 * time.Millisecond):
+			if _, err := pty.Write([]byte("hunter2\n")); err != nil {
+				t.Fatal(err)
+			}
+		case <-deadline:
+			t.Fatal("the question did not return")
+		}
 	}
-	got, err := term.ReadPassword(slave.Fd())
+}
+
+// A reply to an earlier query that is in the input when a password question is about to open, here written
+// to it after the query settleReplies sends and before the terminal's answer to that, is gone once settleReplies
+// returns, and the password read after it holds what was typed and nothing else. A key typed ahead of the question
+// goes with it.
+//
+// What it costs when this fails: a password with ESC [ ? 2027 ; 0 $ y in front of it, 18 bytes for 7 typed.
+func TestASettledTerminalReadsAPasswordWithoutTheReplyInFlight(t *testing.T) {
+	t.Parallel()
+	got := settledRead(t, func(s *Session) (string, error) {
+		s.settleReplies()
+		b, err := term.ReadPassword(s.in.(fder).Fd())
+		return string(b), err
+	})
+	if got != "hunter2" {
+		t.Errorf("the password read is %q, want %q", got, "hunter2")
+	}
+}
+
+// A Secret asked at a terminal is read without a reply to an earlier query in front of it, as a password is.
+//
+// What it costs when this fails: a sign-in code with ESC [ ? 2027 ; 0 $ y in front of it, or refused as
+// over its length.
+func TestASecretIsReadWithoutTheReplyInFlight(t *testing.T) {
+	t.Parallel()
+	got := settledRead(t, func(s *Session) (string, error) { return s.Secret("code: ", 64) })
+	if got != "hunter2" {
+		t.Errorf("the secret read is %q, want %q", got, "hunter2")
+	}
+}
+
+// staleRead asks a Secret at a terminal whose input already holds queued when the question opens: the answer to a DA1
+// query nobody read, with or without a key behind it. The terminal answers the query settleReplies sends 300 ms after
+// it is asked, and hunter2 is typed until the question returns.
+func staleRead(t *testing.T, queued string) string {
+	t.Helper()
+	pty, err := xpty.NewUnixPty(80, 24)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(got) != "hunter2" {
-		t.Errorf("the password read is %q, want %q", got, "hunter2")
+	t.Cleanup(func() { _ = pty.Close() })
+	slave := pty.Slave()
+	s := New(Out(slave), Err(slave))
+	s.in = slave
+	if _, err := pty.Write([]byte(queued)); err != nil {
+		t.Fatal(err)
+	}
+	answered := make(chan struct{})
+	go func() {
+		var seen []byte
+		buf := make([]byte, 64)
+		for !bytes.Contains(seen, []byte(settleQuery)) {
+			n, err := pty.Read(buf)
+			if err != nil {
+				return
+			}
+			seen = append(seen, buf[:n]...)
+		}
+		time.Sleep(300 * time.Millisecond)
+		_, _ = pty.Write([]byte("\x1b[?62;4c")) // the answer to the settle's own query
+		close(answered)
+	}()
+	type result struct {
+		got string
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		got, err := s.Secret("code: ", 64)
+		done <- result{got, err}
+	}()
+	<-answered
+	for deadline := time.After(20 * time.Second); ; {
+		select {
+		case r := <-done:
+			if r.err != nil {
+				t.Fatal(r.err)
+			}
+			return r.got
+		case <-time.After(250 * time.Millisecond):
+			if _, err := pty.Write([]byte("hunter2\n")); err != nil {
+				t.Fatal(err)
+			}
+		case <-deadline:
+			t.Fatal("the question did not return")
+		}
+	}
+}
+
+// The answer to a DA1 query nobody read, with a key behind it, is in the input when a Secret opens. The settle's
+// first read ends at that answer, and the answer to its own query, which comes after the flush, is read into the
+// secret, unless the input is flushed before the query is written.
+//
+// What it costs when this fails: a sign-in code with ESC [ ? 6 2 ; 4 c in front of it.
+func TestAStaleAnswerWithAKeyBehindItIsNotReadIntoASecret(t *testing.T) {
+	t.Parallel()
+	if got := staleRead(t, "\x1b[?62;4cx"); got != "hunter2" {
+		t.Errorf("the secret read is %q, want %q", got, "hunter2")
+	}
+}
+
+// The same answer with nothing behind it: it is in the input before the query is written, so it is no answer to
+// the query, and is dropped with the rest.
+//
+// What it costs when this fails: a sign-in code with ESC [ ? 6 2 ; 4 c in front of it.
+func TestAStaleAnswerAloneIsNotReadIntoASecret(t *testing.T) {
+	t.Parallel()
+	if got := staleRead(t, "\x1b[?62;4c"); got != "hunter2" {
+		t.Errorf("the secret read is %q, want %q", got, "hunter2")
+	}
+}
+
+// A read the system interrupts is no input and no answer: the loop reads on, and gives up where nothing comes.
+//
+// What it costs when this fails: a panic, slice bounds out of range [:-1], where a question should open.
+func TestAnInterruptedReadIsNotInput(t *testing.T) {
+	t.Parallel()
+	reads := 0
+	settleLoop(func(b []byte) (int, error) {
+		reads++
+		if reads == 1 {
+			return -1, unix.EINTR
+		}
+		return copy(b, "\x1b[?62;4c"), nil
+	}, hasDA1)
+	if reads != 2 {
+		t.Errorf("read %d times, want the interrupted one and the answer", reads)
+	}
+	reads = 0
+	settleLoop(func([]byte) (int, error) {
+		reads++
+		return -1, unix.EINTR
+	}, func([]byte) bool { return false })
+	if reads != settleReads {
+		t.Errorf("an interrupt that never ends was read %d times, want %d", reads, settleReads)
 	}
 }

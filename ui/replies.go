@@ -17,8 +17,8 @@ type replyFilter struct {
 	err  error  // what the source ended with, given once out is read
 }
 
-// maxReply is past the length of any reply: a held start longer than this is text.
-const maxReply = 32
+// maxReply is past the longest reply ui asks for, a DA1 answer of about 40 bytes: a held start longer is text.
+const maxReply = 64
 
 // fdReplyFilter is a replyFilter over a source that has a file descriptor, which it keeps: huh reads a
 // password from the descriptor, and asks for it by this method.

@@ -30,13 +30,15 @@ type inputRecord struct {
 // looked for or settleBound has gone with nothing to read. The console host writes a terminal's answer into the
 // input as key records, a character each, so the characters of the key-down records are what is read; any other
 // record is dropped. What was typed and not read is flushed.
-func settleRead(h uintptr, done func([]byte) bool) {
+func settleRead(h uintptr, ask func(), done func([]byte) bool) {
 	hd := windows.Handle(h)
 	defer func() { _ = windows.FlushConsoleInputBuffer(hd) }() //nolint:errcheck // best effort, the question opens next
 	var got []byte
 	defer func() { clear(got) }()
 	read := windows.NewLazySystemDLL("kernel32.dll").NewProc("ReadConsoleInputW") // x/sys does not carry it
 	recs := make([]inputRecord, recordBatch)
+	_ = windows.FlushConsoleInputBuffer(hd) //nolint:errcheck // best effort: what is in the input before the query is written cannot be its answer
+	ask()
 	for {
 		if ev, err := windows.WaitForSingleObject(hd, settleWait); err != nil || ev != windows.WAIT_OBJECT_0 {
 			return
