@@ -6,8 +6,8 @@ import (
 	"errors"
 	"io"
 
-	"github.com/charmbracelet/x/xpty"
-	"golang.org/x/sys/unix" //nolint:depguard // the terminal is read where the system keeps it; no platform library holds a tty read with a bound (arch.ports.24)
+	"github.com/charmbracelet/x/xpty" //nolint:depguard // the pty is made where the system keeps it, as uitest holds one, and go-pty is not in the module (arch.ports.24)
+	"golang.org/x/sys/unix"           //nolint:depguard // the terminal is read where the system keeps it; no platform library holds a tty read with a bound (arch.ports.24)
 )
 
 // filterTTY reads the terminal behind in, through dropReplies, into a pty, and returns the pty's slave to read the
@@ -26,19 +26,19 @@ func filterTTY(in io.Reader) (io.Reader, func()) {
 	}
 	restore, ok := quietTTY(n)
 	if !ok {
-		_ = p.Close()
+		_ = p.Close() //nolint:errcheck // nothing to do about a failed close
 		return in, func() {}
 	}
 	stop, over := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(over)
-		_, _ = io.Copy(p.Master(), dropReplies(tickReader{n, stop}))
+		_, _ = io.Copy(p.Master(), dropReplies(tickReader{n, stop})) //nolint:errcheck // it ends when the line is read, or the pty is gone
 	}()
 	return p.Slave(), func() {
 		close(stop)
 		<-over
 		restore()
-		_ = p.Close()
+		_ = p.Close() //nolint:errcheck // nothing to do about a failed close
 	}
 }
 

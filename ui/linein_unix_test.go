@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/x/xpty"
+	"github.com/charmbracelet/x/xpty" //nolint:depguard // the test is the terminal, a pty as uitest holds one (arch.ports.24)
 )
 
 // lateRead asks a Secret at a terminal that never answers the settle's query, and writes writes (a pause between
