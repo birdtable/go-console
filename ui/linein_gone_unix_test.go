@@ -106,3 +106,39 @@ func askPasswordForm(s *Session) error {
 	}
 	return errors.New(end.What())
 }
+
+// A password asked at a terminal that went before the call ends with the error that names the gone terminal, at once,
+// whether the system still reads the mode of a terminal that hung up (darwin) or refuses it (Linux): never an empty
+// password and no error.
+//
+// What it costs when this fails: a program started under nohup, or a script whose terminal closed, is handed an empty
+// password as if it were typed.
+func TestAPasswordAtATerminalThatWentBeforeTheCallEndsWithAnError(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name string
+		ask  func(s *Session) error
+	}{{"Secret", askSecret}, {"a form", askPasswordForm}} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			pty, err := xpty.NewUnixPty(80, 24)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = pty.Close() })
+			s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(pty.Slave()), Err(pty.Slave()))
+			s.in = pty.Slave()
+			_ = pty.Master().Close() // the terminal went before the question
+			done := make(chan error, 1)
+			go func() { done <- c.ask(s) }()
+			select {
+			case err := <-done:
+				if err == nil || !strings.Contains(err.Error(), errTerminalGone.Error()) {
+					t.Errorf("the question ended with %v, want the gone terminal", err)
+				}
+			case <-time.After(2 * time.Second):
+				t.Error("the question did not end")
+			}
+		})
+	}
+}

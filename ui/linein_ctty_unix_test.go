@@ -64,6 +64,27 @@ func TestCttyChild(t *testing.T) { //nolint:paralleltest // it is a program, run
 			return
 		}
 	}
+	var held []*os.File
+	var shownAt *os.File                 // where the question is shown, when that is neither the input nor the controlling terminal
+	if strings.HasPrefix(via, "ctlro") { // the controlling terminal is another one: the input is slave, opened for reading only, and the question is shown there
+		var err error
+		if f, err = os.OpenFile(slave, os.O_RDONLY|unix.O_NOCTTY, 0); err == nil {
+			shownAt, err = os.OpenFile(slave, os.O_RDWR|unix.O_NOCTTY, 0)
+		}
+		if err != nil {
+			_ = os.WriteFile(dir+"/result", []byte("open: "+err.Error()), 0o600)
+			return
+		}
+		if via == "ctlrohi" { // and held at a descriptor select cannot hold
+			hi, err := unix.FcntlInt(f.Fd(), unix.F_DUPFD, 1100)
+			if err != nil || hi < unix.FD_SETSIZE {
+				_ = os.WriteFile(dir+"/result", []byte(fmt.Sprintf("open: no descriptor over FD_SETSIZE: %d %v", hi, err)), 0o600)
+				return
+			}
+			_ = f.Close()
+			f = os.NewFile(uintptr(hi), slave)
+		}
+	}
 	if strings.HasPrefix(via, "tty") {
 		flag := os.O_RDWR
 		if via == "ttyro" {
@@ -83,10 +104,23 @@ func TestCttyChild(t *testing.T) { //nolint:paralleltest // it is a program, run
 			_ = f.Close()
 			f = os.NewFile(uintptr(hi), "/dev/tty")
 		}
+		if via == "ttynofile" { // a program with no descriptor left: nothing can be opened, or piped, from here on
+			_ = unix.Setrlimit(unix.RLIMIT_NOFILE, &unix.Rlimit{Cur: 64, Max: 64})
+			for {
+				g, err := os.Open(os.DevNull)
+				if err != nil {
+					break
+				}
+				held = append(held, g)
+			}
+		}
 	}
 	out := f
 	if via == "ttyro" || via == "ptyro" {
 		out = os.Stdout // the question is shown at the terminal; f cannot be written
+	}
+	if shownAt != nil {
+		out = shownAt
 	}
 	s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(out), Err(out))
 	s.in = f
@@ -105,6 +139,9 @@ func TestCttyChild(t *testing.T) { //nolint:paralleltest // it is a program, run
 			got = "error:" + end.What()
 		}
 	}
+	for _, g := range held { // the descriptors the program was made to hold are given back, for the files below
+		_ = g.Close()
+	}
 	_ = os.WriteFile(dir+"/final.tmp", []byte(strconv.FormatInt(int64(processor()), 10)), 0o600)
 	_ = os.Rename(dir+"/final.tmp", dir+"/final")
 	_ = os.WriteFile(dir+"/result", []byte(got), 0o600)
@@ -114,6 +151,7 @@ func TestCttyChild(t *testing.T) { //nolint:paralleltest // it is a program, run
 type ctty struct {
 	t       *testing.T
 	master  *xpty.UnixPty
+	ctl     *xpty.UnixPty // the controlling terminal, when it is not the master
 	cmd     *exec.Cmd
 	dir     string
 	samples int
@@ -138,6 +176,9 @@ func (c *ctty) goes() {
 	<-c.drain
 	_ = c.master.Master().Close()
 }
+
+// ctlGoes takes the controlling terminal away, when it is not the one asked at, and leaves the one asked at.
+func (c *ctty) ctlGoes() { _ = c.ctl.Master().Close() }
 
 // fileTime reads a processor time the child wrote.
 func (c *ctty) fileTime(name string) (time.Duration, bool) {
@@ -168,6 +209,7 @@ type ran struct {
 	took time.Duration // from the end of drive, or from the terminal going, to the program's end
 	cpu  time.Duration // the processor the program used from the question shown, to the end of drive (to its end, when the terminal went)
 	wall time.Duration // the time that processor was used in
+	echo bool          // the terminal asked at has its echo on when the program has ended
 }
 
 // runCtty starts the child in mode and calls drive once the question is shown. A drive that does not take the terminal
@@ -181,14 +223,25 @@ func runCtty(t *testing.T, mode, typed string, drive func(c *ctty)) ran {
 	}
 	dir := t.TempDir()
 	attr := &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
+	var ctl *xpty.UnixPty // the controlling terminal, when it is not the one asked at
+	if strings.HasSuffix(mode, ",ctlro") || strings.HasSuffix(mode, ",ctlrohi") {
+		mode += ":" + pty.SlaveName()
+		if ctl, err = xpty.NewUnixPty(80, 24); err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = ctl.Close() }()
+	}
 	if strings.HasSuffix(mode, ",ptyro") { // no controlling terminal: /dev/tty cannot be opened
 		attr, mode = &syscall.SysProcAttr{Setsid: true}, mode+":"+pty.SlaveName()
 	}
 	//nolint:gosec // G702: the program is this test binary
 	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestCttyChild$", "-test.outputdir="+dir+"|"+mode)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = pty.Slave(), pty.Slave(), pty.Slave()
+	if ctl != nil {
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = ctl.Slave(), ctl.Slave(), ctl.Slave()
+	}
 	cmd.SysProcAttr = attr
-	c := &ctty{t: t, master: pty, cmd: cmd, dir: dir, quit: make(chan struct{}), drain: make(chan struct{})}
+	c := &ctty{t: t, master: pty, ctl: ctl, cmd: cmd, dir: dir, quit: make(chan struct{}), drain: make(chan struct{})}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +279,11 @@ func runCtty(t *testing.T, mode, typed string, drive func(c *ctty)) ran {
 		t.Fatalf("the question was not shown: %q", c.shown.String())
 	}
 	var r ran
-	from, began := c.sample(), time.Now()
+	var from time.Duration
+	if !strings.HasSuffix(mode, "nofile") { // a program with no descriptor left cannot write the sample
+		from = c.sample()
+	}
+	began := time.Now()
 	drive(c)
 	select {
 	case <-c.quit: // the terminal went
@@ -245,6 +302,9 @@ func runCtty(t *testing.T, mode, typed string, drive func(c *ctty)) ran {
 		t.Errorf("the program did not end")
 	}
 	r.took = time.Since(began)
+	if m, err := unix.IoctlGetTermios(int(pty.Slave().Fd()), ioctlGetTermios); err == nil {
+		r.echo = m.Lflag&unix.ECHO != 0
+	}
 	select {
 	case <-c.quit:
 	default:
@@ -400,5 +460,58 @@ func TestAQuestionAtAReadOnlyOrHighDescriptorWaitsOnForTheAnswer(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+// A question asked at a terminal that is not the program's controlling terminal, opened for reading only (an input
+// redirected from it), is read whatever becomes of the controlling terminal: the answer typed at it is the one read, a
+// password too, and the terminal is left with its echo on. The terminal that went is not the one asked at. Held at a
+// descriptor select cannot hold, with the settle answered or not, it is the same.
+//
+// What it costs when this fails: a program that reads a password from </dev/pts/N, or a person who closes the terminal
+// the program was started at, is told that a terminal that is there is gone, loses what was typed, and is left with a
+// terminal that does not show what is typed.
+func TestAQuestionAtAnotherTerminalWaitsOnWhenTheControllingTerminalGoes(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"question", "password", "passwordset"} {
+		for _, via := range []string{"ctlro", "ctlrohi"} {
+			t.Run(kind+" "+via, func(t *testing.T) {
+				t.Parallel()
+				want, typed := "name:bob", "bob\n"
+				if strings.HasPrefix(kind, "password") {
+					want, typed = "password:hunter2", "hunter2\n"
+				}
+				r := runCtty(t, kind+","+via, typed, func(c *ctty) {
+					time.Sleep(300 * time.Millisecond)
+					c.ctlGoes()
+					time.Sleep(800 * time.Millisecond)
+				})
+				if r.got != want {
+					t.Errorf("the program read %q, want %q", r.got, want)
+				}
+				if !r.echo {
+					t.Errorf("the terminal was left with its echo off")
+				}
+			})
+		}
+	}
+}
+
+// A password asked at a terminal that went, in a program with no descriptor left to make a pipe or open a terminal
+// with, ends with an error that names the gone terminal.
+//
+// What it costs when this fails: a program at its descriptor limit whose terminal is gone holds a core for good at its
+// password question, on a system where a read of a gone terminal returns nothing.
+func TestAPasswordAtATerminalThatWentEndsWithAnErrorWhereNoDescriptorIsLeft(t *testing.T) {
+	t.Parallel()
+	r := runCtty(t, "passwordset,ttynofile", "", func(c *ctty) {
+		time.Sleep(300 * time.Millisecond) // no sample: the program has no descriptor to write one with
+		c.goes()
+	})
+	if !strings.HasPrefix(r.got, "error:") || !strings.Contains(r.got, errTerminalGone.Error()) {
+		t.Errorf("the program read %q, want the error that names the gone terminal", r.got)
+	}
+	if r.took > 2*time.Second {
+		t.Errorf("it took %v to end", r.took)
 	}
 }
