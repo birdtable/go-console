@@ -4,6 +4,9 @@ package ui
 
 import (
 	"bytes"
+	"fmt"
+	"io"
+	"sync"
 	"testing"
 	"time"
 
@@ -110,30 +113,68 @@ func TestASecretIsReadWithoutTheReplyInFlight(t *testing.T) {
 // it is asked, and hunter2 is typed until the question returns.
 func staleRead(t *testing.T, queued string) string {
 	t.Helper()
+	return answeredRead(t, queued, func(w io.Writer) {
+		time.Sleep(300 * time.Millisecond)
+		_, _ = w.Write([]byte("\x1b[?4242;0$y\x1b[?62;4c")) // the answer to the settle's own query
+	})
+}
+
+// answeredRead asks a Secret at a terminal whose input holds queued when the question opens, and has answer write what
+// the terminal sends once it has seen the settle's query. hunter2 is typed until the question returns.
+func answeredRead(t *testing.T, queued string, answer func(io.Writer), opts ...SessionOption) string {
+	t.Helper()
 	pty, err := xpty.NewUnixPty(80, 24)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = pty.Close() })
+	// The timeline, printed when the test fails: when the settle's query was seen, each byte string the terminal's side
+	// wrote, and when the question returned. It shows where a slow run waited.
+	var mu sync.Mutex
+	var events []string
+	begin := time.Now()
+	note := func(format string, args ...any) {
+		mu.Lock()
+		defer mu.Unlock()
+		events = append(events, fmt.Sprintf("%7.1fms  %s", float64(time.Since(begin).Microseconds())/1000, fmt.Sprintf(format, args...)))
+	}
+	t.Cleanup(func() {
+		if t.Failed() {
+			mu.Lock()
+			defer mu.Unlock()
+			for _, e := range events {
+				t.Log(e)
+			}
+		}
+	})
 	slave := pty.Slave()
-	s := New(Out(slave), Err(slave))
+	s := New(append([]SessionOption{Out(slave), Err(slave)}, opts...)...)
 	s.in = slave
 	if _, err := pty.Write([]byte(queued)); err != nil {
 		t.Fatal(err)
+	}
+	note("the question opens, %q already in the input", queued)
+	query := settleQuery
+	if s.term.echoesMode {
+		query = settleBareQuery
 	}
 	answered := make(chan struct{})
 	go func() {
 		var seen []byte
 		buf := make([]byte, 64)
-		for !bytes.Contains(seen, []byte(settleQuery)) {
+		for !bytes.Contains(seen, []byte(query)) {
 			n, err := pty.Read(buf)
 			if err != nil {
 				return
 			}
 			seen = append(seen, buf[:n]...)
 		}
-		time.Sleep(300 * time.Millisecond)
-		_, _ = pty.Write([]byte("\x1b[?62;4c")) // the answer to the settle's own query
+		if string(seen) != query && s.term.echoesMode {
+			t.Errorf("the terminal was sent %q, want %q alone", seen, query)
+		}
+		note("the terminal saw the query %q", seen)
+		answer(pty)
+		note("the terminal's answer is written (and the settle's own, as the test gives them)")
 		close(answered)
 	}()
 	type result struct {
@@ -149,11 +190,13 @@ func staleRead(t *testing.T, queued string) string {
 	for deadline := time.After(20 * time.Second); ; {
 		select {
 		case r := <-done:
+			note("the question returned %q", r.got)
 			if r.err != nil {
 				t.Fatal(r.err)
 			}
 			return r.got
 		case <-time.After(250 * time.Millisecond):
+			note("hunter2 typed")
 			if _, err := pty.Write([]byte("hunter2\n")); err != nil {
 				t.Fatal(err)
 			}
@@ -192,22 +235,104 @@ func TestAStaleAnswerAloneIsNotReadIntoASecret(t *testing.T) {
 func TestAnInterruptedReadIsNotInput(t *testing.T) {
 	t.Parallel()
 	reads := 0
-	settleLoop(func(b []byte) (int, error) {
+	tickedLoop(func(b []byte) (int, error) {
 		reads++
 		if reads == 1 {
 			return -1, unix.EINTR
 		}
-		return copy(b, "\x1b[?62;4c"), nil
-	}, hasDA1)
+		return copy(b, "\x1b[?4242;0$y\x1b[?62;4c"), nil
+	}, settleDone)
 	if reads != 2 {
 		t.Errorf("read %d times, want the interrupted one and the answer", reads)
 	}
 	reads = 0
-	settleLoop(func([]byte) (int, error) {
+	tickedLoop(func([]byte) (int, error) {
 		reads++
 		return -1, unix.EINTR
-	}, func([]byte) bool { return false })
+	}, func([]byte) settleVerdict { return settleOn })
 	if reads != settleReads {
 		t.Errorf("an interrupt that never ends was read %d times, want %d", reads, settleReads)
+	}
+}
+
+// The answer to a DA1 query someone else asked is written once the settle's query is seen, and the settle's own
+// answer comes a tick later. The settle ends at its own answer, the one that names the mode only it asks, and not at
+// the one in flight, so its answer is not read into the secret.
+//
+// What it costs when this fails: a sign-in code with ESC [ ? 4 2 4 2 ; 0 $ y ESC [ ? 6 2 ; 4 c in front of it.
+func TestAnAnswerInFlightIsNotTakenForTheSettlesOwn(t *testing.T) {
+	t.Parallel()
+	got := answeredRead(t, "", func(w io.Writer) {
+		_, _ = w.Write([]byte("\x1b[?62;4c")) // an earlier query's answer, in flight
+		time.Sleep(settleTick)
+		_, _ = w.Write([]byte("\x1b[?4242;0$y\x1b[?62;4c")) // the settle's own
+	})
+	if got != "hunter2" {
+		t.Errorf("the secret read is %q, want %q", got, "hunter2")
+	}
+}
+
+// A terminal that ignores the mode answers DA1 alone: the settle ends at it once nothing marked comes in settleGrace.
+//
+// What it costs when this fails: a question held for settleBound, or an answer read into it.
+func TestATerminalThatIgnoresTheModeEndsAtItsDeviceAttributes(t *testing.T) {
+	t.Parallel()
+	start := time.Now()
+	got := answeredRead(t, "", func(w io.Writer) { _, _ = w.Write([]byte("\x1b[?62;4c")) })
+	if got != "hunter2" {
+		t.Errorf("the secret read is %q, want %q", got, "hunter2")
+	}
+	if d := time.Since(start); d > settleBound {
+		t.Errorf("the question took %v, want under %v", d, settleBound)
+	}
+}
+
+// A terminal that prints the trailing p of a mode query (Terminal.app, GNU screen) is asked DA1 alone, as it was
+// before the mark, and the settle ends at the DA1 answer at once: no mode query is written to it.
+//
+// What it costs when this fails: a p on the screen in front of every password prompt.
+func TestATerminalThatEchoesTheModeQueryIsAskedDeviceAttributesAlone(t *testing.T) {
+	t.Parallel()
+	start := time.Now()
+	got := answeredRead(t, "", func(w io.Writer) { _, _ = w.Write([]byte("\x1b[?62;4c")) }, On(Terminal{echoesMode: true}))
+	if got != "hunter2" {
+		t.Errorf("the secret read is %q, want %q", got, "hunter2")
+	}
+	if d := time.Since(start); d > settleBound {
+		t.Errorf("the question took %v, want under %v", d, settleBound)
+	}
+}
+
+// At a terminal that prints the trailing p of a mode query (Terminal.app, GNU screen) an answer in flight is written once
+// the settle's DA1 is seen, and the settle's own a tick later. The settle ends the way it does at a terminal that ignores
+// the mode: the first DA1 answer starts the grace, and the own answer inside it is read and dropped, not read into the secret.
+//
+// What it costs when this fails: a sign-in code with ESC [ ? 6 2 ; 4 c in front of it, at macOS's own terminal.
+func TestAnAnswerInFlightAtAnEchoingTerminalIsNotTakenForTheSettlesOwn(t *testing.T) {
+	t.Parallel()
+	got := answeredRead(t, "", func(w io.Writer) {
+		_, _ = w.Write([]byte("\x1b[?62;4c")) // an earlier query's answer, in flight
+		time.Sleep(settleTick)
+		_, _ = w.Write([]byte("\x1b[?62;4c")) // the settle's own, DA1 alone
+	}, On(Terminal{echoesMode: true}))
+	if got != "hunter2" {
+		t.Errorf("the secret read is %q, want %q", got, "hunter2")
+	}
+}
+
+// A session whose Clock is fixed, as a program's does that makes output that repeats, still ends the settle: the grace and
+// the bound are not the session's clock's, which a caller sets. A terminal answers DA1 alone, as one that ignores the mode.
+//
+// What it costs when this fails: a question that never opens, or one held until the bound, at a terminal a fixed clock was given to.
+func TestAFrozenSessionClockDoesNotHoldTheSettle(t *testing.T) {
+	t.Parallel()
+	fixed := time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC)
+	start := time.Now()
+	got := answeredRead(t, "", func(w io.Writer) { _, _ = w.Write([]byte("\x1b[?62;4c")) }, Clock(func() time.Time { return fixed }))
+	if got != "hunter2" {
+		t.Errorf("the secret read is %q, want %q", got, "hunter2")
+	}
+	if d := time.Since(start); d > settleBound {
+		t.Errorf("the question took %v, want under %v", d, settleBound)
 	}
 }

@@ -44,6 +44,9 @@ type Terminal struct {
 	// bubbletea and huh read TERM and the like from it, not from the process.
 	// Detect sets it to the env it was handed; nil is an empty environment.
 	Env []string
+	// echoesMode is whether the terminal prints the trailing p of a mode query to the screen (Terminal.app, GNU
+	// screen), which Detect reads from the environment it was handed; the settle then asks DA1 alone.
+	echoesMode bool
 }
 
 // EnvRules are the environment variables Detect reads, by name; a name left
@@ -124,6 +127,7 @@ func Detect(in io.Reader, out, errOut io.Writer, env []string, rules EnvRules) T
 		Accessible:  envValue(env, rules.Accessible) != "" || dumb,
 		Env:         slices.Clone(env),
 	}
+	t.echoesMode = envValue(env, "TERM_PROGRAM") == "Apple_Terminal" || (envValue(env, "STY") != "" && envValue(env, "TMUX") == "")
 	t.Unicode = unicodeOf(env, rules)
 	t.ColourBits = colourBits(t.Colour, envValue(env, rules.ColourTerm), envValue(env, rules.Term))
 	t.Width, t.Height = sizeOf(out)
@@ -252,6 +256,10 @@ func (s *Session) clock() time.Time {
 	}
 	return time.Now()
 }
+
+// settleClock is the settle's own clock, the process's, with its monotonic reading. The session's clock (Clock) is
+// a caller's to set, to a fixed time, and the settle's grace and bound would never end on one that does not move.
+func (s *Session) settleClock() time.Time { return time.Now() }
 
 // unset is whether a switch variable's value is empty, 0 or false.
 func unset(v string) bool { return v == "" || v == "0" || v == "false" }
