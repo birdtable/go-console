@@ -191,3 +191,27 @@ func TestDetectReportsTheColourDepth(t *testing.T) {
 		t.Errorf("rules that name no COLORTERM read it anyway: %d", got.ColourBits)
 	}
 }
+
+// Detect says the terminal prints the trailing p of a mode query where the environment names Terminal.app or GNU
+// screen (STY set, and not inside tmux), and not elsewhere.
+//
+// What it costs when this fails: a p on the screen in front of every password prompt in Terminal.app, or the settle
+// asking a terminal that answers the mode a query it does not need to skip.
+func TestDetectNamesTheTerminalsThatEchoAModeQuery(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		env  []string
+		want bool
+	}{
+		{nil, false},
+		{[]string{"TERM_PROGRAM=Apple_Terminal"}, true},
+		{[]string{"TERM_PROGRAM=iTerm.app"}, false},
+		{[]string{"TERM=screen", "STY=1234.pts-0.host"}, true},
+		{[]string{"TERM=screen", "STY=1234.pts-0.host", "TMUX=/tmp/tmux-1/default,1,0"}, false},
+		{[]string{"TERM=screen", "TMUX=/tmp/tmux-1/default,1,0"}, false},
+	} {
+		if got := Detect(nil, &bytes.Buffer{}, &bytes.Buffer{}, c.env, StandardEnv()).echoesMode; got != c.want {
+			t.Errorf("Detect(%q).echoesMode = %v, want %v", c.env, got, c.want)
+		}
+	}
+}

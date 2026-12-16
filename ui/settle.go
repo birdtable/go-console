@@ -12,6 +12,11 @@ package ui
 // earlier DA1 answer is unread: what is in the input before the query is written is flushed, since it cannot
 // be its answer, and an earlier answer still on its way when the query is written is not covered.
 //
+// So that the answer to the settle's own query is told from an earlier one, the query is marked: a private mode only
+// the settle asks, then DA1 (settleQuery). The settle ends at the DA1 answer behind the marked answer, and at a DA1
+// answer alone after settleGraceTurns reads that find nothing, for a terminal that ignores the mode. Where the
+// terminal prints the mode query's trailing p (Terminal.app, GNU screen, which Detect names) the query is DA1 alone.
+//
 // What it drops: everything in the input until that answer, typed-ahead keys with it, and what was typed and
 // not read when it ends. A key pressed before a question opens is not part of the answer to it. What it
 // drops is never logged and never returned: it is cleared.
@@ -33,25 +38,31 @@ const settleBound = 3 * time.Second
 
 // settleQuery asks for a private mode only the settle asks (4242), then DA1 right behind it. A terminal that knows
 // DECRQM answers the mode by number, which no one else's query draws, and then DA1, in the order asked.
-const settleQuery = "\x1b[?4242$p\x1b[c"
+// settleBareQuery is DA1 alone, for a terminal that prints the mode query's trailing p (Terminal.app, GNU screen).
+const (
+	settleQuery     = "\x1b[?4242$p\x1b[c"
+	settleBareQuery = "\x1b[c"
+)
 
 // settleMark is the start of the answer to the mode the settle asks. settleTick is how long one wait for input is, and
-// settleGraceTurns how many waits a DA1 answer with no marked answer before it is held for one, keys typed or not: a
-// terminal that ignores DECRQM sends the DA1 answer alone.
+// settleGraceTurns how many waits that find nothing a DA1 answer with no marked answer before it is held for: a
+// terminal that ignores DECRQM sends the DA1 answer alone. Input that arrives does not spend the grace.
 const (
 	settleMark       = "\x1b[?4242;"
 	settleTick       = 100 * time.Millisecond
 	settleGraceTurns = 3
 )
 
-// settleGrace counts the waits since a DA1 answer that may be someone else's was read.
+// settleGrace counts the waits that found nothing since a DA1 answer that may be someone else's was read.
 type settleGrace struct {
 	left int
 	soon bool
 }
 
-// turn is called after each wait with what done says of what was read, and is whether the settle ends.
-func (g *settleGrace) turn(v settleVerdict) bool {
+// turn is called after each wait with what done says of what was read, and quiet says the wait found nothing. It is
+// whether the settle ends. Only a quiet wait spends the grace: a key, a paste or a stale reply that arrives behind
+// the DA1 answer is no sign that the settle's own is not coming, and the grace runs on while a marked answer is read.
+func (g *settleGrace) turn(v settleVerdict, quiet bool) bool {
 	switch v {
 	case settleEnd:
 		return true
@@ -61,11 +72,11 @@ func (g *settleGrace) turn(v settleVerdict) bool {
 		}
 	case settleOn:
 	}
-	if !g.soon {
-		return false
+	if g.soon && quiet {
+		g.left--
+		return g.left <= 0
 	}
-	g.left--
-	return g.left <= 0
+	return false
 }
 
 // settleVerdict says what the settle has read: nothing to end on, a DA1 answer that may be its own, or its answer.
@@ -73,21 +84,34 @@ type settleVerdict int
 
 const (
 	settleOn   settleVerdict = iota // keep reading
-	settleSoon                      // a DA1 answer with no marked one before it: end after settleGraceTurns waits
+	settleSoon                      // a DA1 answer with no marked one behind it: end after settleGraceTurns quiet waits
 	settleEnd                       // the marked answer, then a DA1 answer behind it
 )
 
 // settleDone judges what was read. The answer to the settle's own query is the DA1 answer behind the marked one: a DA1
-// answer before it is the answer to someone else's query, still on its way when this was written.
+// answer before it is the answer to someone else's query, still on its way when this was written. A marked answer
+// with a DA1 answer before it keeps the grace running (a console host that answers DA1 itself and hands the mode
+// on), and one with none is the settle's own, the DA1 answer behind it to come.
 func settleDone(b []byte) settleVerdict {
 	if i := bytes.Index(b, []byte(settleMark)); i >= 0 {
 		if j := bytes.IndexByte(b[i:], 'y'); j >= 0 && hasDA1(b[i+j+1:]) {
 			return settleEnd
 		}
+		if hasDA1(b[:i]) {
+			return settleSoon
+		}
 		return settleOn
 	}
 	if hasDA1(b) {
 		return settleSoon
+	}
+	return settleOn
+}
+
+// settleDoneBare judges what was read after the bare query: it ends at the first DA1 answer, as it did before the mark.
+func settleDoneBare(b []byte) settleVerdict {
+	if hasDA1(b) {
+		return settleEnd
 	}
 	return settleOn
 }
@@ -111,7 +135,11 @@ func (s *Session) settleReplies() {
 	if w == nil {
 		return
 	}
-	settleRead(f.Fd(), func() { _, _ = fmt.Fprint(w, settleQuery) }, settleDone) // the terminal is read as asked, once its mode is set
+	query, done := settleQuery, settleDone
+	if s.term.echoesMode {
+		query, done = settleBareQuery, settleDoneBare
+	}
+	settleRead(f.Fd(), func() { _, _ = fmt.Fprint(w, query) }, done) // the terminal is read as asked, once its mode is set
 }
 
 // hasDA1 is whether b holds a DA1 answer, with whatever came before it and after it: a key typed right behind the

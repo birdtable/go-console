@@ -31,7 +31,7 @@ type inputRecord struct {
 // looked for or settleBound has gone with nothing to read. The console host writes a terminal's answer into the
 // input as key records, a character each, so the characters of the key-down records are what is read; any other
 // record is dropped. What was typed and not read is flushed. After a DA1 answer that may be someone else's the
-// wait is a tick, and the settle ends after settleGraceTurns of them, keys or not.
+// wait is a tick, and the settle ends after settleGraceTurns of them that find nothing.
 func settleRead(h uintptr, ask func(), done func([]byte) settleVerdict) {
 	hd := windows.Handle(h)
 	defer func() { _ = windows.FlushConsoleInputBuffer(hd) }() //nolint:errcheck // best effort, the question opens next
@@ -48,7 +48,8 @@ func settleRead(h uintptr, ask func(), done func([]byte) settleVerdict) {
 		if err != nil || (ev != windows.WAIT_OBJECT_0 && ev != uint32(windows.WAIT_TIMEOUT)) {
 			return
 		}
-		if ev == windows.WAIT_OBJECT_0 {
+		quiet := ev != windows.WAIT_OBJECT_0
+		if !quiet {
 			var ok bool
 			if got, ok = readKeys(read, hd, recs, got); !ok {
 				return
@@ -56,11 +57,10 @@ func settleRead(h uintptr, ask func(), done func([]byte) settleVerdict) {
 		} else if !g.soon {
 			return // nothing came in settleBound
 		}
-		v := done(got)
-		if g.turn(v) {
+		if g.turn(done(got), quiet) {
 			return
 		}
-		if v == settleSoon {
+		if g.soon {
 			wait = tickWait
 		}
 	}

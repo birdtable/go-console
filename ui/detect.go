@@ -44,6 +44,9 @@ type Terminal struct {
 	// bubbletea and huh read TERM and the like from it, not from the process.
 	// Detect sets it to the env it was handed; nil is an empty environment.
 	Env []string
+	// echoesMode is whether the terminal prints the trailing p of a mode query to the screen (Terminal.app, GNU
+	// screen), which Detect reads from the environment it was handed; the settle then asks DA1 alone.
+	echoesMode bool
 }
 
 // EnvRules are the environment variables Detect reads, by name; a name left
@@ -124,6 +127,7 @@ func Detect(in io.Reader, out, errOut io.Writer, env []string, rules EnvRules) T
 		Accessible:  envValue(env, rules.Accessible) != "" || dumb,
 		Env:         slices.Clone(env),
 	}
+	t.echoesMode = envValue(env, "TERM_PROGRAM") == "Apple_Terminal" || (envValue(env, "STY") != "" && envValue(env, "TMUX") == "")
 	t.Unicode = unicodeOf(env, rules)
 	t.ColourBits = colourBits(t.Colour, envValue(env, rules.ColourTerm), envValue(env, rules.Term))
 	t.Width, t.Height = sizeOf(out)

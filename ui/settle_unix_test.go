@@ -119,7 +119,7 @@ func staleRead(t *testing.T, queued string) string {
 
 // answeredRead asks a Secret at a terminal whose input holds queued when the question opens, and has answer write what
 // the terminal sends once it has seen the settle's query. hunter2 is typed until the question returns.
-func answeredRead(t *testing.T, queued string, answer func(io.Writer)) string {
+func answeredRead(t *testing.T, queued string, answer func(io.Writer), opts ...SessionOption) string {
 	t.Helper()
 	pty, err := xpty.NewUnixPty(80, 24)
 	if err != nil {
@@ -127,21 +127,28 @@ func answeredRead(t *testing.T, queued string, answer func(io.Writer)) string {
 	}
 	t.Cleanup(func() { _ = pty.Close() })
 	slave := pty.Slave()
-	s := New(Out(slave), Err(slave))
+	s := New(append([]SessionOption{Out(slave), Err(slave)}, opts...)...)
 	s.in = slave
 	if _, err := pty.Write([]byte(queued)); err != nil {
 		t.Fatal(err)
+	}
+	query := settleQuery
+	if s.term.echoesMode {
+		query = settleBareQuery
 	}
 	answered := make(chan struct{})
 	go func() {
 		var seen []byte
 		buf := make([]byte, 64)
-		for !bytes.Contains(seen, []byte(settleQuery)) {
+		for !bytes.Contains(seen, []byte(query)) {
 			n, err := pty.Read(buf)
 			if err != nil {
 				return
 			}
 			seen = append(seen, buf[:n]...)
+		}
+		if string(seen) != query && s.term.echoesMode {
+			t.Errorf("the terminal was sent %q, want %q alone", seen, query)
 		}
 		answer(pty)
 		close(answered)
@@ -246,6 +253,22 @@ func TestATerminalThatIgnoresTheModeEndsAtItsDeviceAttributes(t *testing.T) {
 	t.Parallel()
 	start := time.Now()
 	got := answeredRead(t, "", func(w io.Writer) { _, _ = w.Write([]byte("\x1b[?62;4c")) })
+	if got != "hunter2" {
+		t.Errorf("the secret read is %q, want %q", got, "hunter2")
+	}
+	if d := time.Since(start); d > settleBound {
+		t.Errorf("the question took %v, want under %v", d, settleBound)
+	}
+}
+
+// A terminal that prints the trailing p of a mode query (Terminal.app, GNU screen) is asked DA1 alone, as it was
+// before the mark, and the settle ends at the DA1 answer at once: no mode query is written to it.
+//
+// What it costs when this fails: a p on the screen in front of every password prompt.
+func TestATerminalThatEchoesTheModeQueryIsAskedDeviceAttributesAlone(t *testing.T) {
+	t.Parallel()
+	start := time.Now()
+	got := answeredRead(t, "", func(w io.Writer) { _, _ = w.Write([]byte("\x1b[?62;4c")) }, On(Terminal{echoesMode: true}))
 	if got != "hunter2" {
 		t.Errorf("the secret read is %q, want %q", got, "hunter2")
 	}

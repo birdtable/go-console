@@ -55,7 +55,7 @@ func settleLoop(read func([]byte) (int, error), done func([]byte) settleVerdict)
 			idle = 0
 			got = append(got, chunk[:k]...)
 		}
-		if g.turn(done(got)) {
+		if g.turn(done(got), k <= 0) {
 			return
 		}
 	}
