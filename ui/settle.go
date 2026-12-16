@@ -8,8 +8,9 @@ package ui
 // never stripped by the shape of what it holds, since a password may hold anything. The reply is kept out
 // instead: before the question opens, settleReplies asks the terminal for its primary device attributes
 // (DA1, ESC [ c) and reads, and drops, everything up to the answer. A terminal answers its queries in the
-// order it was asked them, and every one answers DA1, so the answer to this query is the last one: no
-// reply to an earlier query is still to come.
+// order it was asked them, and every one answers DA1, so the answer to this query is the last one only while no
+// earlier DA1 answer is unread: what is in the input before the query is written is flushed, since it cannot
+// be its answer, and an earlier answer still on its way when the query is written is not covered.
 //
 // What it drops: everything in the input until that answer, typed-ahead keys with it, and what was typed and
 // not read when it ends. A key pressed before a question opens is not part of the answer to it. What it

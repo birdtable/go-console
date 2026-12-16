@@ -37,6 +37,7 @@ func settleRead(h uintptr, ask func(), done func([]byte) bool) {
 	defer func() { clear(got) }()
 	read := windows.NewLazySystemDLL("kernel32.dll").NewProc("ReadConsoleInputW") // x/sys does not carry it
 	recs := make([]inputRecord, recordBatch)
+	_ = windows.FlushConsoleInputBuffer(hd) //nolint:errcheck // best effort: what is in the input before the query is written cannot be its answer
 	ask()
 	for {
 		if ev, err := windows.WaitForSingleObject(hd, settleWait); err != nil || ev != windows.WAIT_OBJECT_0 {

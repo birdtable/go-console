@@ -105,6 +105,87 @@ func TestASecretIsReadWithoutTheReplyInFlight(t *testing.T) {
 	}
 }
 
+// staleRead asks a Secret at a terminal whose input already holds queued when the question opens: the answer to a DA1
+// query nobody read, with or without a key behind it. The terminal answers the query settleReplies sends 300 ms after
+// it is asked, and hunter2 is typed until the question returns.
+func staleRead(t *testing.T, queued string) string {
+	t.Helper()
+	pty, err := xpty.NewUnixPty(80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pty.Close() })
+	slave := pty.Slave()
+	s := New(Out(slave), Err(slave))
+	s.in = slave
+	if _, err := pty.Write([]byte(queued)); err != nil {
+		t.Fatal(err)
+	}
+	answered := make(chan struct{})
+	go func() {
+		var seen []byte
+		buf := make([]byte, 64)
+		for !bytes.Contains(seen, []byte(settleQuery)) {
+			n, err := pty.Read(buf)
+			if err != nil {
+				return
+			}
+			seen = append(seen, buf[:n]...)
+		}
+		time.Sleep(300 * time.Millisecond)
+		_, _ = pty.Write([]byte("\x1b[?62;4c")) // the answer to the settle's own query
+		close(answered)
+	}()
+	type result struct {
+		got string
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		got, err := s.Secret("code: ", 64)
+		done <- result{got, err}
+	}()
+	<-answered
+	for deadline := time.After(20 * time.Second); ; {
+		select {
+		case r := <-done:
+			if r.err != nil {
+				t.Fatal(r.err)
+			}
+			return r.got
+		case <-time.After(250 * time.Millisecond):
+			if _, err := pty.Write([]byte("hunter2\n")); err != nil {
+				t.Fatal(err)
+			}
+		case <-deadline:
+			t.Fatal("the question did not return")
+		}
+	}
+}
+
+// The answer to a DA1 query nobody read, with a key behind it, is in the input when a Secret opens. The settle's
+// first read ends at that answer, and the answer to its own query, which comes after the flush, is read into the
+// secret, unless the input is flushed before the query is written.
+//
+// What it costs when this fails: a sign-in code with ESC [ ? 6 2 ; 4 c in front of it.
+func TestAStaleAnswerWithAKeyBehindItIsNotReadIntoASecret(t *testing.T) {
+	t.Parallel()
+	if got := staleRead(t, "\x1b[?62;4cx"); got != "hunter2" {
+		t.Errorf("the secret read is %q, want %q", got, "hunter2")
+	}
+}
+
+// The same answer with nothing behind it: it is in the input before the query is written, so it is no answer to
+// the query, and is dropped with the rest.
+//
+// What it costs when this fails: a sign-in code with ESC [ ? 6 2 ; 4 c in front of it.
+func TestAStaleAnswerAloneIsNotReadIntoASecret(t *testing.T) {
+	t.Parallel()
+	if got := staleRead(t, "\x1b[?62;4c"); got != "hunter2" {
+		t.Errorf("the secret read is %q, want %q", got, "hunter2")
+	}
+}
+
 // A read the system interrupts is no input and no answer: the loop reads on, and gives up where nothing comes.
 //
 // What it costs when this fails: a panic, slice bounds out of range [:-1], where a question should open.
