@@ -3,12 +3,20 @@ package ui
 import (
 	"fmt"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/birdtable/go-console/uitest"
+)
+
+// moreBelow and moreAbove are the count line ending a row, as the screen has it (Screen trims each row), so a row
+// cut mid-draw ("12 mo") is not one.
+var (
+	moreBelow = regexp.MustCompile(`(?m)\d+ more below$`)
+	moreAbove = regexp.MustCompile(`(?m)\d+ more above$`)
 )
 
 // A Pick of 28 choices, each a label and a blurb, on a real pty says how many choices are out of view: "N more
@@ -65,11 +73,12 @@ func TestACutPickCountsTheChoicesOutOfViewAtATerminal(t *testing.T) {
 					t.Fatal(err)
 				}
 				t.Cleanup(p.Close)
-				// quiet is a screen at rest: 200 ms with no output when it holds the count line, and a full second when
-				// it does not, so a slow runner stalled between two writes of a frame is not read as a frame without it.
-				quiet := func(count string) func(string, time.Duration) bool {
+				// quiet is a screen at rest that holds its count line whole: 200 ms with no output, and "N more below"
+				// (or above) ending a row. A frame read mid-draw has a row cut ("12 mo"), and no idle time makes it a
+				// frame: the wait is on what the screen shows, so a slow runner only makes it longer.
+				quiet := func(count *regexp.Regexp) func(string, time.Duration) bool {
 					return func(s string, idle time.Duration) bool {
-						return strings.Contains(s, "Which?") && (idle >= 200*time.Millisecond && strings.Contains(s, count) || idle >= time.Second)
+						return strings.Contains(s, "Which?") && idle >= 200*time.Millisecond && count.MatchString(s)
 					}
 				}
 				if c.twice {
@@ -80,9 +89,9 @@ func TestACutPickCountsTheChoicesOutOfViewAtATerminal(t *testing.T) {
 					}
 					_ = p.Send("\r")
 				}
-				first, ok := p.WaitFor(20*time.Second, quiet("more below"))
+				first, ok := p.WaitFor(20*time.Second, quiet(moreBelow))
 				if !ok {
-					t.Fatalf("the menu was not drawn, and quiet, in 20 s:\n%s", p.Screen())
+					t.Fatalf("the menu was not drawn whole, with its count of choices below, and quiet, in 20 s:\n%s", p.Screen())
 				}
 				shown := strings.Count(first, "name")
 				if shown == 0 || shown >= 28 {
@@ -91,14 +100,21 @@ func TestACutPickCountsTheChoicesOutOfViewAtATerminal(t *testing.T) {
 				if want := fmt.Sprintf("%d more below", 28-shown); !strings.Contains(first, want) {
 					t.Errorf("%d of 28 choices are in view at %d rows and the screen lacks %q:\n%s", shown, rows, want, first)
 				}
-				_ = p.Send(strings.Repeat("\x1b[B", 27))
-				last, ok := p.WaitFor(20*time.Second, func(s string, idle time.Duration) bool {
-					return quiet("more above")(s, idle) && strings.Contains(s, "> name27")
-				})
-				if !ok {
-					t.Fatalf("27 presses of down did not reach the last choice:\n%s", p.Screen())
+				// One press at a time, each waited for on the screen: the cursor is on the next choice. 27 presses sent at
+				// once and waited for in 20 s raced the runner's speed, and a slow one (race, windows, 16 ptys at once)
+				// ran out of it with the screen already at the last choice.
+				for i := 1; i < 28; i++ {
+					_ = p.Send("\x1b[B")
+					at := fmt.Sprintf("> name%02d", i)
+					if s, ok := p.WaitFor(20*time.Second, func(s string, _ time.Duration) bool { return strings.Contains(s, at) }); !ok {
+						t.Fatalf("press %d of down did not move the cursor to %q in 20 s:\n%s", i, at, s)
+					}
 				}
-				if !strings.Contains(last, "more above") || strings.Contains(last, "more below") {
+				last, ok := p.WaitFor(20*time.Second, quiet(moreAbove))
+				if !ok {
+					t.Fatalf("at the last choice the menu was not drawn whole, with its count of choices above, and quiet, in 20 s:\n%s", p.Screen())
+				}
+				if !strings.Contains(last, "> name27") || strings.Contains(last, "more below") {
 					t.Errorf("at the last choice the screen should count those above, and none below:\n%s", last)
 				}
 				_ = p.Send("\x03")
