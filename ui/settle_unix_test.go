@@ -4,7 +4,9 @@ package ui
 
 import (
 	"bytes"
+	"fmt"
 	"io"
+	"sync"
 	"testing"
 	"time"
 
@@ -126,12 +128,34 @@ func answeredRead(t *testing.T, queued string, answer func(io.Writer), opts ...S
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = pty.Close() })
+	// The timeline, printed when the test fails: when the settle's query was seen, each byte string the terminal's side
+	// wrote, each time the settle read the clock (once at its start and once per read, so each is a read's end), and when
+	// the question returned. It shows where a slow run waited.
+	var mu sync.Mutex
+	var events []string
+	begin := time.Now()
+	note := func(format string, args ...any) {
+		mu.Lock()
+		defer mu.Unlock()
+		events = append(events, fmt.Sprintf("%7.1fms  %s", float64(time.Since(begin).Microseconds())/1000, fmt.Sprintf(format, args...)))
+	}
+	t.Cleanup(func() {
+		if t.Failed() {
+			mu.Lock()
+			defer mu.Unlock()
+			for _, e := range events {
+				t.Log(e)
+			}
+		}
+	})
 	slave := pty.Slave()
-	s := New(append([]SessionOption{Out(slave), Err(slave)}, opts...)...)
+	clock := Clock(func() time.Time { note("the settle read the clock"); return time.Now() })
+	s := New(append([]SessionOption{Out(slave), Err(slave), clock}, opts...)...)
 	s.in = slave
 	if _, err := pty.Write([]byte(queued)); err != nil {
 		t.Fatal(err)
 	}
+	note("the question opens, %q already in the input", queued)
 	query := settleQuery
 	if s.term.echoesMode {
 		query = settleBareQuery
@@ -150,7 +174,9 @@ func answeredRead(t *testing.T, queued string, answer func(io.Writer), opts ...S
 		if string(seen) != query && s.term.echoesMode {
 			t.Errorf("the terminal was sent %q, want %q alone", seen, query)
 		}
+		note("the terminal saw the query %q", seen)
 		answer(pty)
+		note("the terminal's answer is written (and the settle's own, as the test gives them)")
 		close(answered)
 	}()
 	type result struct {
@@ -166,11 +192,13 @@ func answeredRead(t *testing.T, queued string, answer func(io.Writer), opts ...S
 	for deadline := time.After(20 * time.Second); ; {
 		select {
 		case r := <-done:
+			note("the question returned %q", r.got)
 			if r.err != nil {
 				t.Fatal(r.err)
 			}
 			return r.got
 		case <-time.After(250 * time.Millisecond):
+			note("hunter2 typed")
 			if _, err := pty.Write([]byte("hunter2\n")); err != nil {
 				t.Fatal(err)
 			}
