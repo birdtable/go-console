@@ -376,7 +376,7 @@ func TestAQuestionAtTheControllingTerminalThatWentEndsWithAnError(t *testing.T) 
 // thousand descriptors, holds a core at a terminal that is there.
 func TestAQuestionAtAReadOnlyOrHighDescriptorWaitsOnForTheAnswer(t *testing.T) {
 	t.Parallel()
-	for _, kind := range []string{"question", "password"} {
+	for _, kind := range []string{"question", "password", "passwordset"} {
 		for _, via := range []string{"ttyro", "ttyhi", "ptyro"} {
 			for _, row := range stress() {
 				switch row.name {
@@ -387,7 +387,7 @@ func TestAQuestionAtAReadOnlyOrHighDescriptorWaitsOnForTheAnswer(t *testing.T) {
 				t.Run(kind+" "+via+" "+row.name, func(t *testing.T) {
 					t.Parallel()
 					want, typed := "name:bob", "bob\n"
-					if kind == "password" {
+					if strings.HasPrefix(kind, "password") {
 						want, typed = "password:hunter2", "hunter2\n"
 					}
 					r := runCtty(t, kind+","+via, typed, row.do)
