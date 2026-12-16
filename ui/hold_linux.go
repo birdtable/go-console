@@ -13,3 +13,6 @@ const (
 func flushInput(fd int) {
 	_ = unix.IoctlSetInt(fd, unix.TCFLSH, unix.TCIFLUSH) //nolint:errcheck // best effort
 }
+
+// redirect makes descriptor fd the open file of from.
+func redirect(from, fd int) { _ = unix.Dup3(from, fd, 0) } //nolint:errcheck // the terminal is gone either way

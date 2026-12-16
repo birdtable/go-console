@@ -109,28 +109,32 @@ func settleDone(b []byte) settleVerdict {
 
 // settleReplies keeps the replies to queries already sent from being read into the answer to the question about
 // to open. It does nothing when the input is not a terminal, none of the session's streams is one to write the
-// query to, or the terminal is a dumb one, which answers nothing.
-func (s *Session) settleReplies() {
+// query to, or the terminal is a dumb one, which answers nothing. It is false only when it waited and no answer came.
+func (s *Session) settleReplies() bool {
 	in := s.inR()
 	f, ok := in.(fder)
 	if !ok || !isTerminal(in) || envValue(s.term.Env, "TERM") == "dumb" {
-		return
+		return true
 	}
-	var w io.Writer
-	for _, c := range []io.Writer{s.outW(), s.errW()} {
-		if isTerminal(c) {
-			w = c
-			break
-		}
-	}
+	w := s.termWriter()
 	if w == nil {
-		return
+		return true
 	}
 	query := settleQuery
 	if s.term.echoesMode {
 		query = settleBareQuery
 	}
-	settleRead(f.Fd(), func() { _, _ = fmt.Fprint(w, query) }, settleDone, s.settleClock) // the terminal is read as asked, once its mode is set
+	return settleRead(f.Fd(), func() { _, _ = fmt.Fprint(w, query) }, settleDone, s.settleClock) // the terminal is read as asked, once its mode is set
+}
+
+// termWriter is the first of the session's output streams that is a terminal, or nil.
+func (s *Session) termWriter() io.Writer {
+	for _, c := range []io.Writer{s.outW(), s.errW()} {
+		if isTerminal(c) {
+			return c
+		}
+	}
+	return nil
 }
 
 // hasDA1 is whether b holds a DA1 answer, with whatever came before it and after it: a key typed right behind the

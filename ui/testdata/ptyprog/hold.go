@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"charm.land/huh/v2"
+	"github.com/charmbracelet/x/term"
 
 	"github.com/birdtable/go-console/ui"
 )
@@ -22,13 +23,28 @@ func runPicked(run *ui.Session) {
 	switch os.Getenv("PTYPROG_RUN") {
 	case "read":
 		readLine("running", "read")
+	case "readpw":
+		// A password read from the console as a line, with no question and no settle: what a terminal's reply is
+		// to a line read, which the test sends after "readpw-ready".
+		_ = run.HoldTerminal(func() error {
+			fmt.Println("readpw-ready")
+			b, err := term.ReadPassword(os.Stdin.Fd())
+			fmt.Printf("pw-len=%d err=%v\n", len(b), err)
+			return nil
+		})
 	case "askpw", "askpw-late":
 		_ = run.HoldTerminal(func() error {
 			if os.Getenv("PTYPROG_RUN") == "askpw-late" {
 				// "inflight" says the run is held and the question not yet open: the test writes a terminal's reply
-				// now, and it is in the input when the question opens, a moment later.
+				// now, and it is in the input when the question opens: once the test has made the gate file, which
+				// it does after the reply is written, and not after a time, which a slow machine is later than.
 				fmt.Println("inflight")
-				time.Sleep(1500 * time.Millisecond)
+				gate := os.Getenv("PTYPROG_GATE")
+				for end := time.Now().Add(60 * time.Second); gate != "" && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+					if _, err := os.Stat(gate); err == nil {
+						break
+					}
+				}
 			}
 			var pw string
 			f := huh.NewForm(huh.NewGroup(huh.NewInput().Title("Password?").EchoMode(huh.EchoModePassword).Value(&pw)))
