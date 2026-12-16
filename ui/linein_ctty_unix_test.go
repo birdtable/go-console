@@ -3,9 +3,11 @@
 package ui
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall" //nolint:depguard // exec.Cmd takes a syscall.SysProcAttr: the child gets a session and a controlling terminal (arch.ports.24)
@@ -14,12 +16,22 @@ import (
 
 	"charm.land/huh/v2"
 	"github.com/charmbracelet/x/xpty" //nolint:depguard // the test is the terminal, a pty as uitest holds one (arch.ports.24)
-	"golang.org/x/sys/unix"           //nolint:depguard // the test reads the processor time of a child (arch.ports.24)
+	"golang.org/x/sys/unix"           //nolint:depguard // the test reads the processor time of a child and sets a terminal's mode (arch.ports.24)
 )
 
-// TestCttyChild is the program the rows below run: not a test of its own. It asks a question, or a password, at
-// /dev/tty, which is its controlling terminal and answers no query, and writes what it got to the file its mode names.
-// The directory and the mode come in on the command line, since the test binary starts with an empty environment.
+// processor is the processor time this process has used, user and system.
+func processor() time.Duration {
+	var u unix.Rusage
+	if err := unix.Getrusage(unix.RUSAGE_SELF, &u); err != nil {
+		return 0
+	}
+	return time.Duration(u.Utime.Nano() + u.Stime.Nano())
+}
+
+// TestCttyChild is the program the rows below run: not a test of its own. It asks a question, or a password, at its
+// controlling terminal, as /dev/tty or as its standard input, and writes what it got to the file in its directory. The
+// directory and the mode ("question" or "password", then "tty" or "stdin") come in on the command line, since the test
+// binary starts with an empty environment. A SIGUSR1 has it write the processor time it has used so far.
 func TestCttyChild(t *testing.T) { //nolint:paralleltest // it is a program, run by the rows
 	dir, mode := "", ""
 	for _, a := range os.Args {
@@ -30,18 +42,48 @@ func TestCttyChild(t *testing.T) { //nolint:paralleltest // it is a program, run
 	if dir == "" {
 		return // run by the rows, not on its own
 	}
+	kind, via, _ := strings.Cut(mode, ",")
 	signal.Ignore(unix.SIGHUP) // nohup: the terminal goes and the program is not told
 	ints := make(chan os.Signal, 16)
 	signal.Notify(ints, unix.SIGINT) // what Execute does with the first: the program goes on
-	f, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
-	if err != nil {
-		_ = os.WriteFile(dir+"/result", []byte("open: "+err.Error()), 0o600)
-		return
+	usr := make(chan os.Signal, 4)
+	signal.Notify(usr, unix.SIGUSR1)
+	go func() {
+		for k := 0; ; k++ {
+			<-usr
+			_ = os.WriteFile(fmt.Sprintf("%s/cpu%d.tmp", dir, k), []byte(strconv.FormatInt(int64(processor()), 10)), 0o600)
+			_ = os.Rename(fmt.Sprintf("%s/cpu%d.tmp", dir, k), fmt.Sprintf("%s/cpu%d", dir, k))
+		}
+	}()
+	f := os.Stdin
+	if strings.HasPrefix(via, "tty") {
+		flag := os.O_RDWR
+		if via == "ttyro" {
+			flag = os.O_RDONLY // what a shell's </dev/tty and exec </dev/tty give
+		}
+		var err error
+		if f, err = os.OpenFile("/dev/tty", flag, 0); err != nil {
+			_ = os.WriteFile(dir+"/result", []byte("open: "+err.Error()), 0o600)
+			return
+		}
+		if via == "ttyhi" { // a program that holds a thousand descriptors when it asks: select cannot hold this one
+			hi, err := unix.FcntlInt(f.Fd(), unix.F_DUPFD, 1100)
+			if err != nil || hi < unix.FD_SETSIZE {
+				_ = os.WriteFile(dir+"/result", []byte(fmt.Sprintf("open: no descriptor over FD_SETSIZE: %d %v", hi, err)), 0o600)
+				return
+			}
+			_ = f.Close()
+			f = os.NewFile(uintptr(hi), "/dev/tty")
+		}
 	}
-	s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(f), Err(f))
+	out := f
+	if via == "ttyro" {
+		out = os.Stdout // the question is shown at the terminal; f cannot be written
+	}
+	s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(out), Err(out))
 	s.in = f
 	var got string
-	if mode == "password" {
+	if kind == "password" {
 		pw, err := s.Secret("Password? ", 64)
 		got = "password:" + pw
 		if err != nil {
@@ -55,18 +97,23 @@ func TestCttyChild(t *testing.T) { //nolint:paralleltest // it is a program, run
 			got = "error:" + end.What()
 		}
 	}
+	_ = os.WriteFile(dir+"/final.tmp", []byte(strconv.FormatInt(int64(processor()), 10)), 0o600)
+	_ = os.Rename(dir+"/final.tmp", dir+"/final")
 	_ = os.WriteFile(dir+"/result", []byte(got), 0o600)
 }
 
 // ctty is one run of TestCttyChild at a pty that is its controlling terminal, and what the rows do to it.
 type ctty struct {
-	t      *testing.T
-	master *xpty.UnixPty
-	cmd    *exec.Cmd
-	mu     sync.Mutex
-	shown  strings.Builder
-	quit   chan struct{}
-	drain  chan struct{}
+	t       *testing.T
+	master  *xpty.UnixPty
+	cmd     *exec.Cmd
+	dir     string
+	samples int
+	last    time.Duration // the last processor time sampled
+	mu      sync.Mutex
+	shown   strings.Builder
+	quit    chan struct{}
+	drain   chan struct{}
 }
 
 func (c *ctty) saw(what string) bool {
@@ -84,9 +131,41 @@ func (c *ctty) goes() {
 	_ = c.master.Master().Close()
 }
 
-// runCtty starts the child in mode and calls drive once the question is shown. It returns what the child wrote, how
-// long it took after drive returned, and the processor time it spent after drive returned.
-func runCtty(t *testing.T, mode string, drive func(c *ctty)) (result string, took, cpu time.Duration) {
+// fileTime reads a processor time the child wrote.
+func (c *ctty) fileTime(name string) (time.Duration, bool) {
+	b, err := os.ReadFile(c.dir + "/" + name)
+	if err != nil {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(string(b), 10, 64)
+	return time.Duration(n), err == nil
+}
+
+// sample is the processor time the child has used so far, as it says when asked.
+func (c *ctty) sample() time.Duration {
+	name := fmt.Sprintf("cpu%d", c.samples)
+	c.samples++
+	_ = c.cmd.Process.Signal(unix.SIGUSR1)
+	var got time.Duration
+	if !waitFor(func() bool { d, ok := c.fileTime(name); got = d; return ok }) {
+		c.t.Fatalf("the program gave no processor time")
+	}
+	c.last = got
+	return got
+}
+
+// ran is what one run came to.
+type ran struct {
+	got  string        // what the program read
+	took time.Duration // from the end of drive, or from the terminal going, to the program's end
+	cpu  time.Duration // the processor the program used from the question shown, to the end of drive (to its end, when the terminal went)
+	wall time.Duration // the time that processor was used in
+}
+
+// runCtty starts the child in mode and calls drive once the question is shown. A drive that does not take the terminal
+// away is followed by a wait with nothing happening, the processor time the program used meanwhile is taken, and the
+// answer is typed. When drive took the terminal away the program ends by itself.
+func runCtty(t *testing.T, mode, typed string, drive func(c *ctty)) ran {
 	t.Helper()
 	pty, err := xpty.NewUnixPty(80, 24)
 	if err != nil {
@@ -97,7 +176,7 @@ func runCtty(t *testing.T, mode string, drive func(c *ctty)) (result string, too
 	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestCttyChild$", "-test.outputdir="+dir+"|"+mode)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = pty.Slave(), pty.Slave(), pty.Slave()
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
-	c := &ctty{t: t, master: pty, cmd: cmd, quit: make(chan struct{}), drain: make(chan struct{})}
+	c := &ctty{t: t, master: pty, cmd: cmd, dir: dir, quit: make(chan struct{}), drain: make(chan struct{})}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -122,24 +201,25 @@ func runCtty(t *testing.T, mode string, drive func(c *ctty)) (result string, too
 	waited := make(chan error, 1)
 	go func() { waited <- cmd.Wait() }()
 	want := "Name?"
-	if mode == "password" {
+	if strings.HasPrefix(mode, "password") {
 		want = "Password?"
 	}
 	if !waitFor(func() bool { return c.saw(want) }) {
 		_ = cmd.Process.Kill()
 		t.Fatalf("the question was not shown: %q", c.shown.String())
 	}
-	var start time.Time
-	var before time.Duration
-	usage := func() time.Duration {
-		if cmd.ProcessState == nil {
-			return 0
-		}
-		return cmd.ProcessState.UserTime() + cmd.ProcessState.SystemTime()
-	}
-	_ = before
-	start = time.Now()
+	var r ran
+	from, began := c.sample(), time.Now()
 	drive(c)
+	select {
+	case <-c.quit: // the terminal went
+		r.wall = time.Since(began)
+	default:
+		time.Sleep(700 * time.Millisecond) // nothing happens, and a program that spins shows it here
+		r.cpu, r.wall = c.sample()-from, time.Since(began)
+		began = time.Now()
+		c.typeKeys(typed)
+	}
 	select {
 	case <-waited:
 	case <-time.After(6 * time.Second):
@@ -147,7 +227,7 @@ func runCtty(t *testing.T, mode string, drive func(c *ctty)) (result string, too
 		<-waited
 		t.Errorf("the program did not end")
 	}
-	took = time.Since(start)
+	r.took = time.Since(began)
 	select {
 	case <-c.quit:
 	default:
@@ -156,73 +236,152 @@ func runCtty(t *testing.T, mode string, drive func(c *ctty)) (result string, too
 	}
 	_ = pty.Close()
 	b, _ := os.ReadFile(dir + "/result")
-	return string(b), took, usage()
+	r.got = string(b)
+	if end, ok := c.fileTime("final"); ok && r.cpu == 0 {
+		r.cpu, r.wall = end-c.last, r.took // the terminal went: what it used from the last sample to its end
+	}
+	return r
 }
 
-// A question asked at /dev/tty, which is the program's controlling terminal, is read whatever the person does while it
-// waits: nothing for a while, ^C (the signal delivered, Execute's cancel being the program going on), ^Z (the program
-// stopped, then continued), and the answer typed after it is the one read, a password too.
+// stress is what a person, or another program, does to a terminal while a question waits on it.
+type stressRow struct {
+	name string
+	do   func(c *ctty)
+}
+
+func stress() []stressRow {
+	return []stressRow{
+		{"nothing for a while", func(c *ctty) { time.Sleep(1500 * time.Millisecond) }},
+		{"^C at 130 ms", func(c *ctty) {
+			for range 12 {
+				time.Sleep(130 * time.Millisecond)
+				c.typeKeys("\x03")
+			}
+		}},
+		{"^Z and continue", func(c *ctty) {
+			for range 4 {
+				time.Sleep(200 * time.Millisecond)
+				c.typeKeys("\x1a")
+				time.Sleep(300 * time.Millisecond)
+				_ = c.cmd.Process.Signal(unix.SIGCONT)
+			}
+		}},
+		{"100 ^C, a write each", func(c *ctty) {
+			for range 100 {
+				c.typeKeys("\x03")
+			}
+		}},
+		{"300 ^C in one write", func(c *ctty) { c.typeKeys(strings.Repeat("\x03", 300)) }},
+		{"1000 ^C in one write", func(c *ctty) { c.typeKeys(strings.Repeat("\x03", 1000)) }},
+		{"300 flushes of the input from outside", func(c *ctty) {
+			for range 300 {
+				flushInput(int(c.master.Slave().Fd()))
+			}
+		}},
+		{"another program sets min 0 time 0", func(c *ctty) {
+			fd := int(c.master.Slave().Fd())
+			if m, err := unix.IoctlGetTermios(fd, ioctlGetTermios); err == nil {
+				m.Cc[unix.VMIN], m.Cc[unix.VTIME] = 0, 0
+				_ = unix.IoctlSetTermios(fd, ioctlSetTermios, m)
+			}
+		}},
+	}
+}
+
+// A question asked at a terminal that is the program's controlling terminal, through /dev/tty and as its standard input,
+// is read whatever happens to the terminal while it waits: nothing for a while, ^C (the signal delivered, Execute's
+// cancel being the program going on) one at a time and by the hundred in a burst, ^Z (the program stopped, then
+// continued), the input flushed from outside over and over, another program setting the terminal to min 0 time 0.
+// The answer typed after it is the one read, a password too, and the program does not spin while it waits.
 //
-// What it costs when this fails: a script that asks through /dev/tty (a hook, an installer, xargs -o), or a person who
-// types ^C or ^Z at a question, has it refused or answered by nobody, or a password never read, at a terminal that is there.
+// What it costs when this fails: a script that asks through /dev/tty (a hook, an installer, xargs -o), or a person
+// who hammers ^C at a question, has it refused or answered by nobody, a password never read, or a core held at a
+// terminal that is there.
 func TestAQuestionAtTheControllingTerminalWaitsOnForTheAnswer(t *testing.T) {
 	t.Parallel()
-	for _, mode := range []string{"question", "password"} {
-		want := "name:bob"
-		typed := "bob\n"
-		if mode == "password" {
-			want, typed = "password:hunter2", "hunter2\n"
+	for _, kind := range []string{"question", "password"} {
+		for _, via := range []string{"tty", "stdin"} {
+			want, typed := "name:bob", "bob\n"
+			if kind == "password" {
+				want, typed = "password:hunter2", "hunter2\n"
+			}
+			for _, row := range stress() {
+				t.Run(kind+" "+via+" "+row.name, func(t *testing.T) {
+					t.Parallel()
+					r := runCtty(t, kind+","+via, typed, row.do)
+					if r.got != want {
+						t.Errorf("the program read %q, want %q", r.got, want)
+					}
+					if r.cpu > r.wall/2 {
+						t.Errorf("the program spent %v of processor in %v while the question waited", r.cpu, r.wall)
+					}
+				})
+			}
 		}
-		rows := map[string]func(c *ctty){
-			"nothing for a while": func(c *ctty) { time.Sleep(1500 * time.Millisecond); c.typeKeys(typed) },
-			"^C": func(c *ctty) {
-				for range 12 {
-					time.Sleep(130 * time.Millisecond)
-					c.typeKeys("\x03")
-				}
-				c.typeKeys(typed)
-			},
-			"^Z and continue": func(c *ctty) {
-				for range 4 {
-					time.Sleep(200 * time.Millisecond)
-					c.typeKeys("\x1a")
-					time.Sleep(300 * time.Millisecond)
-					_ = c.cmd.Process.Signal(unix.SIGCONT)
-				}
-				c.typeKeys(typed)
-			},
-		}
-		for name, drive := range rows {
-			t.Run(mode+" "+name, func(t *testing.T) {
+	}
+}
+
+// A terminal that goes away at /dev/tty or at standard input while a question waits, with no hang-up signal sent, ends
+// the question with an error at once, and the program does not spin while it waits.
+//
+// What it costs when this fails: a program run under nohup whose terminal is gone never returns from its question, or
+// holds a core.
+func TestAQuestionAtTheControllingTerminalThatWentEndsWithAnError(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"question", "password"} {
+		for _, via := range []string{"tty", "stdin", "ttyro", "ttyhi"} {
+			t.Run(kind+" "+via, func(t *testing.T) {
 				t.Parallel()
-				if got, _, _ := runCtty(t, mode, drive); got != want {
-					t.Errorf("the program read %q, want %q", got, want)
+				r := runCtty(t, kind+","+via, "", func(c *ctty) {
+					time.Sleep(300 * time.Millisecond)
+					c.sample()
+					c.goes()
+				})
+				if !strings.HasPrefix(r.got, "error:") || !strings.Contains(r.got, errTerminalGone.Error()) {
+					t.Errorf("the program read %q, want the error that names the gone terminal", r.got)
+				}
+				if r.cpu > r.wall/2+50*time.Millisecond {
+					t.Errorf("the program spent %v of processor in the %v it took to end", r.cpu, r.wall)
+				}
+				if r.took > 2*time.Second {
+					t.Errorf("it took %v to end", r.took)
 				}
 			})
 		}
 	}
 }
 
-// A terminal that goes away at /dev/tty while a question waits, with no hang-up signal sent, ends the question with an
-// error at once, and the program does not spin while it waits.
+// A terminal opened for reading only (prog </dev/tty, exec </dev/tty) or held at a descriptor select cannot hold (1100
+// here) is read as the others are: a question waits on for the answer at a terminal that is there, whatever another
+// program sets it to (min 0 time 0 included), and does not spin.
 //
-// What it costs when this fails: a program run under nohup whose terminal is gone never returns from its question, or
-// holds a core.
-func TestAQuestionAtTheControllingTerminalThatWentEndsWithAnError(t *testing.T) {
+// What it costs when this fails: a hook or an installer that asks through </dev/tty, or a program that holds a
+// thousand descriptors, holds a core at a terminal that is there.
+func TestAQuestionAtAReadOnlyOrHighDescriptorWaitsOnForTheAnswer(t *testing.T) {
 	t.Parallel()
-	for _, mode := range []string{"question", "password"} {
-		t.Run(mode, func(t *testing.T) {
-			t.Parallel()
-			got, took, cpu := runCtty(t, mode, func(c *ctty) {
-				time.Sleep(300 * time.Millisecond)
-				c.goes()
-			})
-			if !strings.HasPrefix(got, "error:") || !strings.Contains(got, errTerminalGone.Error()) {
-				t.Errorf("the program read %q, want the error that names the gone terminal", got)
+	for _, kind := range []string{"question", "password"} {
+		for _, via := range []string{"ttyro", "ttyhi"} {
+			for _, row := range stress() {
+				switch row.name {
+				case "nothing for a while", "another program sets min 0 time 0", "300 flushes of the input from outside":
+				default:
+					continue
+				}
+				t.Run(kind+" "+via+" "+row.name, func(t *testing.T) {
+					t.Parallel()
+					want, typed := "name:bob", "bob\n"
+					if kind == "password" {
+						want, typed = "password:hunter2", "hunter2\n"
+					}
+					r := runCtty(t, kind+","+via, typed, row.do)
+					if r.got != want {
+						t.Errorf("the program read %q, want %q", r.got, want)
+					}
+					if r.cpu > r.wall/2 {
+						t.Errorf("the program spent %v of processor in %v while the question waited", r.cpu, r.wall)
+					}
+				})
 			}
-			if took > 2*time.Second || cpu > took {
-				t.Errorf("it took %v and spent %v of processor", took, cpu)
-			}
-		})
+		}
 	}
 }
