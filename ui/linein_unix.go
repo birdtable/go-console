@@ -34,13 +34,19 @@ func filterTTY(in io.Reader, shown io.Writer) (io.Reader, func() error) {
 	if err != nil {
 		return in, nothing
 	}
+	probe, closeProbe, err := writeProbe(n)
+	if err != nil {
+		return failedInput{err}, func() error { return err }
+	}
 	p, err := xpty.NewUnixPty(80, 24)
 	if err != nil {
+		closeProbe()
 		return in, nothing
 	}
 	restore, ok := quietTTY(n)
 	if !ok {
 		_ = p.Close() //nolint:errcheck // nothing to do about a failed close
+		closeProbe()
 		return in, nothing
 	}
 	editLike(int(p.Slave().Fd()), found)
@@ -49,7 +55,7 @@ func filterTTY(in io.Reader, shown io.Writer) (io.Reader, func() error) {
 	var gone atomic.Bool
 	go func() {
 		defer close(over)
-		_, _ = io.Copy(p.Master(), dropReplies(tickReader{n, stop, &gone})) //nolint:errcheck // it ends when the line is read, or the pty is gone
+		_, _ = io.Copy(p.Master(), dropReplies(tickReader{n, probe, stop, &gone})) //nolint:errcheck // it ends when the line is read, or the pty is gone
 		once.Do(func() { close(stop) })
 		<-echoed
 		_ = p.Master().Close() //nolint:errcheck // nothing to do about a failed close: if the terminal went, the reader of the slave has the end of input
@@ -65,6 +71,7 @@ func filterTTY(in io.Reader, shown io.Writer) (io.Reader, func() error) {
 		<-echoed
 		_ = p.Close() //nolint:errcheck // nothing to do about a failed close
 		restore()
+		closeProbe()
 		if gone.Load() {
 			return errTerminalGone
 		}
@@ -119,17 +126,20 @@ func editLike(fd int, found *unix.Termios) {
 // tickReader reads the terminal on fd, a tick at a time, until stop is closed. A read of nothing is a tick, and not an
 // end: ^C, ^Z, a flush of the input from outside and a mode of min 0 time 0 give one too, at any pace. Where poll cannot
 // say (darwin gives NVAL for a descriptor opened from /dev/tty, live or not) the terminal is told gone from live after a
-// read of nothing by select, then a second read, then a write of no bytes: the terminal is gone when the system reports
-// a hang-up, a read fails, or it is ready to read, gives nothing again, and refuses a write with EIO. A key that comes
-// between the first read and the select is taken by the second.
+// read of nothing by select (where select can hold the descriptor), then a second read, then a write of no bytes at
+// probe: the terminal is gone when the system reports a hang-up, a read fails, or the write is refused with EIO (and
+// where select holds the descriptor, it was ready to read and gave nothing again). A key that comes between the first
+// read and the select is taken by the second. EBADF from the write says nothing: it is a descriptor not open for
+// writing, which is why probe may be another descriptor of the same terminal.
 type tickReader struct {
-	fd   int
-	stop chan struct{}
-	gone *atomic.Bool
+	fd    int
+	probe int // where the write of no bytes goes: fd, or a descriptor opened write-only from /dev/tty
+	stop  chan struct{}
+	gone  *atomic.Bool
 }
 
-// pace is how long a read of nothing waits for the terminal to be readable before the next read: a program at a live
-// terminal in a mode that returns at once does not spin, and a gone terminal, readable at once, is not waited on.
+// pace is how long a read of nothing waits before the next read, on every path that ends with no verdict: a program at a
+// live terminal in a mode that returns at once does not spin, and a gone terminal, told by the write, is not waited on.
 const pace = 10 * time.Millisecond
 
 func (t tickReader) Read(b []byte) (int, error) {
@@ -157,25 +167,28 @@ func (t tickReader) Read(b []byte) (int, error) {
 }
 
 // afterNothing is what to make of a read of nothing: a key that came since (n), the end (io.ErrUnexpectedEOF), a failed
-// second read, or nothing yet.
+// second read, or nothing yet, after the tick.
 func (t tickReader) afterNothing(b []byte) (int, error) {
 	if hungUp(t.fd) {
 		return 0, io.ErrUnexpectedEOF
 	}
-	if t.fd >= unix.FD_SETSIZE {
-		return 0, nil // select cannot hold it: a hang-up poll reports is all there is to go by
+	if t.fd < unix.FD_SETSIZE { // select cannot hold a descriptor at or over it
+		var set unix.FdSet
+		set.Set(t.fd)
+		wait := unix.NsecToTimeval(int64(pace))
+		if k, err := unix.Select(t.fd+1, &set, nil, nil, &wait); err != nil || k == 0 {
+			return 0, nil // not readable: the terminal is there, and the select was the tick
+		}
+		if n, err := unix.Read(t.fd, b); n > 0 || (err != nil && !errors.Is(err, unix.EINTR)) {
+			return n, err //nolint:wrapcheck // Read wraps it: a key came, or the read failed
+		}
 	}
-	var set unix.FdSet
-	set.Set(t.fd)
-	wait := unix.NsecToTimeval(int64(pace))
-	if k, err := unix.Select(t.fd+1, &set, nil, nil, &wait); err != nil || k == 0 {
-		return 0, nil // not readable: the terminal is there
-	}
-	if n, err := unix.Read(t.fd, b); n > 0 || (err != nil && !errors.Is(err, unix.EINTR)) {
-		return n, err //nolint:wrapcheck // Read wraps it: a key came, or the read failed
-	}
-	if _, err := unix.Write(t.fd, nil); errors.Is(err, unix.EIO) {
+	if _, err := unix.Write(t.probe, nil); errors.Is(err, unix.EIO) {
 		return 0, io.ErrUnexpectedEOF
+	}
+	select { // no verdict: wait the tick, so no path spins
+	case <-t.stop:
+	case <-time.After(pace):
 	}
 	return 0, nil
 }
@@ -187,3 +200,23 @@ func hungUp(fd int) bool {
 	k, err := unix.Poll(fds, 0)
 	return err == nil && k > 0 && fds[0].Revents&(unix.POLLHUP|unix.POLLERR) != 0
 }
+
+// writeProbe is the descriptor the write of no bytes goes to, and what closes it. A terminal opened for reading only
+// (</dev/tty) refuses that write with EBADF whether it is there or gone, so a second descriptor is opened from /dev/tty,
+// write-only, once; it answers ok while the terminal is there and EIO once it is gone. A descriptor that can be written
+// is its own probe. When the second cannot be opened the error is the question's: the terminal cannot be told.
+func writeProbe(fd int) (int, func(), error) {
+	if _, err := unix.Write(fd, nil); !errors.Is(err, unix.EBADF) {
+		return fd, func() {}, nil
+	}
+	p, err := unix.Open("/dev/tty", unix.O_WRONLY|unix.O_NOCTTY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return -1, nil, fmt.Errorf("open the terminal to tell it from a gone one: %w", err)
+	}
+	return p, func() { _ = unix.Close(p) }, nil //nolint:errcheck // nothing to do about a failed close
+}
+
+// failedInput is what a question reads when its terminal cannot be told gone from there: the error, never a loop.
+type failedInput struct{ err error }
+
+func (f failedInput) Read([]byte) (int, error) { return 0, f.err }

@@ -56,14 +56,31 @@ func TestCttyChild(t *testing.T) { //nolint:paralleltest // it is a program, run
 		}
 	}()
 	f := os.Stdin
-	if via == "tty" {
+	if strings.HasPrefix(via, "tty") {
+		flag := os.O_RDWR
+		if via == "ttyro" {
+			flag = os.O_RDONLY // what a shell's </dev/tty and exec </dev/tty give
+		}
 		var err error
-		if f, err = os.OpenFile("/dev/tty", os.O_RDWR, 0); err != nil {
+		if f, err = os.OpenFile("/dev/tty", flag, 0); err != nil {
 			_ = os.WriteFile(dir+"/result", []byte("open: "+err.Error()), 0o600)
 			return
 		}
+		if via == "ttyhi" { // a program that holds a thousand descriptors when it asks: select cannot hold this one
+			hi, err := unix.FcntlInt(f.Fd(), unix.F_DUPFD, 1100)
+			if err != nil || hi < unix.FD_SETSIZE {
+				_ = os.WriteFile(dir+"/result", []byte(fmt.Sprintf("open: no descriptor over FD_SETSIZE: %d %v", hi, err)), 0o600)
+				return
+			}
+			_ = f.Close()
+			f = os.NewFile(uintptr(hi), "/dev/tty")
+		}
 	}
-	s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(f), Err(f))
+	out := f
+	if via == "ttyro" {
+		out = os.Stdout // the question is shown at the terminal; f cannot be written
+	}
+	s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(out), Err(out))
 	s.in = f
 	var got string
 	if kind == "password" {
@@ -311,7 +328,7 @@ func TestAQuestionAtTheControllingTerminalWaitsOnForTheAnswer(t *testing.T) {
 // holds a core.
 func TestAQuestionAtTheControllingTerminalThatWentEndsWithAnError(t *testing.T) {
 	t.Parallel()
-	for _, via := range []string{"tty", "stdin"} {
+	for _, via := range []string{"tty", "stdin", "ttyro", "ttyhi"} {
 		t.Run(via, func(t *testing.T) {
 			t.Parallel()
 			r := runCtty(t, "question,"+via, "", func(c *ctty) {
@@ -329,5 +346,34 @@ func TestAQuestionAtTheControllingTerminalThatWentEndsWithAnError(t *testing.T) 
 				t.Errorf("it took %v to end", r.took)
 			}
 		})
+	}
+}
+
+// A terminal opened for reading only (prog </dev/tty, exec </dev/tty) or held at a descriptor select cannot hold (1100
+// here) is read as the others are: a question waits on for the answer at a terminal that is there, whatever another
+// program sets it to (min 0 time 0 included), and does not spin.
+//
+// What it costs when this fails: a hook or an installer that asks through </dev/tty, or a program that holds a
+// thousand descriptors, holds a core at a terminal that is there.
+func TestAQuestionAtAReadOnlyOrHighDescriptorWaitsOnForTheAnswer(t *testing.T) {
+	t.Parallel()
+	for _, via := range []string{"ttyro", "ttyhi"} {
+		for _, row := range stress() {
+			switch row.name {
+			case "nothing for a while", "another program sets min 0 time 0", "300 flushes of the input from outside":
+			default:
+				continue
+			}
+			t.Run(via+" "+row.name, func(t *testing.T) {
+				t.Parallel()
+				r := runCtty(t, "question,"+via, "bob\n", row.do)
+				if r.got != "name:bob" {
+					t.Errorf("the program read %q, want %q", r.got, "name:bob")
+				}
+				if r.cpu > r.wall/2 {
+					t.Errorf("the program spent %v of processor in %v while the question waited", r.cpu, r.wall)
+				}
+			})
+		}
 	}
 }
