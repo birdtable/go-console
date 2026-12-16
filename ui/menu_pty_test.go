@@ -6,7 +6,9 @@ package ui
 import (
 	"context"
 	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -70,11 +72,16 @@ func menuAt(t *testing.T, cols int, env []string, keys ...typed) (final, menu st
 	}
 	cmd := exec.CommandContext(ctx, exe)
 	cmd.Env = env
-	p, err := uitest.StartPty(ctx, cmd, cols, 50, false)
+	logPath := filepath.Join(t.TempDir(), "pty.log") // PROOF ONLY: the wire, to read in the CI log
+	p, err := uitest.StartPty(ctx, cmd, cols, 50, false, uitest.PtyLog(logPath))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(p.Close)
+	t.Cleanup(func() {
+		p.Close()
+		b, _ := os.ReadFile(logPath)
+		t.Logf("PTYLOG\n%q", b)
+	})
 	if len(keys) > 0 {
 		const patience = 20 * time.Second
 		if menu, _ = p.WaitFor(patience, func(s string, _ time.Duration) bool { return menuUp(s) }); menuUp(menu) {
