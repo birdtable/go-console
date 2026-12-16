@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'Session.Secret at a terminal no longer reads a terminal'"'"'s reply to an earlier query as part of the code, as a password question no longer does, and the wait for that reply no longer panics on a read the system interrupts. The terminal'"'"'s echo is off before the query is written, so an answer that comes at once is not shown. Like the password question, Secret drops what was typed ahead of it, and a terminal that never answers holds it for 3 seconds.'
-time: 2026-12-16T00:00:00Z
