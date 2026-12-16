@@ -224,6 +224,9 @@ func guardGone(fd int) func() error {
 	return func() error {
 		close(stop)
 		<-over
+		if !gone && hungUp(fd) { // Linux fails the read of a gone pty at once, before a tick has seen the hang-up
+			gone = true
+		}
 		if gone {
 			return errTerminalGone
 		}

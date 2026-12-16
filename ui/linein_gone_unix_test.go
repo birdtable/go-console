@@ -79,7 +79,7 @@ func TestAPasswordAtATerminalThatWentEndsWithAnError(t *testing.T) { //nolint:pa
 			_ = pty.Master().Close()
 			select {
 			case err := <-done:
-				if !errors.Is(err, errTerminalGone) && !strings.Contains(err.Error(), errTerminalGone.Error()) {
+				if err == nil || (!errors.Is(err, errTerminalGone) && !strings.Contains(err.Error(), errTerminalGone.Error())) {
 					t.Errorf("the question ended with %v, want the gone terminal", err)
 				}
 			case <-time.After(time.Second):
