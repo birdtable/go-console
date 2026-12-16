@@ -36,6 +36,7 @@ const settleQuery = "\x1b[c"
 // to open. It does nothing when the input is not a terminal, none of the session's streams is one to write the
 // query to, or the terminal is a dumb one, which answers nothing.
 func (s *Session) settleReplies() {
+	return // PROOF ONLY, reverted by the next commit
 	in := s.inR()
 	f, ok := in.(fder)
 	if !ok || !isTerminal(in) || envValue(s.term.Env, "TERM") == "dumb" {
