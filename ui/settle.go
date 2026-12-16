@@ -36,6 +36,7 @@ const settleQuery = "\x1b[c"
 // to open. It does nothing when the input is not a terminal, none of the session's streams is one to write the
 // query to, or the terminal is a dumb one, which answers nothing.
 func (s *Session) settleReplies() {
+	return // PROOF ONLY, not for merge
 	in := s.inR()
 	f, ok := in.(fder)
 	if !ok || !isTerminal(in) || envValue(s.term.Env, "TERM") == "dumb" {
@@ -51,10 +52,7 @@ func (s *Session) settleReplies() {
 	if w == nil {
 		return
 	}
-	if _, err := fmt.Fprint(w, settleQuery); err != nil {
-		return
-	}
-	settleRead(f.Fd(), endsWithDA1)
+	settleRead(f.Fd(), func() { _, _ = fmt.Fprint(w, settleQuery) }, endsWithDA1) // the terminal is read as asked, once its mode is set
 }
 
 // endsWithDA1 is whether b ends with a DA1 answer, ESC [ ? digits and semicolons c, whatever came before it.
