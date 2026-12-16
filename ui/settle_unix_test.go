@@ -109,12 +109,14 @@ func TestASecretIsReadWithoutTheReplyInFlight(t *testing.T) {
 }
 
 // staleRead asks a Secret at a terminal whose input already holds queued when the question opens: the answer to a DA1
-// query nobody read, with or without a key behind it. The terminal answers the query settleReplies sends 300 ms after
-// it is asked, and hunter2 is typed until the question returns.
+// query nobody read, with or without a key behind it. The terminal answers the query settleReplies sends two ticks past
+// the grace after it is asked, and hunter2 is typed until the question returns. The delay is off the grace, not on it: a
+// settle that did not flush the stale answer first would start its grace at it and end at the grace, so an own answer
+// that came at the grace's end would be a race, and one past it is read into the secret every time.
 func staleRead(t *testing.T, queued string) string {
 	t.Helper()
 	return answeredRead(t, queued, func(w io.Writer) {
-		time.Sleep(300 * time.Millisecond)
+		time.Sleep((settleGraceTurns + 2) * settleTick)
 		_, _ = w.Write([]byte("\x1b[?4242;0$y\x1b[?62;4c")) // the answer to the settle's own query
 	})
 }
