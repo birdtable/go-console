@@ -73,15 +73,16 @@ func menuAt(t *testing.T, cols int, env []string, keys ...typed) (final, menu st
 	cmd := exec.CommandContext(ctx, exe)
 	cmd.Env = env
 	logPath := filepath.Join(t.TempDir(), "pty.log") // PROOF ONLY: the wire, to read in the CI log
+	t.Cleanup(func() {                               // runs after p.Close below: the wire of the password test, as a failure, so the CI log shows it
+		if b, _ := os.ReadFile(logPath); strings.Contains(strings.Join(env, " "), "askpw") {
+			t.Errorf("PTYLOG\n%q", b)
+		}
+	})
 	p, err := uitest.StartPty(ctx, cmd, cols, 50, false, uitest.PtyLog(logPath))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		p.Close()
-		b, _ := os.ReadFile(logPath)
-		t.Logf("PTYLOG\n%q", b)
-	})
+	t.Cleanup(p.Close)
 	if len(keys) > 0 {
 		const patience = 20 * time.Second
 		if menu, _ = p.WaitFor(patience, func(s string, _ time.Duration) bool { return menuUp(s) }); menuUp(menu) {
