@@ -32,7 +32,7 @@ type inputRecord struct {
 // input as key records, a character each, so the characters of the key-down records are what is read; any other
 // record is dropped. What was typed and not read is flushed. After a DA1 answer that may be someone else's the
 // wait is a tick, and the settle ends after settleGraceTurns of them that find nothing.
-func settleRead(h uintptr, ask func(), done func([]byte) settleVerdict) {
+func settleRead(h uintptr, ask func(), done func([]byte) settleVerdict, now func() time.Time) {
 	hd := windows.Handle(h)
 	defer func() { _ = windows.FlushConsoleInputBuffer(hd) }() //nolint:errcheck // best effort, the question opens next
 	var got []byte
@@ -43,8 +43,13 @@ func settleRead(h uintptr, ask func(), done func([]byte) settleVerdict) {
 	ask()
 	var g settleGrace
 	wait := settleWait
+	end := now().Add(settleBound)
 	for {
-		ev, err := windows.WaitForSingleObject(hd, wait)
+		left := end.Sub(now())
+		if left <= 0 {
+			return // settleBound has gone from the query, keys coming or not
+		}
+		ev, err := windows.WaitForSingleObject(hd, min(wait, uint32(left/time.Millisecond)+1))
 		if err != nil || (ev != windows.WAIT_OBJECT_0 && ev != uint32(windows.WAIT_TIMEOUT)) {
 			return
 		}

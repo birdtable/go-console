@@ -209,7 +209,7 @@ func TestAStaleAnswerAloneIsNotReadIntoASecret(t *testing.T) {
 func TestAnInterruptedReadIsNotInput(t *testing.T) {
 	t.Parallel()
 	reads := 0
-	settleLoop(func(b []byte) (int, error) {
+	tickedLoop(func(b []byte) (int, error) {
 		reads++
 		if reads == 1 {
 			return -1, unix.EINTR
@@ -220,7 +220,7 @@ func TestAnInterruptedReadIsNotInput(t *testing.T) {
 		t.Errorf("read %d times, want the interrupted one and the answer", reads)
 	}
 	reads = 0
-	settleLoop(func([]byte) (int, error) {
+	tickedLoop(func([]byte) (int, error) {
 		reads++
 		return -1, unix.EINTR
 	}, func([]byte) settleVerdict { return settleOn })

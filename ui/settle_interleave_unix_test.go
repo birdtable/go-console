@@ -3,10 +3,22 @@
 package ui
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
+
+// tickedLoop is settleLoop on a clock that moves a tick with every read, as a read that waits its tick does: the
+// bound is then settleReads reads whatever they find.
+func tickedLoop(read func([]byte) (int, error), done func([]byte) settleVerdict) {
+	var at time.Time
+	settleLoop(func(b []byte) (int, error) {
+		at = at.Add(settleTick)
+		return read(b)
+	}, done, func() time.Time { return at })
+}
 
 // An arrival is what one read of the terminal gives: the bytes, after wait reads that find nothing. answer says they
 // are a terminal's reply to a query, the one in flight or the settle's own; the rest is typed keys.
@@ -87,7 +99,7 @@ func (i interleaving) quietAfterStale() int {
 func replay(as []arrival) (given int, rest string, reads int) {
 	var pending string
 	quiet := 0
-	settleLoop(func(b []byte) (int, error) {
+	tickedLoop(func(b []byte) (int, error) {
 		reads++
 		if pending != "" {
 			n := copy(b, pending)
@@ -230,4 +242,28 @@ func FuzzSettleLoopInterleaving(f *testing.F) {
 			t.Errorf("%+v: %v", i, err)
 		}
 	})
+}
+
+// A terminal that gets a key at every read, from the DA1 answer on, never gives a read that finds nothing. The settle
+// still ends: settleBound caps the whole of it from the query, typing or not, so a terminal that ignores the mode is
+// not held past it by a person or a paste that does not pause. The reads are given up at a thousand, so a loop with no
+// cap fails and does not hang.
+//
+// What it costs when this fails: a question held for as long as keys keep coming, for a terminal that ignores DECRQM.
+func TestAKeyAtEveryReadDoesNotHoldTheSettlePastItsBound(t *testing.T) {
+	t.Parallel()
+	reads := 0
+	tickedLoop(func(b []byte) (int, error) {
+		reads++
+		if reads > 1000 {
+			return -1, errors.New("never ended")
+		}
+		if reads == 1 {
+			return copy(b, staleAnswer), nil
+		}
+		return copy(b, "k"), nil
+	}, settleDone)
+	if reads > settleReads {
+		t.Errorf("read %d times, want at most %d: the bound's worth of ticks", reads, settleReads)
+	}
 }

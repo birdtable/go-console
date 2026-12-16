@@ -139,7 +139,7 @@ func (s *Session) settleReplies() {
 	if s.term.echoesMode {
 		query, done = settleBareQuery, settleDoneBare
 	}
-	settleRead(f.Fd(), func() { _, _ = fmt.Fprint(w, query) }, done) // the terminal is read as asked, once its mode is set
+	settleRead(f.Fd(), func() { _, _ = fmt.Fprint(w, query) }, done, s.clock) // the terminal is read as asked, once its mode is set
 }
 
 // hasDA1 is whether b holds a DA1 answer, with whatever came before it and after it: a key typed right behind the

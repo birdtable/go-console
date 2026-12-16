@@ -16,7 +16,7 @@ const settleReads = int(settleBound / settleTick)
 // looked for or settleBound has gone with nothing to read. The terminal is read as it is not a line: no canonical
 // mode, no echo, and a read that gives up after a tenth of a second, so the wait is kept without the clock. Its
 // mode is put back, and what was typed and not read is flushed.
-func settleRead(fd uintptr, ask func(), done func([]byte) settleVerdict) {
+func settleRead(fd uintptr, ask func(), done func([]byte) settleVerdict, now func() time.Time) {
 	n := int(fd)
 	found, err := unix.IoctlGetTermios(n, ioctlGetTermios)
 	if err != nil {
@@ -34,17 +34,19 @@ func settleRead(fd uintptr, ask func(), done func([]byte) settleVerdict) {
 	}()
 	flushInput(n) // what is in the input before the query is written cannot be its answer
 	ask()         // with the echo and the line already off, so an answer that comes at once is not shown
-	settleLoop(func(b []byte) (int, error) { return unix.Read(n, b) }, done)
+	settleLoop(func(b []byte) (int, error) { return unix.Read(n, b) }, done, now)
 }
 
-// settleLoop reads with read until done says the last of it is the answer or settleReads reads in a row find nothing.
-// A read that fails with no byte, EINTR included, gives -1, and is no input.
-func settleLoop(read func([]byte) (int, error), done func([]byte) settleVerdict) {
+// settleLoop reads with read until done says the last of it is the answer, settleReads reads in a row find nothing, or
+// settleBound has gone from the call, keys coming or not: now is the session's clock. A read that fails with no byte,
+// EINTR included, gives -1, and is no input.
+func settleLoop(read func([]byte) (int, error), done func([]byte) settleVerdict, now func() time.Time) {
 	var got []byte
 	defer func() { clear(got) }()
 	chunk := make([]byte, 64)
 	var g settleGrace
-	for idle := 0; idle < settleReads; {
+	end := now().Add(settleBound)
+	for idle := 0; idle < settleReads && now().Before(end); {
 		k, err := read(chunk)
 		if err != nil && !errors.Is(err, unix.EINTR) {
 			return
