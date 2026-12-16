@@ -19,8 +19,11 @@ func (s *Session) runKept(f *huh.Form) error {
 	defer s.lendTerminal()() // a question takes the terminal as found, and a hold takes it back after
 	if s.Accessible() {
 		in, end := s.lineInput() // a password is read from the descriptor, past the filter below
-		defer end()
-		if err := f.WithInput(dropReplies(in)).Run(); err != nil {
+		err := f.WithInput(dropReplies(in)).Run()
+		if gone := end(); gone != nil {
+			return gone // huh takes the end of the input for the answer it has
+		}
+		if err != nil {
 			return fmt.Errorf("%w", err) // the same text and the same errors.Is as huh's
 		}
 		return nil

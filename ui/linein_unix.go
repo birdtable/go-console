@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"io"
 	"sync"
-	"time"
+	"sync/atomic"
 
 	"github.com/charmbracelet/x/xpty" //nolint:depguard // lib-pseudoconsole (supply.intake.6) denies xpty to ui files; it is the module's pty, as uitest holds it, and go-pty is not in the module
 	"golang.org/x/sys/unix"           //nolint:depguard // the terminal is read where the system keeps it; no platform library holds a tty read with a bound (arch.ports.24)
@@ -16,32 +16,35 @@ import (
 // filterTTY reads the terminal behind in, through dropReplies, into a pty, and returns the pty's slave to read the
 // line from: a lone ESC and every byte that is not a whole reply reach it as typed. The terminal is not a line
 // meanwhile (quietTTY), its signal keys kept; end stops the reading, puts the terminal's mode back and closes the
-// pty. When no pty can be made the input is as it was.
-func filterTTY(in io.Reader, shown io.Writer, now func() time.Time) (io.Reader, func()) {
+// pty. A terminal is gone only when the system says it hung up or a read of it fails: end then returns
+// errTerminalGone. When no pty can be made the input is as it was.
+func filterTTY(in io.Reader, shown io.Writer) (io.Reader, func() error) {
+	nothing := func() error { return nil }
 	f, ok := in.(fder)
 	if !ok {
-		return in, func() {}
+		return in, nothing
 	}
 	n := int(f.Fd())
 	found, err := unix.IoctlGetTermios(n, ioctlGetTermios)
 	if err != nil {
-		return in, func() {}
+		return in, nothing
 	}
 	p, err := xpty.NewUnixPty(80, 24)
 	if err != nil {
-		return in, func() {}
+		return in, nothing
 	}
 	restore, ok := quietTTY(n)
 	if !ok {
 		_ = p.Close() //nolint:errcheck // nothing to do about a failed close
-		return in, func() {}
+		return in, nothing
 	}
 	editLike(int(p.Slave().Fd()), found)
 	stop, over, echoed := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	var once sync.Once
+	var gone atomic.Bool
 	go func() {
 		defer close(over)
-		_, _ = io.Copy(p.Master(), dropReplies(tickReader{n, stop, now})) //nolint:errcheck // it ends when the line is read, or the pty is gone
+		_, _ = io.Copy(p.Master(), dropReplies(tickReader{n, stop, &gone})) //nolint:errcheck // it ends when the line is read, or the pty is gone
 		once.Do(func() { close(stop) })
 		<-echoed
 		_ = p.Master().Close() //nolint:errcheck // nothing to do about a failed close: if the terminal went, the reader of the slave has the end of input
@@ -50,13 +53,17 @@ func filterTTY(in io.Reader, shown io.Writer, now func() time.Time) (io.Reader, 
 		defer close(echoed)
 		_, _ = io.Copy(shown, pollReader{int(p.Master().Fd()), stop}) //nolint:errcheck // it ends when stop is closed, or the pty is gone
 	}()
-	return p.Slave(), func() {
+	return p.Slave(), func() error {
 		once.Do(func() { close(stop) })
 		_ = p.Slave().Close() //nolint:errcheck // a write to the pty that waits for room ends with it
 		<-over
 		<-echoed
 		_ = p.Close() //nolint:errcheck // nothing to do about a failed close
 		restore()
+		if gone.Load() {
+			return errTerminalGone
+		}
+		return nil
 	}
 }
 
@@ -104,11 +111,13 @@ func editLike(fd int, found *unix.Termios) {
 	_ = unix.IoctlSetTermios(fd, ioctlSetTermios, t) //nolint:errcheck // the pty's own mode stands if it cannot be set
 }
 
-// tickReader reads the terminal on fd, a tick at a time, until stop is closed.
+// tickReader reads the terminal on fd, a tick at a time, until stop is closed. A read of nothing is a tick, as ^C, ^Z
+// and a flush of the input from outside give one too: the terminal is gone when the system reports a hang-up on it
+// or a read fails, and gone says so.
 type tickReader struct {
 	fd   int
 	stop chan struct{}
-	now  func() time.Time // the settle's own clock
+	gone *atomic.Bool
 }
 
 func (t tickReader) Read(b []byte) (int, error) {
@@ -118,13 +127,23 @@ func (t tickReader) Read(b []byte) (int, error) {
 			return 0, io.EOF
 		default:
 		}
-		start := t.now()
 		n, err := unix.Read(t.fd, b)
 		switch {
-		case n > 0 || (err != nil && !errors.Is(err, unix.EINTR)):
-			return max(n, 0), err
-		case n == 0 && err == nil && t.now().Sub(start) < settleTick/4:
-			return 0, io.ErrUnexpectedEOF // a wait of a tick that came back at once: the terminal is gone
+		case n > 0:
+			return n, nil
+		case err != nil && !errors.Is(err, unix.EINTR):
+			t.gone.Store(true)
+			return 0, err
+		case err == nil && hungUp(t.fd):
+			t.gone.Store(true)
+			return 0, io.ErrUnexpectedEOF
 		}
 	}
+}
+
+// hungUp is whether poll reports the terminal on fd hung up, in error or not open.
+func hungUp(fd int) bool {
+	fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}} //nolint:gosec // G115: a descriptor fits an int32; darwin reports the hang-up only to a poll that asks to read
+	k, err := unix.Poll(fds, 0)
+	return err == nil && k > 0 && fds[0].Revents&(unix.POLLHUP|unix.POLLERR|unix.POLLNVAL) != 0
 }

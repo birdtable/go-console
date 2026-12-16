@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"charm.land/huh/v2"
 	"github.com/charmbracelet/x/term"
 	"github.com/charmbracelet/x/xpty" //nolint:depguard // the test is the terminal, a pty as uitest holds one (arch.ports.24)
 	"golang.org/x/sys/unix"           //nolint:depguard // the test reads the pty's mode (arch.ports.24)
@@ -261,5 +262,121 @@ func TestALineReadThroughTheLayerEndsWhenTheTerminalIsGone(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Error("the read did not end when the terminal went")
+	}
+}
+
+// A key or a flush that empties the terminal's input while a line is waited for is not a terminal that went: the
+// read waits on, and the line typed next is read, a password too, with no error.
+//
+// What it costs when this fails: a person who types ^C or ^Z at a question the program is still to finish has it
+// answered by nobody, or a password that is never read, at a terminal that is there.
+func TestALineReadThroughTheLayerWaitsOnWhenTheInputIsFlushed(t *testing.T) {
+	t.Parallel()
+	for _, event := range []struct {
+		name string
+		do   func(master *xpty.UnixPty) error
+	}{
+		{"^C", func(m *xpty.UnixPty) error { _, err := m.Write([]byte{0x03}); return err }},
+		{"^Z", func(m *xpty.UnixPty) error { _, err := m.Write([]byte{0x1a}); return err }},
+		{"a flush from outside", func(m *xpty.UnixPty) error { flushInput(int(m.Slave().Fd())); return nil }},
+	} {
+		for _, secret := range []bool{false, true} {
+			name := event.name + " at a question"
+			if secret {
+				name = event.name + " at a password"
+			}
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				s, master, _ := lateTerminal(t)
+				in, end := s.lineInput()
+				defer end()
+				type result struct {
+					line string
+					err  error
+				}
+				got := make(chan result, 1)
+				go func() {
+					if secret {
+						b, err := term.ReadPassword(in.(fder).Fd())
+						got <- result{string(b), err}
+						return
+					}
+					line, err := bufio.NewReader(in).ReadString('\n')
+					got <- result{strings.TrimSpace(line), err}
+				}()
+				for i := range 120 { // events over about two seconds, at no fixed phase of the read's tick
+					if err := event.do(master); err != nil {
+						t.Fatal(err)
+					}
+					time.Sleep(time.Duration(9+i%7) * time.Millisecond)
+				}
+				_, _ = master.Write([]byte("hunter2\n"))
+				select {
+				case r := <-got:
+					if r.err != nil || r.line != "hunter2" {
+						t.Errorf("the line read is %q (%v), want hunter2", r.line, r.err)
+					}
+				case <-time.After(5 * time.Second):
+					t.Error("the line typed after the events was not read")
+				}
+			})
+		}
+	}
+}
+
+// lockedWriter writes to a builder under a lock.
+type lockedWriter struct {
+	mu *sync.Mutex
+	b  *strings.Builder
+}
+
+func (w *lockedWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.b.Write(p)
+}
+
+// An accessible form at a terminal that went ends with an error that names the terminal, not as if it were answered.
+//
+// What it costs when this fails: a program whose terminal is gone goes on with an empty answer to a question.
+func TestAnAccessibleFormAtATerminalThatWentEndsWithAnError(t *testing.T) {
+	t.Parallel()
+	pty, err := xpty.NewUnixPty(80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pty.Close() })
+	s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(pty.Slave()), Err(pty.Slave()))
+	s.in = pty.Slave()
+	quit, drained := make(chan struct{}), make(chan struct{})
+	var mu sync.Mutex
+	var shown strings.Builder
+	go func() {
+		defer close(drained)
+		_, _ = io.Copy(&lockedWriter{&mu, &shown}, pollReader{int(pty.Master().Fd()), quit})
+	}()
+	var name string
+	done := make(chan Ending, 1)
+	go func() {
+		done <- s.Ask(huh.NewForm(huh.NewGroup(huh.NewInput().Title("Name?").Value(&name))), "--name")
+	}()
+	if !waitFor(func() bool { // the question is open once the settle has ended and the form shows it
+		mu.Lock()
+		defer mu.Unlock()
+		return strings.Contains(shown.String(), "Name?")
+	}) {
+		t.Fatal("the question was not shown")
+	}
+	time.Sleep(300 * time.Millisecond)
+	close(quit)
+	<-drained
+	_ = pty.Master().Close()
+	select {
+	case end := <-done:
+		if end == nil || !strings.Contains(end.What(), errTerminalGone.Error()) {
+			t.Errorf("the form ended with %v, want one that names the gone terminal", end)
+		}
+	case <-time.After(3 * time.Second):
+		t.Error("the form did not end when the terminal went")
 	}
 }
