@@ -391,3 +391,62 @@ func TestAnAccessibleFormAtATerminalThatWentEndsWithAnError(t *testing.T) {
 		t.Error("the form did not end when the terminal went")
 	}
 }
+
+// A question that panics (a validator of the caller's, say) leaves the terminal as it found it: the layer ends on a
+// panic as it does on a return, and the mode the person's terminal had comes back.
+//
+// What it costs when this fails: a program that recovers from a panic goes on at a terminal left with no echo and no
+// line editing.
+func TestAnAccessibleFormThatPanicsPutsTheTerminalBack(t *testing.T) { //nolint:paralleltest // it reads the pty's mode before and after
+	pty, err := xpty.NewUnixPty(80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pty.Close() })
+	fd := int(pty.Slave().Fd())
+	before, err := unix.IoctlGetTermios(fd, ioctlGetTermios)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(pty.Slave()), Err(pty.Slave()))
+	s.in = pty.Slave()
+	quit, drained := make(chan struct{}), make(chan struct{})
+	var mu sync.Mutex
+	var shown strings.Builder
+	go func() {
+		defer close(drained)
+		_, _ = io.Copy(&lockedWriter{&mu, &shown}, pollReader{int(pty.Master().Fd()), quit})
+	}()
+	var name string
+	form := huh.NewForm(huh.NewGroup(huh.NewInput().Title("Name?").Value(&name).Validate(func(string) error { panic("the caller's validator") })))
+	recovered := make(chan any, 1)
+	go func() {
+		defer func() { recovered <- recover() }()
+		s.Ask(form, "--name")
+	}()
+	if !waitFor(func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return strings.Contains(shown.String(), "Name?")
+	}) {
+		t.Fatal("the question was not shown")
+	}
+	_, _ = pty.Write([]byte("bob\n"))
+	select {
+	case r := <-recovered:
+		if r == nil {
+			t.Fatal("the validator's panic did not reach the caller")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the question did not end")
+	}
+	close(quit)
+	<-drained
+	after, err := unix.IoctlGetTermios(fd, ioctlGetTermios)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Lflag != before.Lflag || after.Cc != before.Cc {
+		t.Errorf("the terminal's mode after the panic is %+v, was %+v", after, before)
+	}
+}

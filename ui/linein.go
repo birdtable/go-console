@@ -18,5 +18,5 @@ func (s *Session) lineInput() (io.Reader, func() error) {
 	if s.settleReplies() {
 		return in, func() error { return nil }
 	}
-	return filterTTY(in, cmp.Or(s.termWriter(), io.Discard))
+	return filterTTY(in, cmp.Or(s.termWriter(), io.Discard), s.settleClock)
 }
