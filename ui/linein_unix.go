@@ -190,6 +190,16 @@ func (t tickReader) afterNothing(b []byte) (int, error) {
 	return 0, nil
 }
 
+// goneAt is whether the terminal on fd is gone as far as a watch that cannot read can tell: poll reports a hang-up, or the
+// write of no bytes to probe is refused with EIO.
+func goneAt(fd, probe int) bool {
+	if hungUp(fd) {
+		return true
+	}
+	_, err := unix.Write(probe, nil)
+	return errors.Is(err, unix.EIO)
+}
+
 // hungUp is whether poll reports the terminal on fd hung up or in error. NVAL is not either: darwin gives it for every
 // descriptor opened from /dev/tty, a live terminal included.
 func hungUp(fd int) bool {
@@ -199,10 +209,15 @@ func hungUp(fd int) bool {
 }
 
 // guardGone watches the terminal on fd while a password is read from it by a reader that takes a read of nothing for no
-// news (x/term's, which huh's accessible password uses too): when poll reports a hang-up on it, fd is made unreadable, so
-// that read fails. The returned function ends the watch, and is errTerminalGone if it came to that.
+// news (x/term's, which huh's accessible password uses too): when the terminal is gone, fd is made unreadable, so that
+// read fails. Gone is what tickReader says: poll reports a hang-up, or the write of no bytes is refused with EIO, to fd
+// or, where fd is read only, to a descriptor opened write-only from /dev/tty (writeProbe; where that cannot be opened,
+// fd is its own probe and the hang-up is all there is). No select and no second read: the reader of the password is
+// reading fd, and a read here would take its keys; the write alone tells a gone terminal from a live one, at a
+// descriptor at or over FD_SETSIZE too. The returned function ends the watch, and is errTerminalGone if it came to that.
 func guardGone(fd int) func() error {
 	stop, over := make(chan struct{}), make(chan struct{})
+	probe, closeProbe := writeProbe(fd)
 	var gone bool
 	go func() {
 		defer close(over)
@@ -213,7 +228,7 @@ func guardGone(fd int) func() error {
 			case <-stop:
 				return
 			case <-tick.C:
-				if hungUp(fd) {
+				if goneAt(fd, probe) {
 					gone = true
 					unreadable(fd)
 					return
@@ -224,7 +239,8 @@ func guardGone(fd int) func() error {
 	return func() error {
 		close(stop)
 		<-over
-		if !gone && hungUp(fd) { // Linux fails the read of a gone pty at once, before a tick has seen the hang-up
+		defer closeProbe()
+		if !gone && goneAt(fd, probe) { // Linux fails the read of a gone pty at once, before a tick has seen the hang-up
 			gone = true
 		}
 		if gone {
