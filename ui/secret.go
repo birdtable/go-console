@@ -21,10 +21,11 @@ import (
 // Nothing typed is kept anywhere but the answer.
 func (s *Session) Secret(prompt string, most int) (string, error) {
 	in := s.inR()
-	if f, ok := in.(fder); ok && isTerminal(in) {
-		s.settleReplies() // a reply in flight is not part of the line, as it is not part of a password
+	if _, ok := in.(fder); ok && isTerminal(in) {
+		line, end := s.lineInput() // a reply in flight is not part of the line, as it is not part of a password
+		defer end()
 		fmt.Fprint(s.errW(), prompt)
-		b, err := term.ReadPassword(f.Fd())
+		b, err := term.ReadPassword(line.(fder).Fd())
 		fmt.Fprintln(s.errW())
 		if err != nil {
 			return "", err
