@@ -17,6 +17,7 @@ const (
 	keyCharAt   = 10
 	recordBatch = 64
 	settleWait  = uint32(settleBound / time.Millisecond)
+	tickWait    = uint32(settleTick / time.Millisecond)
 )
 
 // inputRecord is INPUT_RECORD: the event's type, two bytes of padding, and the event's 16 bytes.
@@ -29,7 +30,8 @@ type inputRecord struct {
 // settleRead reads the console on h, and drops what it reads, until done says the last of it is the answer
 // looked for or settleBound has gone with nothing to read. The console host writes a terminal's answer into the
 // input as key records, a character each, so the characters of the key-down records are what is read; any other
-// record is dropped. What was typed and not read is flushed.
+// record is dropped. What was typed and not read is flushed. After a DA1 answer that may be someone else's the
+// wait is a tick, and the settle ends after settleGraceTurns of them, keys or not.
 func settleRead(h uintptr, ask func(), done func([]byte) settleVerdict) {
 	hd := windows.Handle(h)
 	defer func() { _ = windows.FlushConsoleInputBuffer(hd) }() //nolint:errcheck // best effort, the question opens next
@@ -39,39 +41,45 @@ func settleRead(h uintptr, ask func(), done func([]byte) settleVerdict) {
 	recs := make([]inputRecord, recordBatch)
 	_ = windows.FlushConsoleInputBuffer(hd) //nolint:errcheck // best effort: what is in the input before the query is written cannot be its answer
 	ask()
-	var soon time.Time // when a DA1 answer with no marked one before it was first read
+	var g settleGrace
 	wait := settleWait
 	for {
-		if !soon.IsZero() {
-			left := settleGrace - time.Since(soon) // the grace is a time, not a quiet: keys typed meanwhile do not hold it
-			if left <= 0 {
+		ev, err := windows.WaitForSingleObject(hd, wait)
+		if err != nil || (ev != windows.WAIT_OBJECT_0 && ev != uint32(windows.WAIT_TIMEOUT)) {
+			return
+		}
+		if ev == windows.WAIT_OBJECT_0 {
+			var ok bool
+			if got, ok = readKeys(read, hd, recs, got); !ok {
 				return
 			}
-			wait = uint32(left / time.Millisecond)
+		} else if !g.soon {
+			return // nothing came in settleBound
 		}
-		if ev, err := windows.WaitForSingleObject(hd, wait); err != nil || ev != windows.WAIT_OBJECT_0 {
+		v := done(got)
+		if g.turn(v) {
 			return
 		}
-		var n uint32
-		r, _, callErr := read.Call(uintptr(hd), uintptr(unsafe.Pointer(&recs[0])), recordBatch, uintptr(unsafe.Pointer(&n))) //nolint:gosec // the call's own pointers, to a record array and a count
-		if r == 0 || (callErr != nil && !errors.Is(callErr, windows.ERROR_SUCCESS)) {
-			return
-		}
-		for _, rec := range recs[:n] {
-			if rec.EventType != keyEvent || binary.LittleEndian.Uint32(rec.Event[keyDownAt:]) == 0 {
-				continue
-			}
-			if c := binary.LittleEndian.Uint16(rec.Event[keyCharAt:]); c != 0 && c < 0x80 {
-				got = append(got, byte(c))
-			}
-		}
-		switch done(got) {
-		case settleEnd:
-			return
-		case settleSoon:
-			if soon.IsZero() {
-				soon = time.Now() // a DA1 answer that may be someone else's: wait a moment for the marked one
-			}
+		if v == settleSoon {
+			wait = tickWait
 		}
 	}
+}
+
+// readKeys appends the characters of the key-down records in the console's input to got. It is false when the read fails.
+func readKeys(read *windows.LazyProc, hd windows.Handle, recs []inputRecord, got []byte) ([]byte, bool) {
+	var n uint32
+	r, _, callErr := read.Call(uintptr(hd), uintptr(unsafe.Pointer(&recs[0])), recordBatch, uintptr(unsafe.Pointer(&n))) //nolint:gosec // the call's own pointers, to a record array and a count
+	if r == 0 || (callErr != nil && !errors.Is(callErr, windows.ERROR_SUCCESS)) {
+		return got, false
+	}
+	for _, rec := range recs[:n] {
+		if rec.EventType != keyEvent || binary.LittleEndian.Uint32(rec.Event[keyDownAt:]) == 0 {
+			continue
+		}
+		if c := binary.LittleEndian.Uint16(rec.Event[keyCharAt:]); c != 0 && c < 0x80 {
+			got = append(got, byte(c))
+		}
+	}
+	return got, true
 }

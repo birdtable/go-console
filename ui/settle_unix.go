@@ -9,11 +9,8 @@ import (
 	"golang.org/x/sys/unix" //nolint:depguard // the terminal mode is read and set where the system keeps it; no platform library holds a tty read with a bound (arch.ports.24)
 )
 
-// settleTick is how long one read waits for input, and settleReads how many in a row that find none end the wait.
-const (
-	settleTick  = 100 * time.Millisecond
-	settleReads = int(settleBound / settleTick)
-)
+// settleReads is how many reads in a row that find none end the wait.
+const settleReads = int(settleBound / settleTick)
 
 // settleRead reads the terminal on fd, and drops what it reads, until done says the last of it is the answer
 // looked for or settleBound has gone with nothing to read. The terminal is read as it is not a line: no canonical
@@ -46,28 +43,20 @@ func settleLoop(read func([]byte) (int, error), done func([]byte) settleVerdict)
 	var got []byte
 	defer func() { clear(got) }()
 	chunk := make([]byte, 64)
-	var soon time.Time // when a DA1 answer with no marked one before it was first read
+	var g settleGrace
 	for idle := 0; idle < settleReads; {
-		if !soon.IsZero() && time.Since(soon) >= settleGrace {
-			return // keys typed meanwhile do not hold it: the grace is a time, not a quiet
-		}
 		k, err := read(chunk)
 		if err != nil && !errors.Is(err, unix.EINTR) {
 			return
 		}
 		if k <= 0 {
 			idle++
-			continue
+		} else {
+			idle = 0
+			got = append(got, chunk[:k]...)
 		}
-		idle = 0
-		got = append(got, chunk[:k]...)
-		switch done(got) {
-		case settleEnd:
+		if g.turn(done(got)) {
 			return
-		case settleSoon:
-			if soon.IsZero() {
-				soon = time.Now() // a DA1 answer that may be someone else's: wait a moment for the marked one
-			}
 		}
 	}
 }

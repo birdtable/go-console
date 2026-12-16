@@ -35,19 +35,45 @@ const settleBound = 3 * time.Second
 // DECRQM answers the mode by number, which no one else's query draws, and then DA1, in the order asked.
 const settleQuery = "\x1b[?4242$p\x1b[c"
 
-// settleMark is the start of the answer to the mode the settle asks; settleGrace is how long a DA1 answer with no
-// marked answer before it is waited on for one: a terminal that ignores DECRQM sends the DA1 answer alone.
+// settleMark is the start of the answer to the mode the settle asks. settleTick is how long one wait for input is, and
+// settleGraceTurns how many waits a DA1 answer with no marked answer before it is held for one, keys typed or not: a
+// terminal that ignores DECRQM sends the DA1 answer alone.
 const (
-	settleMark  = "\x1b[?4242;"
-	settleGrace = 300 * time.Millisecond
+	settleMark       = "\x1b[?4242;"
+	settleTick       = 100 * time.Millisecond
+	settleGraceTurns = 3
 )
+
+// settleGrace counts the waits since a DA1 answer that may be someone else's was read.
+type settleGrace struct {
+	left int
+	soon bool
+}
+
+// turn is called after each wait with what done says of what was read, and is whether the settle ends.
+func (g *settleGrace) turn(v settleVerdict) bool {
+	switch v {
+	case settleEnd:
+		return true
+	case settleSoon:
+		if !g.soon {
+			g.soon, g.left = true, settleGraceTurns
+		}
+	case settleOn:
+	}
+	if !g.soon {
+		return false
+	}
+	g.left--
+	return g.left <= 0
+}
 
 // settleVerdict says what the settle has read: nothing to end on, a DA1 answer that may be its own, or its answer.
 type settleVerdict int
 
 const (
 	settleOn   settleVerdict = iota // keep reading
-	settleSoon                      // a DA1 answer with no marked one before it: end after settleGrace with nothing more
+	settleSoon                      // a DA1 answer with no marked one before it: end after settleGraceTurns waits
 	settleEnd                       // the marked answer, then a DA1 answer behind it
 )
 
