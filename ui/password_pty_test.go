@@ -23,7 +23,7 @@ func holdEnv(run string, more ...string) []string {
 func TestAPasswordAskedAsAPlainLineIsReadWithoutEcho(t *testing.T) {
 	t.Parallel()
 	got, _, code := menuAt(t, 100, holdEnv("askpw", "PTYPROG_ARGS=--accessible"),
-		typed{"\r", "Password?"}, typed{"hunter2\n", "pw-len="})
+		typed{"\r", "Password?"}, typed{"hunter2\r", "pw-len="})
 	if code != 0 {
 		t.Fatalf("code %d, screen %q", code, got)
 	}
