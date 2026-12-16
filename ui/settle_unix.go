@@ -38,7 +38,7 @@ func settleRead(fd uintptr, ask func(), done func([]byte) settleVerdict, now fun
 }
 
 // settleLoop reads with read until done says the last of it is the answer, settleReads reads in a row find nothing, or
-// settleBound has gone from the call, keys coming or not: now is the settle's own clock (settleClock), which a caller cannot set. A read that fails with no byte,
+// settleBound has gone from the call, keys coming or not, judged after a read so that what a stalled process has waiting in the input is read: now is the settle's own clock (settleClock), which a caller cannot set. A read that fails with no byte,
 // EINTR included, gives -1, and is no input.
 func settleLoop(read func([]byte) (int, error), done func([]byte) settleVerdict, now func() time.Time) {
 	var got []byte
@@ -46,8 +46,6 @@ func settleLoop(read func([]byte) (int, error), done func([]byte) settleVerdict,
 	chunk := make([]byte, 64)
 	var g settleGrace
 	end := now().Add(settleBound)
-	// The bound is judged after a read, not before it: a process that stood still past it (a slow runner) has the
-	// terminal's answer waiting in the input, and leaving without a read would leave it for the question to take.
 	for idle := 0; idle < settleReads; {
 		k, err := read(chunk)
 		if err != nil && !errors.Is(err, unix.EINTR) {
@@ -59,8 +57,7 @@ func settleLoop(read func([]byte) (int, error), done func([]byte) settleVerdict,
 			idle = 0
 			got = append(got, chunk[:k]...)
 		}
-		at := now()
-		if g.turn(done(got), got, at) || !at.Before(end) {
+		if g.turn(done(got), got, now()) || !now().Before(end) {
 			return
 		}
 	}
