@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'A plain question no longer reads the tail of a long terminal reply as typed: the answer to a device attributes query, about 40 bytes from a terminal that lists many features, is dropped whole, where a reply over 32 bytes was kept as text.'
+time: 2026-12-16T01:00:00Z
