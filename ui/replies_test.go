@@ -34,6 +34,28 @@ func TestRepliesAreDroppedFromAPlainQuestion(t *testing.T) {
 	}
 }
 
+// The longest reply ui asks for, the answer to DA1 from a terminal that lists many features, is dropped whole
+// however the reads split it.
+//
+// What it costs when this fails: a password or a plain question that opens with a long DA1 answer in the input
+// reads its tail as typed.
+func TestTheLongestReplyIsDroppedWhole(t *testing.T) {
+	t.Parallel()
+	reply := "\x1b[?64;1;2;6;9;15;16;17;18;21;22;28;29;31;32;42;52;62;63c"
+	if len(reply) < 40 {
+		t.Fatalf("a reply of %d bytes is no longest reply to hold the cap to", len(reply))
+	}
+	for name, wrap := range map[string]func(io.Reader) io.Reader{
+		"whole": func(r io.Reader) io.Reader { return r },
+		"bytes": iotest.OneByteReader,
+	} {
+		got, err := io.ReadAll(dropReplies(wrap(strings.NewReader("a" + reply + "b\n"))))
+		if err != nil || string(got) != "ab\n" {
+			t.Errorf("%s reads: got %q, %v; want %q", name, got, err, "ab\n")
+		}
+	}
+}
+
 // A start that is no reply by its length is text, and the filter keeps what it was given the source's way: an
 // error after held bytes is returned after them, and a source's file descriptor is the filter's.
 //
@@ -41,7 +63,7 @@ func TestRepliesAreDroppedFromAPlainQuestion(t *testing.T) {
 // question, or a password question cannot read its answer.
 func TestRepliesFilterKeepsLongTextTheErrorAndTheDescriptor(t *testing.T) {
 	t.Parallel()
-	long := "\x1b[?" + strings.Repeat("1", 40)
+	long := "\x1b[?" + strings.Repeat("1", 80)
 	got, err := io.ReadAll(dropReplies(iotest.OneByteReader(strings.NewReader(long))))
 	if err != nil || string(got) != long {
 		t.Errorf("long start: got %q, %v; want it whole", got, err)
