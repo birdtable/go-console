@@ -51,10 +51,7 @@ func (s *Session) settleReplies() {
 	if w == nil {
 		return
 	}
-	if _, err := fmt.Fprint(w, settleQuery); err != nil {
-		return
-	}
-	settleRead(f.Fd(), endsWithDA1)
+	settleRead(f.Fd(), func() { _, _ = fmt.Fprint(w, settleQuery) }, endsWithDA1) // the terminal is read as asked, once its mode is set
 }
 
 // endsWithDA1 is whether b ends with a DA1 answer, ESC [ ? digits and semicolons c, whatever came before it.
