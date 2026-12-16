@@ -55,19 +55,23 @@ func settledRead(t *testing.T, read func(*Session) (string, error)) string {
 	case <-asked:
 	case <-time.After(time.Second): // a question that never asks the terminal
 	}
-	time.Sleep(200 * time.Millisecond) // the reply is in, and the question waits for its line
-	if _, err := pty.Write([]byte("hunter2\n")); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case r := <-done:
-		if r.err != nil {
-			t.Fatal(r.err)
+	// The line is typed again until the question returns: what is typed while the settle still reads, or before its
+	// flush, is dropped as it is meant to be, and the question takes the first line that stays. A line left over
+	// is never read.
+	for deadline := time.After(20 * time.Second); ; {
+		select {
+		case r := <-done:
+			if r.err != nil {
+				t.Fatal(r.err)
+			}
+			return r.got
+		case <-time.After(250 * time.Millisecond):
+			if _, err := pty.Write([]byte("hunter2\n")); err != nil {
+				t.Fatal(err)
+			}
+		case <-deadline:
+			t.Fatal("the question did not return")
 		}
-		return r.got
-	case <-time.After(10 * time.Second):
-		t.Fatal("the question did not return")
-		return ""
 	}
 }
 
