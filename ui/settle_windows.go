@@ -3,6 +3,7 @@ package ui
 import (
 	"encoding/binary"
 	"errors"
+	"math"
 	"time"
 	"unsafe"
 
@@ -45,11 +46,11 @@ func settleRead(h uintptr, ask func(), done func([]byte) settleVerdict, now func
 	wait := settleWait
 	end := now().Add(settleBound)
 	for {
-		left := end.Sub(now())
-		if left <= 0 {
-			return // settleBound has gone from the query, keys coming or not
+		left := end.Sub(now()).Milliseconds()
+		if left <= 0 || left > math.MaxUint32 {
+			return // settleBound has gone from the query, keys coming or not (or the clock went back by more than a wait can hold)
 		}
-		ev, err := windows.WaitForSingleObject(hd, min(wait, uint32(left/time.Millisecond)+1))
+		ev, err := windows.WaitForSingleObject(hd, min(wait, uint32(left)))
 		if err != nil || (ev != windows.WAIT_OBJECT_0 && ev != uint32(windows.WAIT_TIMEOUT)) {
 			return
 		}
