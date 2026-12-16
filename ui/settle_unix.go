@@ -35,7 +35,8 @@ func settleRead(fd uintptr, ask func(), done func([]byte) bool) {
 		_ = unix.IoctlSetTermios(n, ioctlSetTermios, found) //nolint:errcheck // best effort, the question opens next
 		flushInput(n)
 	}()
-	ask() // with the echo and the line already off, so an answer that comes at once is not shown
+	flushInput(n) // what is in the input before the query is written cannot be its answer
+	ask()         // with the echo and the line already off, so an answer that comes at once is not shown
 	settleLoop(func(b []byte) (int, error) { return unix.Read(n, b) }, done)
 }
 
