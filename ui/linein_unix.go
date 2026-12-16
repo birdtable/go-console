@@ -22,7 +22,7 @@ var errTerminalGone = errors.New("the terminal is gone")
 // meanwhile (quietTTY), its signal keys kept; end stops the reading, puts the terminal's mode back and closes the
 // pty. A terminal is gone only when the system says it hung up or a read of it fails: end then returns
 // errTerminalGone. When no pty can be made the input is as it was.
-func filterTTY(in io.Reader, shown io.Writer) (io.Reader, func() error) {
+func filterTTY(in io.Reader, shown io.Writer, now func() time.Time) (io.Reader, func() error) {
 	nothing := func() error { return nil }
 	f, ok := in.(fder)
 	if !ok {
@@ -48,7 +48,7 @@ func filterTTY(in io.Reader, shown io.Writer) (io.Reader, func() error) {
 	var gone atomic.Bool
 	go func() {
 		defer close(over)
-		_, _ = io.Copy(p.Master(), dropReplies(tickReader{n, stop, &gone})) //nolint:errcheck // it ends when the line is read, or the pty is gone
+		_, _ = io.Copy(p.Master(), dropReplies(tickReader{n, stop, &gone, now})) //nolint:errcheck // it ends when the line is read, or the pty is gone
 		once.Do(func() { close(stop) })
 		<-echoed
 		_ = p.Master().Close() //nolint:errcheck // nothing to do about a failed close: if the terminal went, the reader of the slave has the end of input
@@ -122,15 +122,18 @@ type tickReader struct {
 	fd   int
 	stop chan struct{}
 	gone *atomic.Bool
+	now  func() time.Time // the settle's clock
 }
 
 func (t tickReader) Read(b []byte) (int, error) {
+	instant := 0
 	for {
 		select {
 		case <-t.stop:
 			return 0, io.EOF
 		default:
 		}
+		began := t.now()
 		n, err := unix.Read(t.fd, b)
 		switch {
 		case n > 0:
@@ -141,15 +144,30 @@ func (t tickReader) Read(b []byte) (int, error) {
 		case err == nil && hungUp(t.fd):
 			t.gone.Store(true)
 			return 0, io.ErrUnexpectedEOF
+		case err == nil && t.now().Sub(began) < instantRead:
+			// A descriptor opened from /dev/tty polls NVAL on darwin, gone or not, so poll cannot say there: a terminal
+			// that is gone returns nothing at once, again and again, where a ^C, a ^Z or a flush gives one early read.
+			if instant++; instant >= instantReads {
+				t.gone.Store(true)
+				return 0, io.ErrUnexpectedEOF
+			}
+		default:
+			instant = 0
 		}
 	}
 }
 
-// hungUp is whether poll reports the terminal on fd hung up, in error or not open.
+const (
+	instantRead  = time.Millisecond // a read of nothing that returns sooner than this was not waiting
+	instantReads = 50               // that many in a row are a terminal that is gone
+)
+
+// hungUp is whether poll reports the terminal on fd hung up or in error. NVAL is not either: darwin gives it for every
+// descriptor opened from /dev/tty, a live terminal included.
 func hungUp(fd int) bool {
 	fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}} //nolint:gosec // G115: a descriptor fits an int32; darwin reports the hang-up only to a poll that asks to read
 	k, err := unix.Poll(fds, 0)
-	return err == nil && k > 0 && fds[0].Revents&(unix.POLLHUP|unix.POLLERR|unix.POLLNVAL) != 0
+	return err == nil && k > 0 && fds[0].Revents&(unix.POLLHUP|unix.POLLERR) != 0
 }
 
 // guardGone watches the terminal on fd while a password is read from it by a reader that takes a read of nothing for no

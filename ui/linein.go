@@ -17,7 +17,7 @@ import (
 func (s *Session) lineInput() (io.Reader, func() error) {
 	in, end := s.inR(), func() error { return nil }
 	if !s.settleReplies() {
-		in, end = filterTTY(in, cmp.Or(s.termWriter(), io.Discard))
+		in, end = filterTTY(in, cmp.Or(s.termWriter(), io.Discard), s.settleClock)
 	}
 	f, ok := in.(fder)
 	if !ok || !isTerminal(in) {
