@@ -181,3 +181,84 @@ func TestATerminalThatAnsweredTheSettleIsReadWithNoPty(t *testing.T) {
 		t.Errorf("the input read from is %T, not the session's own", in)
 	}
 }
+
+// A line read through the layer is edited as the terminal itself would edit it: the pty the question reads is given
+// the mode the terminal was found in, so the erase key, and what it takes off, are the terminal's.
+//
+// What it costs when this fails: a person who backspaces over a character, or uses the erase key their terminal has,
+// gets a line with a stray byte or a key in it, at the terminals that were slow to answer only.
+func TestALineReadThroughTheLayerIsEditedAsTheTerminalEditsIt(t *testing.T) {
+	t.Parallel()
+	for _, row := range []struct {
+		name  string
+		mode  func(*unix.Termios)
+		typed string
+		want  string
+	}{
+		{"a multi-byte character erased, utf-8 on", func(x *unix.Termios) { x.Iflag |= iutf8 }, "aé\x7fx\n", "ax\n"},
+		{"an erase key that is not DEL", func(x *unix.Termios) { x.Cc[unix.VERASE] = 0x08 }, "ab\x08c\n", "ac\n"},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			s, master, _ := lateTerminal(t)
+			fd := int(master.Slave().Fd())
+			x, err := unix.IoctlGetTermios(fd, ioctlGetTermios)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if iutf8 == 0 && strings.Contains(row.name, "utf-8") {
+				t.Skip("the system has no flag for it")
+			}
+			row.mode(x)
+			if err := unix.IoctlSetTermios(fd, ioctlSetTermios, x); err != nil {
+				t.Fatal(err)
+			}
+			in, end := s.lineInput()
+			defer end()
+			_, _ = master.Write([]byte(row.typed))
+			line, err := bufio.NewReader(in).ReadString('\n')
+			if err != nil || line != row.want {
+				t.Errorf("the line read is %q (%v), want %q", line, err, row.want)
+			}
+		})
+	}
+}
+
+// A terminal that goes away while a line is waited for ends the read with an error, and takes no more of the
+// processor than a wait.
+//
+// What it costs when this fails: a form whose terminal is gone never returns, and its reader spins a core.
+func TestALineReadThroughTheLayerEndsWhenTheTerminalIsGone(t *testing.T) {
+	t.Parallel()
+	pty, err := xpty.NewUnixPty(80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pty.Close() })
+	s := New(Out(pty.Slave()), Err(pty.Slave()))
+	s.in = pty.Slave()
+	quit, drained := make(chan struct{}), make(chan struct{})
+	go func() { // the terminal's screen, read in a way that can be stopped, so the master can go
+		defer close(drained)
+		_, _ = io.Copy(io.Discard, pollReader{int(pty.Master().Fd()), quit})
+	}()
+	in, end := s.lineInput()
+	defer end()
+	done := make(chan error, 1)
+	go func() {
+		_, err := bufio.NewReader(in).ReadString('\n')
+		done <- err
+	}()
+	time.Sleep(300 * time.Millisecond)
+	close(quit)
+	<-drained
+	_ = pty.Master().Close()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("the read ended with no error")
+		}
+	case <-time.After(3 * time.Second):
+		t.Error("the read did not end when the terminal went")
+	}
+}

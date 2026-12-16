@@ -5,6 +5,8 @@ package ui
 import (
 	"errors"
 	"io"
+	"sync"
+	"time"
 
 	"github.com/charmbracelet/x/xpty" //nolint:depguard // lib-pseudoconsole (supply.intake.6) denies xpty to ui files; it is the module's pty, as uitest holds it, and go-pty is not in the module
 	"golang.org/x/sys/unix"           //nolint:depguard // the terminal is read where the system keeps it; no platform library holds a tty read with a bound (arch.ports.24)
@@ -20,6 +22,10 @@ func filterTTY(in io.Reader, shown io.Writer) (io.Reader, func()) {
 		return in, func() {}
 	}
 	n := int(f.Fd())
+	found, err := unix.IoctlGetTermios(n, ioctlGetTermios)
+	if err != nil {
+		return in, func() {}
+	}
 	p, err := xpty.NewUnixPty(80, 24)
 	if err != nil {
 		return in, func() {}
@@ -29,22 +35,72 @@ func filterTTY(in io.Reader, shown io.Writer) (io.Reader, func()) {
 		_ = p.Close() //nolint:errcheck // nothing to do about a failed close
 		return in, func() {}
 	}
+	editLike(int(p.Slave().Fd()), found)
 	stop, over, echoed := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var once sync.Once
 	go func() {
 		defer close(over)
 		_, _ = io.Copy(p.Master(), dropReplies(tickReader{n, stop})) //nolint:errcheck // it ends when the line is read, or the pty is gone
+		once.Do(func() { close(stop) })
+		<-echoed
+		_ = p.Master().Close() //nolint:errcheck // nothing to do about a failed close: if the terminal went, the reader of the slave has the end of input
 	}()
 	go func() { // the terminal's echo is off, so what the pty echoes is what is shown: a password's is off too
 		defer close(echoed)
-		_, _ = io.Copy(shown, p.Master()) //nolint:errcheck // it ends when the pty is closed
+		_, _ = io.Copy(shown, pollReader{int(p.Master().Fd()), stop}) //nolint:errcheck // it ends when stop is closed, or the pty is gone
 	}()
 	return p.Slave(), func() {
-		close(stop)
-		_ = p.Close() //nolint:errcheck // nothing to do about a failed close: a write to the pty ends with it
+		once.Do(func() { close(stop) })
+		_ = p.Slave().Close() //nolint:errcheck // a write to the pty that waits for room ends with it
 		<-over
 		<-echoed
+		_ = p.Close() //nolint:errcheck // nothing to do about a failed close
 		restore()
 	}
+}
+
+// pollReader reads fd, waiting a little at a time, until stop is closed and nothing is left to read.
+type pollReader struct {
+	fd   int
+	stop chan struct{}
+}
+
+func (r pollReader) Read(b []byte) (int, error) {
+	for {
+		fds := []unix.PollFd{{Fd: int32(r.fd), Events: unix.POLLIN}}
+		switch k, err := unix.Poll(fds, 50); {
+		case err != nil && !errors.Is(err, unix.EINTR):
+			return 0, err
+		case k > 0:
+			n, err := unix.Read(r.fd, b)
+			if n > 0 {
+				return n, nil
+			}
+			if err == nil || !errors.Is(err, unix.EINTR) {
+				return 0, io.EOF
+			}
+		default:
+			select {
+			case <-r.stop:
+				return 0, io.EOF
+			default:
+			}
+		}
+	}
+}
+
+// editLike gives the pty on fd the keys and the character set the terminal was found with, so a line is edited there
+// as the terminal itself edits it.
+func editLike(fd int, found *unix.Termios) {
+	t, err := unix.IoctlGetTermios(fd, ioctlGetTermios)
+	if err != nil {
+		return
+	}
+	t.Iflag = t.Iflag&^iutf8 | found.Iflag&iutf8
+	for _, k := range []int{unix.VERASE, unix.VKILL, unix.VWERASE, unix.VEOF} {
+		t.Cc[k] = found.Cc[k]
+	}
+	_ = unix.IoctlSetTermios(fd, ioctlSetTermios, t) //nolint:errcheck // the pty's own mode stands if it cannot be set
 }
 
 // tickReader reads the terminal on fd, a tick at a time, until stop is closed.
@@ -60,8 +116,13 @@ func (t tickReader) Read(b []byte) (int, error) {
 			return 0, io.EOF
 		default:
 		}
-		if n, err := unix.Read(t.fd, b); n > 0 || (err != nil && !errors.Is(err, unix.EINTR)) {
+		start := time.Now()
+		n, err := unix.Read(t.fd, b)
+		switch {
+		case n > 0 || (err != nil && !errors.Is(err, unix.EINTR)):
 			return max(n, 0), err
+		case n == 0 && err == nil && time.Since(start) < settleTick/4:
+			return 0, io.ErrUnexpectedEOF // a wait of a tick that came back at once: the terminal is gone
 		}
 	}
 }
