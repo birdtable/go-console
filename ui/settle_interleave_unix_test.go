@@ -224,7 +224,7 @@ func FuzzSettleLoopInterleaving(f *testing.F) {
 			ownWait:   [2]int{int(w0) % (maxQuiet + 1), int(w1) % (maxQuiet + 1)},
 		}
 		if i.staleCut >= 0 && i.quietAfterStale() > graceQuiet {
-			t.Skip()
+			return // the settle's own answer is later than the grace the terminal is given: no property holds
 		}
 		if err := i.check(); err != nil {
 			t.Errorf("%+v: %v", i, err)
