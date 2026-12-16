@@ -14,7 +14,7 @@ const settleReads = int(settleBound / settleTick)
 
 // settleRead reads the terminal on fd, and drops what it reads, until done says the last of it is the answer
 // looked for or settleBound has gone with nothing to read. The terminal is read as it is not a line: no canonical
-// mode, no echo, and a read that gives up after a tenth of a second, so the wait is kept without the clock. Its
+// mode, no echo, and a read that gives up after a tenth of a second, so the wait is a tick. Its
 // mode is put back, and what was typed and not read is flushed.
 func settleRead(fd uintptr, ask func(), done func([]byte) settleVerdict, now func() time.Time) {
 	n := int(fd)
@@ -38,7 +38,7 @@ func settleRead(fd uintptr, ask func(), done func([]byte) settleVerdict, now fun
 }
 
 // settleLoop reads with read until done says the last of it is the answer, settleReads reads in a row find nothing, or
-// settleBound has gone from the call, keys coming or not: now is the session's clock. A read that fails with no byte,
+// settleBound has gone from the call, keys coming or not: now is the settle's own clock (settleClock), which a caller cannot set. A read that fails with no byte,
 // EINTR included, gives -1, and is no input.
 func settleLoop(read func([]byte) (int, error), done func([]byte) settleVerdict, now func() time.Time) {
 	var got []byte

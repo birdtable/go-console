@@ -129,8 +129,7 @@ func answeredRead(t *testing.T, queued string, answer func(io.Writer), opts ...S
 	}
 	t.Cleanup(func() { _ = pty.Close() })
 	// The timeline, printed when the test fails: when the settle's query was seen, each byte string the terminal's side
-	// wrote, each time the settle read the clock (once at its start and once per read, so each is a read's end), and when
-	// the question returned. It shows where a slow run waited.
+	// wrote, and when the question returned. It shows where a slow run waited.
 	var mu sync.Mutex
 	var events []string
 	begin := time.Now()
@@ -149,8 +148,7 @@ func answeredRead(t *testing.T, queued string, answer func(io.Writer), opts ...S
 		}
 	})
 	slave := pty.Slave()
-	clock := Clock(func() time.Time { note("the settle read the clock"); return time.Now() })
-	s := New(append([]SessionOption{Out(slave), Err(slave), clock}, opts...)...)
+	s := New(append([]SessionOption{Out(slave), Err(slave)}, opts...)...)
 	s.in = slave
 	if _, err := pty.Write([]byte(queued)); err != nil {
 		t.Fatal(err)

@@ -15,7 +15,9 @@ package ui
 // So that the answer to the settle's own query is told from an earlier one, the query is marked: a private mode only
 // the settle asks, then DA1 (settleQuery). The settle ends at the DA1 answer behind the marked answer, and at a DA1
 // answer alone settleGraceTurns ticks after it, for a terminal that ignores the mode. Where the
-// terminal prints the mode query's trailing p (Terminal.app, GNU screen, which Detect names) the query is DA1 alone.
+// terminal prints the mode query's trailing p (Terminal.app, GNU screen, which Detect names) the query is DA1 alone,
+// and the settle ends as at a terminal that ignores the mode: a DA1 answer starts the grace, a further one restarts it.
+// The grace and the bound are read from the settle's own clock (settleClock), not the session's, which a caller sets.
 //
 // What it drops: everything in the input until that answer, typed-ahead keys with it, and what was typed and
 // not read when it ends. A key pressed before a question opens is not part of the answer to it. What it
@@ -105,14 +107,6 @@ func settleDone(b []byte) settleVerdict {
 	return settleOn
 }
 
-// settleDoneBare judges what was read after the bare query: it ends at the first DA1 answer, as it did before the mark.
-func settleDoneBare(b []byte) settleVerdict {
-	if hasDA1(b) {
-		return settleEnd
-	}
-	return settleOn
-}
-
 // settleReplies keeps the replies to queries already sent from being read into the answer to the question about
 // to open. It does nothing when the input is not a terminal, none of the session's streams is one to write the
 // query to, or the terminal is a dumb one, which answers nothing.
@@ -132,11 +126,11 @@ func (s *Session) settleReplies() {
 	if w == nil {
 		return
 	}
-	query, done := settleQuery, settleDone
+	query := settleQuery
 	if s.term.echoesMode {
-		query, done = settleBareQuery, settleDoneBare
+		query = settleBareQuery
 	}
-	settleRead(f.Fd(), func() { _, _ = fmt.Fprint(w, query) }, done, s.clock) // the terminal is read as asked, once its mode is set
+	settleRead(f.Fd(), func() { _, _ = fmt.Fprint(w, query) }, settleDone, s.settleClock) // the terminal is read as asked, once its mode is set
 }
 
 // hasDA1 is whether b holds a DA1 answer, with whatever came before it and after it: a key typed right behind the
