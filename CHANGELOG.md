@@ -2,6 +2,20 @@
 
 What each release of go-console changed.
 
+## v0.25.2 (2026-12-16)
+
+### Fixed
+- The wait that keeps a terminal's reply out of a password question or a Session.Secret now ends at the answer to its own query, and no longer at an answer that is still on its way from an earlier one. Before, a reply to someone else's device attributes query that came after ui's own was written ended the wait, and the answer to ui's own was read into the password or the code. The query now carries a private mode only ui asks, so its answer is told from the others, and the wait ends at the device attributes answer behind it. A terminal that ignores the mode is waited on for a short grace after a device attributes answer, and a further answer inside the grace restarts it. A terminal that prints the mode query's trailing p (Terminal.app, GNU screen) is asked for device attributes alone, and the wait ends as it does at a terminal that ignores the mode.
+- That wait's grace and its bound run on the process's own clock, not on the session's, so a Session whose Clock is fixed no longer holds a question open for the bound or for ever.
+
+Names added, removed or moved since v0.25.1: none.
+
+No dependency moves: go.mod is as it was at v0.25.1.
+
+Size: the non-test Go lines are 9575, at the ceiling of 9575, where v0.25.1 had 9456: 119 more, for the answer's mark and the settle's own clock.
+
+Where the checks ran: Linux, macOS and Windows in CI on the last pull request, and the release tier at the tag; the run ids are in Tag check: The proved runs.
+
 ## v0.25.1 (2026-12-16)
 
 ### Fixed
