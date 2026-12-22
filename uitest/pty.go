@@ -279,7 +279,8 @@ func (p *Pty) WaitFor(timeout time.Duration, ok func(screen string, idle time.Du
 }
 
 // Wait waits for the program to exit and for all it wrote to be read, and returns its exit code, or -1 when its
-// context or a signal ended it.
+// context or a signal ended it. On a system but Windows it also ends what the program left in its process group,
+// before it reaps the program; where the system gives no way to see the exit first, that is left running.
 func (p *Pty) Wait() int {
 	<-p.reap()
 	err := p.exitErr
@@ -302,7 +303,7 @@ func (p *Pty) Wait() int {
 func (p *Pty) reap() <-chan struct{} {
 	p.reaping.Do(func() {
 		go func() {
-			p.exitErr = xpty.WaitProcess(p.ctx, p.cmd)
+			p.exitErr = p.group.reap(func() error { return xpty.WaitProcess(p.ctx, p.cmd) })
 			close(p.exited)
 		}()
 	})
@@ -324,20 +325,14 @@ func (p *Pty) end() {
 	case <-late.C:
 		return
 	}
-	tick := time.NewTicker(10 * time.Millisecond)
-	defer tick.Stop()
-	for !p.group.gone() {
-		select {
-		case <-tick.C:
-		case <-late.C:
-			return
-		}
-	}
+	p.group.settle(late.C)
 }
 
-// Close ends the program and every process of its group, if any is still running, waits for them to be gone, for 5 s
-// at most, and closes the pty. A second call does nothing. On a system but Windows, a process the program started in
-// a session or a group of its own is not of its group and is left running.
+// Close ends the program and every process of its group, if any is still running, waits for the program to be gone,
+// for 5 s at most, and closes the pty. On Windows it waits for the group too. A second call does nothing. On a system
+// but Windows, the group is signalled only before the program is reaped, so after Wait there is nothing left to
+// signal, and a process the program started in a session or a group of its own is not of its group and is left
+// running.
 func (p *Pty) Close() { p.closing.Do(p.close) }
 
 func (p *Pty) close() {
