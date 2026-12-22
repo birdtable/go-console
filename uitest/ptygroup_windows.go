@@ -69,6 +69,22 @@ func (g *group) kill() {
 	}
 }
 
+// reap runs wait, which reaps the program. The job is held by a handle, which names no other.
+func (g *group) reap(wait func() error) error { return wait() }
+
+// settle waits until no process of the job is left running, or late.
+func (g *group) settle(late <-chan time.Time) {
+	tick := time.NewTicker(10 * time.Millisecond)
+	defer tick.Stop()
+	for !g.gone() {
+		select {
+		case <-tick.C:
+		case <-late:
+			return
+		}
+	}
+}
+
 // gone says that no process of the job is left running, or that the job can't say.
 func (g *group) gone() bool {
 	if g.job == 0 {
