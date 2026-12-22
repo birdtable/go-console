@@ -332,7 +332,7 @@ func (p *Pty) end() {
 // for 5 s at most, and closes the pty. On Windows it waits for the group too. A second call does nothing. On a system
 // but Windows, the group is signalled only before the program is reaped, so after Wait there is nothing left to
 // signal, and a process the program started in a session or a group of its own is not of its group and is left
-// running.
+// running. Where Wait cannot watch for the exit, a Close during it ends the program alone.
 func (p *Pty) Close() { p.closing.Do(p.close) }
 
 func (p *Pty) close() {
