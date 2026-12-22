@@ -3,6 +3,7 @@
 package uitest
 
 import (
+	"fmt"
 	"os/exec"
 	"syscall"
 )
@@ -26,8 +27,15 @@ func (g *group) prepare(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &attr
 }
 
-// adopt takes the group of the program started with pid, where it leads one.
+// signalable says that id is one group's own. As a signal's target, the negative of 1 is every process of the user,
+// 0 is the caller's own group, and an id below 0 turns into that of one process.
+func signalable(id int) bool { return id > 1 }
+
+// adopt takes the group of the program started with pid, where it leads one. A pid of 1 or below is refused.
 func (g *group) adopt(cmd *exec.Cmd, pid int) error {
+	if !signalable(pid) {
+		return fmt.Errorf("uitest: a program's pid is above 1, not %d", pid)
+	}
 	if a := cmd.SysProcAttr; a != nil && (a.Setsid || a.Setpgid && a.Pgid == 0) {
 		g.id = pid
 	}
@@ -36,13 +44,13 @@ func (g *group) adopt(cmd *exec.Cmd, pid int) error {
 
 // kill ends every process of the group.
 func (g *group) kill() {
-	if g.id > 0 {
+	if signalable(g.id) {
 		_ = syscall.Kill(-g.id, syscall.SIGKILL)
 	}
 }
 
 // gone says that no process is left in the group.
-func (g *group) gone() bool { return g.id == 0 || syscall.Kill(-g.id, 0) != nil }
+func (g *group) gone() bool { return !signalable(g.id) || syscall.Kill(-g.id, 0) != nil }
 
 // release forgets the group: its number may be another's from now on.
 func (g *group) release() { g.id = 0 }
