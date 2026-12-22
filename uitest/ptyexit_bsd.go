@@ -5,7 +5,7 @@ package uitest
 import (
 	"errors"
 	"fmt"
-	"syscall"
+	"syscall" //nolint:depguard // the exit is seen where the system keeps it; no platform library gives a wait that leaves the child unreaped (arch.ports.24)
 )
 
 // awaitExit waits until the process pid, a child of this one, has exited, and leaves it unreaped, so that its pid

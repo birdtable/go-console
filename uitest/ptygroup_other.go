@@ -70,7 +70,9 @@ func (g *group) reap(wait func() error) error {
 	return wait()
 }
 
-// kill ends every process of the group. Where the lock is taken, reap is ending the group itself.
+// kill ends every process of the group, and skips where reap holds the lock. reap holds it while it ends the group
+// itself, and for a moment to read the id or to forget it; a kill skipped on the read leaves the group to reap, which
+// sees the exit once end has killed the program. TryLock, so that Close keeps its time limit while wait runs.
 func (g *group) kill() {
 	if g.mu.TryLock() {
 		defer g.mu.Unlock()

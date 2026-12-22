@@ -1,6 +1,6 @@
 package uitest
 
-import "syscall"
+import "syscall" //nolint:depguard // the exit is seen where the system keeps it; no platform library gives a wait that leaves the child unreaped (arch.ports.24)
 
 // pPID is waitid's idtype for the one process its id names.
 const pPID = 1
