@@ -2,6 +2,27 @@
 
 What each release of go-console changed.
 
+## v0.25.4 (2026-12-22)
+
+### Security
+- The repository's own pre-push hook is hatch v0.24.1's, byte for byte. It reads every commit of a push and the text of commit and tag messages, and a branch runs another hatch only as a newer release the public checksum database vouches for, unless the person pushing allows it. Nothing in the library changes by this.
+
+### Changed
+- uitest: on Linux, macOS and the BSDs, what a program at a pseudo-terminal left running in its process group is ended when Wait returns, not only at Close. On every system but Windows, Close after Wait signals nothing, and Close no longer waits for the group to empty.
+
+### Fixed
+- uitest: a pseudo-terminal's process group is signalled only when its id is above 1, so a wrong id can never reach every process of the user.
+- ui: a question no longer takes a terminal of another devpts instance (a container's, for example) with the same number for its own.
+- ui: at a stopped terminal that can't be opened by name, as after su, the watch for a gone terminal no longer waits for the terminal's output to run again, so the reading of a password ends at Enter. What the question then writes to that terminal still waits.
+
+Names added, removed or moved since v0.25.3: none.
+
+No dependency moves: go.mod is as it was at v0.25.3.
+
+Size: the non-test Go lines are 10160, at the ceiling of 10160, where v0.25.3 had 10000: 160 more (1.6 percent), for the end of a pseudo-terminal's process group and the checks of the input's terminal.
+
+Where the checks ran: Linux, macOS and Windows in CI on the last pull request, and the release tier at the tag; the run ids are in Tag check: The proved runs.
+
 ## v0.25.3 (2026-12-16)
 
 ### Fixed
