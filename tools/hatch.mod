@@ -32,7 +32,7 @@ require (
 	github.com/birdtable/go-files v0.22.0 // indirect
 	github.com/birdtable/go-gitrun v0.3.9 // indirect
 	github.com/birdtable/go-proc v0.33.0 // indirect
-	github.com/birdtable/hatch v0.24.0 // indirect
+	github.com/birdtable/hatch v0.24.1 // indirect
 	github.com/bitfield/gotestdox v0.2.2 // indirect
 	github.com/catppuccin/go v0.2.0 // indirect
 	github.com/charmbracelet/x/conpty v0.2.0 // indirect
