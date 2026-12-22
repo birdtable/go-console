@@ -160,6 +160,7 @@ type ctty struct {
 	shown   strings.Builder
 	quit    chan struct{}
 	drain   chan struct{}
+	went    time.Time // when the terminal was taken away
 }
 
 func (c *ctty) saw(what string) bool {
@@ -174,6 +175,7 @@ func (c *ctty) typeKeys(s string) { _, _ = c.master.Write([]byte(s)) }
 func (c *ctty) goes() {
 	close(c.quit)
 	<-c.drain
+	c.went = time.Now()
 	_ = c.master.Master().Close()
 }
 
@@ -206,7 +208,7 @@ func (c *ctty) sample() time.Duration {
 // ran is what one run came to.
 type ran struct {
 	got  string        // what the program read
-	took time.Duration // from the end of drive, or from the terminal going, to the program's end
+	took time.Duration // from the answer typed, or from the terminal going, to the program's end
 	cpu  time.Duration // the processor the program used from the question shown, to the end of drive (to its end, when the terminal went)
 	wall time.Duration // the time that processor was used in
 	echo bool          // the terminal asked at has its echo on when the program has ended
@@ -287,7 +289,7 @@ func runCtty(t *testing.T, mode, typed string, drive func(c *ctty)) ran {
 	drive(c)
 	select {
 	case <-c.quit: // the terminal went
-		r.wall = time.Since(began)
+		began = c.went
 	default:
 		time.Sleep(700 * time.Millisecond) // nothing happens, and a program that spins shows it here
 		r.cpu, r.wall = c.sample()-from, time.Since(began)

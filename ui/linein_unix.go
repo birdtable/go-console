@@ -178,7 +178,7 @@ func (t tickReader) afterNothing(b []byte) (int, error) {
 			return n, err //nolint:wrapcheck // Read wraps it: a key came, or the read failed
 		}
 	}
-	if _, err := unix.Write(t.probe, nil); errors.Is(err, unix.EIO) {
+	if writeRefused(t.fd, t.probe) {
 		return 0, io.ErrUnexpectedEOF
 	}
 	select { // no verdict: wait the tick, so no path spins
@@ -190,9 +190,17 @@ func (t tickReader) afterNothing(b []byte) (int, error) {
 
 // goneAt is whether the terminal on fd is gone as far as a watch that cannot read can tell: poll reports a hang-up, or the
 // write of no bytes to probe is refused with EIO.
-func goneAt(fd, probe int) bool {
-	if hungUp(fd) {
-		return true
+func goneAt(fd, probe int) bool { return hungUp(fd) || writeRefused(fd, probe) }
+
+// writeRefused is whether the write of no bytes to probe is refused with EIO. The input, fd, as its own probe was opened to
+// wait, and Linux has any write wait behind a writer that a stopped terminal holds: it is written only where poll does
+// not say the write would wait.
+func writeRefused(fd, probe int) bool {
+	if probe == fd {
+		room := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLOUT}} //nolint:gosec // G115: a descriptor fits an int32
+		if k, err := unix.Poll(room, 0); err == nil && k == 0 {
+			return false
+		}
 	}
 	_, err := unix.Write(probe, nil)
 	return errors.Is(err, unix.EIO)
@@ -253,6 +261,8 @@ func watchGone(fd, probe int, stop <-chan struct{}) bool {
 }
 
 // putBack gives fd its terminal and mode back if it was made unreadable, and lets saved, its second descriptor, go.
+// Not done: where no second descriptor could be taken (a program at its descriptor limit) fd stays as unreadable left
+// it, no terminal. The one it was is gone, and nothing can be read from it.
 func putBack(fd, saved int, mode *unix.Termios, replaced bool) {
 	if saved < 0 {
 		return
@@ -268,21 +278,24 @@ func putBack(fd, saved int, mode *unix.Termios, replaced bool) {
 
 // unreadable makes fd one that cannot be read: a pipe's write end, over it, or where none can be made, closed. A read of
 // it fails, where one of a terminal that went returns nothing and a reader that takes nothing for no news waits on.
+// Closed, fd's number is free until putBack: a file opened meanwhile takes it, and putBack, where it holds a second
+// descriptor, puts the terminal over that file.
 func unreadable(fd int) {
-	var p [2]int
-	if unix.Pipe(p[:]) != nil {
+	r, w, err := os.Pipe() // close-on-exec, so a program started meanwhile gets neither end
+	if err != nil {
 		_ = unix.Close(fd) //nolint:errcheck // a read of a closed one fails too
 		return
 	}
-	redirect(p[1], fd)
-	_ = unix.Close(p[0]) //nolint:errcheck // nothing to do about a failed close
-	_ = unix.Close(p[1]) //nolint:errcheck // nothing to do about a failed close
+	redirect(int(w.Fd()), fd)
+	_ = r.Close() //nolint:errcheck // nothing to do about a failed close
+	_ = w.Close() //nolint:errcheck // nothing to do about a failed close
 }
 
 // writeProbe is the descriptor the write of no bytes goes to, and what closes it: the input's own terminal, opened by
 // name (ttyPath) for writing only and without waiting, so the write is refused with EIO once the terminal is gone and
 // never waits on a stopped one. /dev/tty may be another terminal, and a read-only one refuses with EBADF either way.
-// Where the name cannot be had or opened, the input is its own probe, told gone by poll's hang-up and a failed read.
+// Where the name cannot be had or opened (after su the node is another user's), the input is its own probe, told gone by
+// poll's hang-up, a failed read, and the write where it would not wait (writeRefused).
 func writeProbe(fd int) (int, func()) {
 	p, err := unix.Open(ttyPath(fd), unix.O_WRONLY|unix.O_NONBLOCK|unix.O_NOCTTY|unix.O_CLOEXEC, 0)
 	if err != nil {
@@ -291,7 +304,7 @@ func writeProbe(fd int) (int, func()) {
 	return p, func() { _ = unix.Close(p) } //nolint:errcheck // nothing to do about a failed close
 }
 
-// ttyPath is the name of the terminal on fd, from the device /dev and /dev/pts hold the same number of, or "".
+// ttyPath is the name of the terminal on fd, from the node /dev and /dev/pts hold for it (sameNode), or "".
 func ttyPath(fd int) string {
 	var st unix.Stat_t
 	if unix.Fstat(fd, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFCHR {
@@ -302,12 +315,18 @@ func ttyPath(fd int) string {
 		for _, e := range names {
 			var c unix.Stat_t
 			p := dir + "/" + e.Name()
-			if unix.Lstat(p, &c) == nil && c.Mode&unix.S_IFMT == unix.S_IFCHR && c.Rdev == st.Rdev {
+			if unix.Lstat(p, &c) == nil && sameNode(&c, &st) {
 				return p
 			}
 		}
 	}
 	return ""
+}
+
+// sameNode is whether c is a node of the device st was opened as, in the same file system: another devpts instance
+// numbers its terminals from 0 too, so the device number alone can name another terminal.
+func sameNode(c, st *unix.Stat_t) bool {
+	return c.Mode&unix.S_IFMT == unix.S_IFCHR && c.Rdev == st.Rdev && c.Dev == st.Dev
 }
 
 // terminalGone is whether in is a terminal that hung up before now: Linux refuses its mode with EIO, so isTerminal says no.

@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'uitest: a pseudo-terminal''s process group is signalled only when its id is above 1.'
-time: 2026-12-22T12:15:00Z
