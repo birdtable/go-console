@@ -16,10 +16,10 @@ go tool -modfile=tools/task.mod task pre-push
 Arm a clone once, and `pre-push` runs before every push:
 
 ```sh
-go run github.com/birdtable/hatch/cmd/hatch@v0.19.3 hook arm
+go run github.com/birdtable/hatch/cmd/hatch@v0.24.0 hook arm
 ```
 
-It installs the `hooks/` folder of `origin/main` into the git directory, with the [hatch](https://github.com/birdtable/hatch) that `origin/main` pins, and points `core.hooksPath` there, so no branch you check out changes what runs. A push never arms: once `origin/main` moves the hooks or the pin, the push is refused with the line that arms the clone again, and the `hooks` task does the same. A push that changes `hooks/`, `tools/hatch.mod` or `tools/hatch.sum` is refused unless `HATCH_ALLOW_HOOKS=1` is set: read that diff first. The private-names check reads the list whose path is in `GRAGAS_NAMES_FILE`.
+It installs the `hooks/` folder of `origin/main` into the git directory, with the [hatch](https://github.com/birdtable/hatch) that `origin/main` pins, and points `core.hooksPath` there, so no branch you check out changes what runs. A push never arms: once `origin/main` moves the hooks or the pin, the push is refused with the line that arms the clone again, and the `hooks` task does the same. A push may move the pin only up, to a release the public checksum database vouches for, and may change `hooks/` only to hatch's own shim; any other change to `hooks/`, `tools/hatch.mod`'s pin or `tools/hatch.sum` needs `HATCH_ALLOW_HOOKS=1`: read that diff first. The private-names check reads the list whose path is in `GRAGAS_NAMES_FILE`.
 
 A clone that points `core.hooksPath` at the tracked `hooks/` runs the hooks folder as the checked-out tree has it, so a branch can change what runs on your machine: arm it instead. A test keeps `hooks/` to `pre-push` alone, and holds it to hatch's shim byte for byte: the shim runs the hatch that `tools/hatch.mod` pins, so what a push checks changes by moving the pin.
 
