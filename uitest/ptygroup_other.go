@@ -5,11 +5,16 @@ package uitest
 import (
 	"fmt"
 	"os/exec"
+	"sync"
 	"syscall"
+	"time"
 )
 
 // group is the process group of a program at a pty: the program and what it starts, unless that leaves the group.
-type group struct{ id int } // id is 0 where the pty has no group of its own to end
+type group struct {
+	mu sync.Mutex // held over the kill, the reap and the forgetting of id
+	id int        // 0 where the pty has no group of its own to end, and once the program may have been reaped
+}
 
 // prepare sets cmd to start as the leader of a group of its own. A command already set to lead a session leads its
 // group too. One the caller set to join another group is left there, and Close ends the program alone.
@@ -42,15 +47,48 @@ func (g *group) adopt(cmd *exec.Cmd, pid int) error {
 	return nil
 }
 
-// kill ends every process of the group.
+// reap runs wait, which reaps the program. Once the program's pid is free the group's id may be another's, so the
+// group is ended when the exit is seen and before the reap, and its id is forgotten. Where the exit cannot be
+// watched, the id is forgotten first and what the program left in the group is left running.
+func (g *group) reap(wait func() error) error {
+	g.mu.Lock()
+	id := g.id
+	g.mu.Unlock()
+	if !signalable(id) {
+		return wait()
+	}
+	if err := awaitExit(id); err != nil {
+		g.mu.Lock()
+		g.id = 0
+		g.mu.Unlock()
+		return wait()
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.signal()
+	defer func() { g.id = 0 }()
+	return wait()
+}
+
+// kill ends every process of the group, and skips where reap holds the lock. reap holds it while it ends the group
+// itself, and for a moment to read the id or to forget it; a kill skipped on the read leaves the group to reap, which
+// sees the exit once end has killed the program. TryLock, so that Close keeps its time limit while wait runs.
 func (g *group) kill() {
+	if g.mu.TryLock() {
+		defer g.mu.Unlock()
+		g.signal()
+	}
+}
+
+// signal sends SIGKILL to the group. The caller holds mu.
+func (g *group) signal() {
 	if signalable(g.id) {
 		_ = syscall.Kill(-g.id, syscall.SIGKILL)
 	}
 }
 
-// gone says that no process is left in the group.
-func (g *group) gone() bool { return !signalable(g.id) || syscall.Kill(-g.id, 0) != nil }
+// settle does not wait for the group to empty: that would ask by its id after the reap.
+func (g *group) settle(<-chan time.Time) {}
 
-// release forgets the group: its number may be another's from now on.
-func (g *group) release() { g.id = 0 }
+// release has nothing to close: reap forgets the id.
+func (g *group) release() {}
