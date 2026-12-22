@@ -32,7 +32,7 @@ jobs:
       fuzztime: 3m
       vuln-goos: '["linux", "darwin", "windows"]'
       extra-checks: '[{"task":"help-pty", "systems":["ubuntu-latest", "windows-latest", "macos-latest"]}, {"task":"ui-race-1", "systems":["windows-latest"]}, {"task":"ui-race-2", "systems":["windows-latest"]}, {"task":"ui-race-3", "systems":["windows-latest"]}, {"task":"ui-race-4", "systems":["windows-latest"]}, {"task":"ui-race-5", "systems":["windows-latest"]}, {"task":"ui-race-6", "systems":["windows-latest"]}, {"task":"ui-race-7", "systems":["windows-latest"]}, {"task":"ui-race-8", "systems":["windows-latest"]}, {"task":"ui-race-9", "systems":["windows-latest"]}, {"task":"ui-race-10", "systems":["windows-latest"]}]'
-  verdict:
+  nightly-verdict:
     if: always()
     needs: nightly
     runs-on: ubuntu-latest
