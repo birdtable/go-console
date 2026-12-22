@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'ui: a question at a terminal whose name is another devpts instance''s no longer takes that terminal for its own, and a password at a stopped terminal that cannot be opened by name (after su) no longer waits for the output to run.'
+time: 2026-12-22T13:30:00Z
