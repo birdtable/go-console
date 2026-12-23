@@ -164,3 +164,51 @@ func TestAPOSIXShellIsMSYSOnWindowsAndPOSIXOffIt(t *testing.T) {
 		}
 	}
 }
+
+// The names are go-shell's: each name here is one that only shell.ProgramDialect knows as a shell, or one it reads
+// by what follows the last separator.
+//
+// What it costs when this fails: go-console keeps a second table of shells again, and rbash or a shell under a
+// decorated name gets a line quoted for what lies behind it.
+func TestDialectOfChainNamesAreGoShells(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name           string
+		chain          []string
+		windows, unix  shell.Dialect
+		winErr, nixErr bool
+	}{
+		{"rbash", []string{"rbash", "fish"}, shell.MSYS, shell.POSIX, false, false},
+		{"a long s", []string{"ba\u017fh", "fish"}, shell.MSYS, shell.POSIX, false, false},
+		{"a trailing dot", []string{"bash.", "fish"}, shell.MSYS, shell.POSIX, false, false},
+		{"a trailing space", []string{"bash.exe ", "fish"}, shell.MSYS, shell.POSIX, false, false},
+		{"after a colon", []string{"x:fish", "bash"}, 0, 0, true, true},
+		{"after a slash", []string{"x/bash", "fish"}, shell.MSYS, shell.POSIX, false, false},
+		{"busybox before a separator is no shell", []string{"busybox: x", "fish"}, 0, 0, true, true},
+	} {
+		for _, s := range []struct {
+			windows bool
+			want    shell.Dialect
+			err     bool
+		}{{true, c.windows, c.winErr}, {false, c.unix, c.nixErr}} {
+			got, err := dialectOfChainOr(c.chain, 0, s.windows)
+			if got != s.want || (err != nil) != s.err || (s.err && !errors.Is(err, ErrNoDialect)) {
+				t.Errorf("%s, windows %v: %d, %v, want %d, error %v", c.name, s.windows, got, err, s.want, s.err)
+			}
+		}
+	}
+	// In the program's own group rbash is passed over, as a wrapper script's interpreter is.
+	if got, err := dialectOfGroups([]string{"rbash", "fish"}, []bool{true, false}); got != 0 || !errors.Is(err, ErrNoDialect) {
+		t.Errorf("rbash in the own group: %d, %v, want 0 and ErrNoDialect", got, err)
+	}
+}
+
+// A process is named by whoever started it, and the error is printed: the image is quoted, so no escape in a name
+// reaches the terminal. The error is go-console's alone.
+func TestDialectErrorQuotesTheImage(t *testing.T) {
+	t.Parallel()
+	_, err := dialectOfChain([]string{"\x1b]0;owned\a:fish"})
+	if !errors.Is(err, ErrNoDialect) || errors.Is(err, shell.ErrNoDialect) || strings.ContainsAny(err.Error(), "\x1b\a") {
+		t.Errorf("%q: want ui.ErrNoDialect alone, and no raw control byte", err)
+	}
+}
