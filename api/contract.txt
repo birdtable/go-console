@@ -12,11 +12,13 @@ ui	TestAPickThatFitsHasNoCount	all	A Session.Pick whose choices all fit shows no
 ui	TestAQuestionInAHeldRunEchoesItsAnswer	linux,darwin	A question asked inside Session.HoldTerminal shows what is typed to answer it, and the hold is taken again after it: what is typed next is not shown.
 ui	TestASecondSignalNeitherEndsTheProcessNorChangesTheCause	linux,darwin	A second signal, while the command the first one stopped still runs, does not end the process and does not change what Stopped answers.
 ui	TestASecretFlagTypedWithItsValueInTheSameWordOrRepeatedIsNeverInTheLine	all	A flag marked Secret and typed as --name=value, or given more than once, is a placeholder in the apply line, once for each value, and the words the offer runs keep every value typed.
+ui	TestASignalEndsAPlainLineQuestion	linux,darwin	SIGINT and SIGTERM under Execute, and the end of a caller's context under WithoutSignals, end a plain confirm, select or text at a terminal: not answered, declined, and the terminal's mode as before.
 ui	TestAddFlagsGivesATreeTheSharedFlagsBeforeExecute	all	After Session.AddFlags, once or twice, a parse of the tree before Execute sets the session, and Execute on that tree runs with no refusal and one flag of each name.
 ui	TestAnAnsweredPickShowsItsTitleOnce	linux,darwin	An answered Session.Pick leaves its question on the screen once.
 ui	TestAnErrorHandlerThatHandlesGivesTheCodeAndNoEnding	all	A WithErrorHandler that answers handled gives Main its exit code, held to 0..255, and ui paints no ending.
 ui	TestContrastRatioRows	all	ContrastRatio answers the WCAG ratio of two colours, from 1 for a colour against itself to 21 for black on white.
 ui	TestCtrlBreakCancelsMainsContextAndEndsOnTheFailedEnding	windows	Ctrl+Break cancels the context Main gives its commands, and a command that returns it ends the run on the failed ending.
+ui	TestEndOfInputIsNoAnswerToAPlainConfirm	linux,darwin	An end of input with no line typed at a plain confirm at a terminal is no answer, so its default is not taken.
 ui	TestExecuteRefusesASharedNameOnPflagsGlobalSet	all	Execute refuses a flag of a shared name defined on pflag's global set, with AddFlags and without, keeps a global flag of another name, and runs a second time on the same tree with the same session.
 ui	TestExecuteStillRefusesAFlagThatIsNotTheSessionsOwn	all	Execute refuses a flag of a shared name that is the program's own, defined before AddFlags or after, on the root or below, and one that another session's AddFlags gave.
 ui	TestHelpWithTheKitsFlagsIsTheHelpWithTheProgramsOwn	all	Help of a program that names the shared flags is byte for byte the help of the same program registering those flags itself, with [--flags] only on a command that has a flag of its own.

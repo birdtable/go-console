@@ -18,17 +18,18 @@ import (
 func TestASignalEndsAPlainLineQuestion(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name, field string
-		sig         syscall.Signal
+		name, prog, field string
+		sig               syscall.Signal
 	}{
-		{"confirm SIGINT", "confirm", syscall.SIGINT},
-		{"confirm SIGTERM", "confirm", syscall.SIGTERM}, //nolint:forbidigo // the signal under test
-		{"select SIGINT", "select", syscall.SIGINT},
-		{"text SIGINT", "input", syscall.SIGINT},
+		{"confirm SIGINT", "plain", "confirm", syscall.SIGINT},
+		{"confirm SIGTERM", "plain", "confirm", syscall.SIGTERM}, //nolint:forbidigo // the signal under test
+		{"select SIGINT", "plain", "select", syscall.SIGINT},
+		{"text SIGINT", "plain", "input", syscall.SIGINT},
+		{"a caller's context", "cancelled", "confirm", syscall.SIGTERM}, //nolint:forbidigo // WithoutSignals: the caller takes it and ends its context
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			plainQuestion(t, tc.field, 6, func(_ *uitest.Pty, cmd *exec.Cmd) error {
+			plainQuestion(t, tc.prog, tc.field, 6, func(_ *uitest.Pty, cmd *exec.Cmd) error {
 				return cmd.Process.Signal(tc.sig)
 			})
 		})
@@ -38,19 +39,19 @@ func TestASignalEndsAPlainLineQuestion(t *testing.T) {
 // Ctrl-D at a plain confirm whose default is yes is no answer: a default nobody chose.
 func TestEndOfInputIsNoAnswerToAPlainConfirm(t *testing.T) {
 	t.Parallel()
-	plainQuestion(t, "yes", 6, func(p *uitest.Pty, _ *exec.Cmd) error { return p.Send("\x04") })
+	plainQuestion(t, "plain", "yes", 6, func(p *uitest.Pty, _ *exec.Cmd) error { return p.Send("\x04") })
 }
 
 // plainQuestion runs the test program's question of field asked plainly, does end to it once it is up, and holds
 // the run to code, with no answer read and the mode as before.
-func plainQuestion(t *testing.T, field string, code int, end func(*uitest.Pty, *exec.Cmd) error) {
+func plainQuestion(t *testing.T, prog, field string, code int, end func(*uitest.Pty, *exec.Cmd) error) {
 	t.Helper()
 	exe, err := ptyProgram()
 	if err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.CommandContext(t.Context(), exe)
-	cmd.Env = []string{"TERM=xterm-256color", "LANG=C.UTF-8", "ACCESSIBLE=1", "PTYPROG=plain", "PTYPROG_FIELD=" + field, "PTYPROG_RUN=1"}
+	cmd.Env = []string{"TERM=xterm-256color", "LANG=C.UTF-8", "ACCESSIBLE=1", "PTYPROG=" + prog, "PTYPROG_FIELD=" + field, "PTYPROG_RUN=1"}
 	p, err := uitest.StartPty(t.Context(), cmd, 60, 50, false)
 	if err != nil {
 		t.Fatal(err)
