@@ -55,7 +55,7 @@ func TestThePushTierIsTheLeakTierAlone(t *testing.T) {
 	want := []string{
 		"- cmd: go tool -modfile=tools/hatch.mod hatch leak --names-list-env GRAGAS_NAMES_FILE",
 		"timeout: 5m",
-		"- cmd: go tool -modfile=tools/hatch.mod hatch fmt",
+		`- cmd: l=$(gofmt -l .) && { [ -z "$l" ] || { echo "gofmt would change:"; echo "$l"; exit 1; }; }`,
 		"timeout: 1m",
 	}
 	_, cmds, _ := strings.Cut(block(read(t, "Taskfile.yml"), "  pre-push:"), "    cmds:\n")

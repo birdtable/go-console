@@ -157,7 +157,8 @@ tasks:
     cmds:
       - cmd: go tool -modfile=tools/hatch.mod hatch leak --names-list-env GRAGAS_NAMES_FILE
         timeout: 5m
-      - cmd: go tool -modfile=tools/hatch.mod hatch fmt
+      # The list is assigned first, so gofmt's own exit 2, on a file it cannot parse, is red too.
+      - cmd: l=$(gofmt -l .) && { [ -z "$l" ] || { echo "gofmt would change:"; echo "$l"; exit 1; }; }
         timeout: 1m
 
   release:
