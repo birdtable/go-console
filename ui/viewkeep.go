@@ -27,10 +27,15 @@ func (s *Session) runKept(f *huh.Form) (result error) {
 				result = gone // huh takes the end of the input for the answer it has
 			}
 		}()
-		if err := f.WithInput(dropReplies(in)).Run(); err != nil {
-			return fmt.Errorf("%w", err) // the same text and the same errors.Is as huh's
+		if d, ok := in.(fder); ok && isTerminal(in) {
+			p := s.plainInput(in, d.Fd())
+			err := runForm(f.WithInput(p))
+			if p.cut {
+				return huh.ErrUserAborted
+			}
+			return err
 		}
-		return nil
+		return runForm(f.WithInput(dropReplies(in)))
 	}
 	// tea.Quit renders once more on a cancel, tea.Interrupt does not.
 	f.SubmitCmd, f.CancelCmd = tea.Quit, tea.Quit
@@ -48,6 +53,14 @@ func (s *Session) runKept(f *huh.Form) (result error) {
 		return huh.ErrUserAborted
 	}
 	return err
+}
+
+// runForm is f.Run, with the same text and the same errors.Is as huh's.
+func runForm(f *huh.Form) error {
+	if err := f.Run(); err != nil {
+		return fmt.Errorf("%w", err)
+	}
+	return nil
 }
 
 // keptModel is the program's model: a pointer, so what it remembers outlives each Update.

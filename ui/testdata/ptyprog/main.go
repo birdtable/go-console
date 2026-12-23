@@ -70,7 +70,7 @@ func main() {
 		root.Flags().String("folder", "", "the folder to work in, when it is not the one the run starts in")
 		root.Run = func(c *cobra.Command, _ []string) {
 			runPicked(run)
-			if len(taken) > 0 {
+			if len(taken) > 0 || os.Getenv("PTYPROG") == "plain" {
 				askSignalled(run)
 				if sig, ok := ui.Stopped(c.Context()); ok {
 					fmt.Println("STOPPED", sig)

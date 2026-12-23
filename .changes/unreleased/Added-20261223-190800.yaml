@@ -1,3 +1,3 @@
 kind: Added
-body: 'ui.WithoutSignals: an Option that leaves os.Interrupt and SIGTERM to the caller. Execute, and the prompts and views it runs, do not listen for them; the end of the caller''s context ends the prompt or view that is up, and puts the terminal back. A plain question (--accessible, --plain, TERM=dumb) is not ended by it.'
+body: 'ui.WithoutSignals: an Option that leaves os.Interrupt and SIGTERM to the caller. Execute, and the prompts and views it runs, do not listen for them; the end of the caller''s context ends the prompt or view that is up, and puts the terminal back. Of the plain questions (--accessible, --plain, TERM=dumb) it ends a confirm, select or text on Linux, macOS and the BSDs, and no password.'
 time: 2026-12-23T19:08:00Z

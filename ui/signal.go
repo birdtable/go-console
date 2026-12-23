@@ -43,8 +43,9 @@ func Stopped(ctx context.Context) (os.Signal, bool) {
 // The end of the commands' context ends the prompt or the view that is up, and the terminal is put back: a prompt
 // answers huh.ErrUserAborted, which Ask turns into the declined ending, a Follow ends with ErrInterrupted, and
 // RunLive and Page with bubbletea's ErrInterrupted. A plain question (--accessible, --plain, TERM=dumb) is a
-// line read and starts no program: an ended context does not end it, and it stays up until a line, or the end of
-// the input, which answers it with its default.
+// line read and starts no program. On Linux, macOS and the BSDs, a confirm, a select or a text asked plainly at a
+// terminal ends the same way. A password, Secret, and any plain question on Windows are not ended: they stay up
+// until a line, or the end of the input.
 //
 // Ctrl-C typed at a prompt is a key and no signal, and works as without this Option. Main's menu and its offer to
 // apply run outside Execute, and handle signals as they do without it.
@@ -57,15 +58,18 @@ func runContext(parent context.Context, run *Session, noSignals bool) (context.C
 	if !noSignals {
 		outer := run.unsignalled.Swap(nil)
 		ctx, stop := notifySignals(parent)
+		before := run.asking.Swap(&ctx)
 		return ctx, func() {
 			stop()
+			run.asking.Store(before)
 			run.unsignalled.Store(outer)
 		}
 	}
 	ctx, cancel := context.WithCancel(parent)
-	outer := run.unsignalled.Swap(&ctx)
+	outer, before := run.unsignalled.Swap(&ctx), run.asking.Swap(&ctx)
 	return ctx, func() {
 		cancel()
+		run.asking.Store(before)
 		run.unsignalled.Store(outer)
 	}
 }
