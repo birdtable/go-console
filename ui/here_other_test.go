@@ -26,7 +26,7 @@ func hereRun(t *testing.T, name string, args ...string) (stdout, stderr string, 
 func hereRefused(t *testing.T, name, shellName string, argv ...string) {
 	t.Helper()
 	out, errOut, err := hereRun(t, argv[0], argv[1:]...)
-	if err == nil || out != "" || !strings.Contains(errOut, shellName+" has no dialect") {
+	if err == nil || out != "" || !strings.Contains(errOut, strconv.Quote(shellName)+" has no dialect") {
 		t.Errorf("%s: HereDialect printed %q, %v (stderr %q), want an error naming %s and no output", name, out, err, errOut, shellName)
 	}
 }
