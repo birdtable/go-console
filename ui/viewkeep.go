@@ -43,7 +43,8 @@ func (s *Session) runKept(f *huh.Form) (result error) {
 		opts = append(opts, tea.WithInput(s.in))
 	}
 	_, err := tea.NewProgram(&keptModel{form: f}, opts...).Run()
-	if errors.Is(err, tea.ErrInterrupted) || (err == nil && f.State == huh.StateAborted) {
+	// Only a submitted form was answered: SIGTERM quits the program with no error and the form as it stood.
+	if errors.Is(err, tea.ErrInterrupted) || (err == nil && f.State != huh.StateCompleted) {
 		return huh.ErrUserAborted
 	}
 	return err

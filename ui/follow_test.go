@@ -288,6 +288,19 @@ func TestRunOnATerminal(t *testing.T) { //nolint:paralleltest // serial: it capt
 		t.Errorf("Stop: Run = %v, left %q", err, left)
 	}
 
+	// A quit that no Stop asked for, as SIGTERM sends one, is an interrupt and not the stream's end.
+	f = New(WithMessages(houseMessages()), richTerminal()).NewFollow()
+	f.Line("cut")
+	_, left, err = runOnATestTerminal(t, f, func(io.Writer) {
+		f.mu.Lock()
+		p := f.prog
+		f.mu.Unlock()
+		p.Quit()
+	})
+	if !errors.Is(err, ErrInterrupted) || left != "cut\n" {
+		t.Errorf("a quit with no Stop: Run = %v, left %q", err, left)
+	}
+
 	// Stop before Run: Run returns at once, with the lines left.
 	f = New(WithMessages(houseMessages()), richTerminal()).NewFollow()
 	f.Line("early")
