@@ -64,7 +64,7 @@ func TestAPasswordAtATerminalThatWentEndsWithAnError(t *testing.T) { //nolint:pa
 			}
 			t.Cleanup(func() { _ = pty.Close() })
 			var asked atomic.Int32
-			shownOn := queries{pty.Slave().(*os.File), &asked}
+			shownOn := queries{pty.Slave(), &asked}
 			s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(shownOn), Err(shownOn))
 			s.in = pty.Slave()
 			var mu sync.Mutex
@@ -149,7 +149,7 @@ func TestAPasswordAtATerminalThatWentBeforeTheCallEndsWithAnError(t *testing.T) 
 			}
 			t.Cleanup(func() { _ = pty.Close() })
 			var asked atomic.Int32
-			shownOn := queries{pty.Slave().(*os.File), &asked}
+			shownOn := queries{pty.Slave(), &asked}
 			s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(shownOn), Err(shownOn))
 			s.in = pty.Slave()
 			_ = pty.Master().Close() // the terminal went before the question
