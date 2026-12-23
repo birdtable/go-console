@@ -195,7 +195,11 @@ func TestWithoutSignalsASignalLeavesTheContextAlive(t *testing.T) { //nolint:par
 		var after error
 		code, _, _ := mainRun(t, oneCommand(func(_ *Session, c *cobra.Command) error {
 			_ = syscall.Kill(os.Getpid(), sig)
-			<-own // no clock: a signal that never arrives is the test's deadline
+			<-own    // no clock: a signal that never arrives is the test's deadline
+			select { // a listener of ui's own cancels beside ours, not before it: it is given a second to
+			case <-c.Context().Done():
+			case <-time.After(time.Second):
+			}
 			after = c.Context().Err()
 			return nil
 		}), WithoutSignals())

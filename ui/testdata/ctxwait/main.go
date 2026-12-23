@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"time"
 
 	"github.com/birdtable/go-run/exit"
 	"github.com/spf13/cobra"
@@ -54,6 +55,10 @@ func main() {
 			fmt.Println("READY")
 			if own {
 				<-heard
+				select { // a listener of ui's own cancels beside this one, not before it: it is given a second to
+				case <-c.Context().Done():
+				case <-time.After(time.Second):
+				}
 				fmt.Println("HEARD", c.Context().Err())
 				return nil
 			}
