@@ -5,7 +5,6 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -62,13 +61,21 @@ func main() {
 	if os.Getenv("PTYPROG") == "signalled" {
 		opts = append(opts, ui.WithMenu(signalledMenu))
 	}
+	ctx, taken := takenSignals()
+	opts = append(opts, taken...)
 	before := sttyState()
-	code := ui.Main(context.Background(), func(run *ui.Session) *cobra.Command {
+	code := ui.Main(ctx, func(run *ui.Session) *cobra.Command {
 		root := &cobra.Command{Use: "tool", Short: "does a thing for the folder it is run in, and says what it changed"}
 		root.Flags().Bool("loud", false, "make noise about every file the run reads or writes, one line each")
 		root.Flags().String("folder", "", "the folder to work in, when it is not the one the run starts in")
 		root.Run = func(c *cobra.Command, _ []string) {
 			runPicked(run)
+			if len(taken) > 0 {
+				askSignalled(run)
+				if sig, ok := ui.Stopped(c.Context()); ok {
+					fmt.Println("STOPPED", sig)
+				}
+			}
 			loud, _ := c.Flags().GetBool("loud")
 			fmt.Printf("ran loud=%v\n", loud)
 		}

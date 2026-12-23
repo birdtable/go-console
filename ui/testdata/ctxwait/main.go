@@ -40,10 +40,23 @@ func main() {
 		Roles: map[string]ui.EndRole{"done": ui.EndGood, "busy": ui.EndAttn, "declined": ui.EndAttn, "failed": ui.EndBad, "usage": ui.EndBad},
 	}
 	opts := []ui.Option{ui.WithSession(ui.Endings(table, kinds), ui.WithMessages(english.Messages()))}
+	// Given the word own, it takes os.Interrupt itself (ui.WithoutSignals), prints "HEARD <context's error>" when
+	// one has come, and returns.
+	own := len(os.Args) == 2 && os.Args[1] == "own"
+	heard := make(chan os.Signal, 1)
+	if own {
+		signal.Notify(heard, os.Interrupt)
+		opts = append(opts, ui.WithoutSignals())
+	}
 	os.Exit(ui.Main(context.Background(), func(*ui.Session) *cobra.Command {
 		root := &cobra.Command{Use: "ctxwait", Short: "waits on its context so a test can cancel it", Args: cobra.ArbitraryArgs, SilenceUsage: true, SilenceErrors: true}
 		root.RunE = func(c *cobra.Command, args []string) error {
 			fmt.Println("READY")
+			if own {
+				<-heard
+				fmt.Println("HEARD", c.Context().Err())
+				return nil
+			}
 			<-c.Context().Done()
 			fmt.Println("CANCELLED")
 			again := len(args) == 1 && args[0] == "again"

@@ -12,7 +12,8 @@ import (
 )
 
 // A SignalError is the cause Execute cancels its commands' context with when a signal it listens for stops the run: context.Cause(ctx) is one, errors.As and errors.AsType find it, and Signal is the signal that came. It unwraps to
-// context.Canceled, so errors.Is(err, context.Canceled) holds for it as it does for a run that returned.
+// context.Canceled, so errors.Is(err, context.Canceled) holds for it as it does for a run that returned. Under
+// WithoutSignals the caller, who listens, may cancel its own context with one as the cause.
 type SignalError struct{ Signal os.Signal }
 
 func (e *SignalError) Error() string { return fmt.Sprintf("%v signal received", e.Signal) }
@@ -22,12 +23,51 @@ func (e *SignalError) Unwrap() error { return context.Canceled }
 
 // Stopped says whether a signal Execute listens for has cancelled ctx, the context of a command Execute runs or one
 // made from it, and which signal. It is false while the run goes on, and false when ctx ended another way: the run
-// returned, the caller cancelled the context it gave Execute, or a deadline passed.
+// returned, the caller cancelled the context it gave Execute, or a deadline passed. A caller that cancels it with
+// &SignalError{Signal: sig} as the cause (WithoutSignals) is answered as ui's own listener is: sig, and true.
 func Stopped(ctx context.Context) (os.Signal, bool) {
 	if e, ok := errors.AsType[*SignalError](context.Cause(ctx)); ok {
 		return e.Signal, true
 	}
 	return nil, false
+}
+
+// WithoutSignals leaves os.Interrupt and SIGTERM to the caller: Execute does not listen for them, and neither
+// does a prompt or a view it runs. The commands' context ends when the caller's does, or when the run returns.
+//
+// The caller takes the signals on. If nobody listens, Go's default stands: the signal ends the process at once,
+// with no ending, no --json document and no WithFinish, and at a prompt or a view it can leave the terminal in
+// raw mode. A caller that wants Stopped to name the signal cancels its context with &SignalError{Signal: sig} as
+// the cause (context.WithCancelCause).
+//
+// The end of the commands' context ends the prompt or the view that is up, and the terminal is put back: a prompt
+// answers huh.ErrUserAborted, which Ask turns into the declined ending, a Follow ends with ErrInterrupted, and
+// RunLive and Page with bubbletea's ErrInterrupted. A plain question (--accessible, --plain, TERM=dumb) is a
+// line read and starts no program: an ended context does not end it, and it stays up until a line, or the end of
+// the input, which answers it with its default.
+//
+// Ctrl-C typed at a prompt is a key and no signal, and works as without this Option. Main's menu and its offer to
+// apply run outside Execute, and handle signals as they do without it.
+func WithoutSignals() Option { return func(s *settings) { s.noSignals = true } }
+
+// runContext is the context the tree runs under, and what ends it: notifySignals', or, with WithoutSignals, the
+// caller's own, which run's programs are given while it stands (teaBase). An Execute inside another sets its own
+// and puts back the outer one's.
+func runContext(parent context.Context, run *Session, noSignals bool) (context.Context, func()) {
+	if !noSignals {
+		outer := run.unsignalled.Swap(nil)
+		ctx, stop := notifySignals(parent)
+		return ctx, func() {
+			stop()
+			run.unsignalled.Store(outer)
+		}
+	}
+	ctx, cancel := context.WithCancel(parent)
+	outer := run.unsignalled.Swap(&ctx)
+	return ctx, func() {
+		cancel()
+		run.unsignalled.Store(outer)
+	}
 }
 
 // notifySignals is the context the tree runs under: os.Interrupt or SIGTERM cancels it with a SignalError, once.

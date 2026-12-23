@@ -96,7 +96,7 @@ type LiveTyping struct {
 // test with no terminal does; with none it runs on the terminal.
 func (s *Session) RunLive(l Live, opts ...tea.ProgramOption) (string, error) {
 	m := newLiveModel(s, l)
-	end, err := tea.NewProgram(m, append(s.teaStreams(), opts...)...).Run()
+	end, err := s.runProgram(tea.NewProgram(m, append(s.teaStreams(), opts...)...))
 	if err != nil {
 		return m.body, err
 	}

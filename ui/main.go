@@ -19,7 +19,7 @@ func WithSession(opts ...SessionOption) Option {
 // returns the exit code the run ended on: the ending's code, or 1 for an error that
 // ended on none. Ctrl+C and SIGTERM cancel ctx, so a command that stops with it ends
 // the run on the failed ending. Either signal does it on every system, so a test may deliver either (Execute).
-// Stopped tells a command that a signal ended its context, and which.
+// Stopped tells a command that a signal ended its context, and which. WithoutSignals leaves both to the caller.
 // A program with a Terminal of its own, read from its settings, hands it in with WithSession(On(t)), which wins over
 // the one Main reads. WithFinish is called last with the code Main returns.
 func Main(ctx context.Context, newRoot func(*Session) *cobra.Command, b Brand, opts ...Option) int {
