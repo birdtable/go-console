@@ -30,7 +30,7 @@ func (s *Session) runKept(f *huh.Form) (result error) {
 		if d, ok := in.(fder); ok && isTerminal(in) {
 			p := s.plainInput(in, d.Fd())
 			err := runForm(f.WithInput(p))
-			if p.cut {
+			if p.cut || p.eof {
 				return huh.ErrUserAborted
 			}
 			return err

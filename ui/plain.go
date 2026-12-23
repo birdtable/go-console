@@ -1,10 +1,11 @@
 package ui
 
-// A plain line question at a terminal: its read ends with the run's context. Input that is no terminal is read as
-// it is.
+// A plain line question at a terminal: its read ends with the run's context, and an end of input with no line typed
+// is no answer. Input that is no terminal is read as it is.
 
 import (
 	"context"
+	"errors"
 	"io"
 )
 
@@ -16,6 +17,8 @@ type plainInput struct {
 	lines io.Reader
 	fd    uintptr
 	cut   bool // the context ended before a line could be read
+	open  bool // what was read last has no line end
+	eof   bool // the input ended with no line typed
 }
 
 func (s *Session) plainInput(in io.Reader, fd uintptr) *plainInput {
@@ -29,8 +32,13 @@ func (s *Session) plainInput(in io.Reader, fd uintptr) *plainInput {
 
 func (p *plainInput) Read(b []byte) (int, error) {
 	n, err := p.lines.Read(b)
-	if p.cut {
+	switch {
+	case p.cut:
 		return 0, io.EOF
+	case n > 0:
+		p.open = b[n-1] != '\n'
+	case errors.Is(err, io.EOF):
+		p.eof, p.open = p.eof || !p.open, false
 	}
 	return n, err //nolint:wrapcheck // io.Reader's callers compare io.EOF by ==
 }

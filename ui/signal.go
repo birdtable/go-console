@@ -45,7 +45,8 @@ func Stopped(ctx context.Context) (os.Signal, bool) {
 // RunLive and Page with bubbletea's ErrInterrupted. A plain question (--accessible, --plain, TERM=dumb) is a
 // line read and starts no program. On Linux, macOS and the BSDs, a confirm, a select or a text asked plainly at a
 // terminal ends the same way. A password, Secret, and any plain question on Windows are not ended: they stay up
-// until a line, or the end of the input.
+// until a line, or the end of the input. At a terminal, an end of input with no line typed answers a confirm, select
+// or text huh.ErrUserAborted on every system.
 //
 // Ctrl-C typed at a prompt is a key and no signal, and works as without this Option. Main's menu and its offer to
 // apply run outside Execute, and handle signals as they do without it.

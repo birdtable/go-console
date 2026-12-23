@@ -31,6 +31,9 @@ func askSignalled(run *ui.Session) int {
 		field  huh.Field
 	)
 	switch os.Getenv("PTYPROG_FIELD") {
+	case "yes":
+		yes = true
+		field = huh.NewConfirm().Title("Which way?").Value(&yes)
 	case "confirm":
 		field = huh.NewConfirm().Title("Which way?").Value(&yes)
 	case "select":

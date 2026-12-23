@@ -35,6 +35,12 @@ func TestASignalEndsAPlainLineQuestion(t *testing.T) {
 	}
 }
 
+// Ctrl-D at a plain confirm whose default is yes is no answer: a default nobody chose.
+func TestEndOfInputIsNoAnswerToAPlainConfirm(t *testing.T) {
+	t.Parallel()
+	plainQuestion(t, "yes", 6, func(p *uitest.Pty, _ *exec.Cmd) error { return p.Send("\x04") })
+}
+
 // plainQuestion runs the test program's question of field asked plainly, does end to it once it is up, and holds
 // the run to code, with no answer read and the mode as before.
 func plainQuestion(t *testing.T, field string, code int, end func(*uitest.Pty, *exec.Cmd) error) {
