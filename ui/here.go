@@ -32,8 +32,8 @@ var ErrNoDialect = errors.New("no dialect")
 //
 // Shells are matched by the name of the process, and a wrapper script that runs the program without exec is named
 // for its interpreter, sh or bash (on Linux one started by its #! line is named for the script file, which no rule
-// knows). So off Windows an ancestor in the program's own process group whose name answers POSIX (bash, sh, zsh,
-// dash, ash, ksh, ksh93, mksh, busybox*) is passed over, and the answer is what lies behind it: a wrapper started
+// knows). So off Windows an ancestor in the program's own process group whose name answers POSIX
+// (shell.ProgramDialect) is passed over, and the answer is what lies behind it: a wrapper started
 // from an interactive shell shares the program's group, and that shell does not. A name that answers PowerShell or
 // ErrNoDialect decides wherever it sits. The group is field 5 of stat on Linux and Eproc.Pgid on macOS, read with
 // the name, and one that cannot be read is never the program's own; Windows has no process group and passes nothing
