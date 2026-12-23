@@ -32,6 +32,15 @@ func askSignalled(run *ui.Session) int {
 		field  huh.Field
 	)
 	switch os.Getenv("PTYPROG_FIELD") {
+	case "secret":
+		return askSecret(run)
+	case "twice": // an ended Secret, and then one that reads its own line
+		if code := askSecret(run); code != 6 {
+			return 1
+		}
+		return askSecret(run)
+	case "password":
+		field = huh.NewInput().Title("Which way?").EchoMode(huh.EchoModePassword).Value(&typed)
 	case "yes":
 		yes = true
 		field = huh.NewConfirm().Title("Which way?").Value(&yes)
@@ -98,6 +107,21 @@ func askForm(run *ui.Session, name string) int {
 		return e.Code()
 	}
 	fmt.Printf("\nANSWERED yes=%v picked=%q typed=%q many=%q\n", yes, picked, typed, many)
+	return 0
+}
+
+// askSecret is a Session.Secret: 6, the declined ending's code, when it was backed out of.
+func askSecret(run *ui.Session) int {
+	typed, err := run.Secret("Which way?", 100)
+	switch {
+	case errors.Is(err, huh.ErrUserAborted):
+		fmt.Println("ABORTED")
+		return 6
+	case err != nil:
+		fmt.Println(err)
+		return 1
+	}
+	fmt.Printf("\nANSWERED typed=%q\n", typed)
 	return 0
 }
 

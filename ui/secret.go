@@ -12,25 +12,40 @@ import (
 	"io"
 	"strings"
 
+	"charm.land/huh/v2"
 	"github.com/charmbracelet/x/term"
 )
 
 // Secret is one line of the session's input (In) that is never shown, at most
 // most bytes, with the space around it cut. When the input is a terminal,
 // prompt is put on the session's error stream and the line is typed with the echo off.
-// Nothing typed is kept anywhere but the answer.
+// Nothing typed is kept anywhere but the answer. At a terminal, an end of input with no line typed, and under
+// Execute the end of the run's context, answer huh.ErrUserAborted (an end of input on Linux, macOS and the BSDs).
 func (s *Session) Secret(prompt string, most int) (string, error) {
 	in := s.inR()
 	if terminalGone(in) {
 		return "", errTerminalGone
 	}
 	if f, ok := in.(fder); ok && isTerminal(in) {
+		if s.leftBehind() {
+			return "", huh.ErrUserAborted
+		}
 		line, end := s.lineInput() // a reply in flight is not part of the line, as it is not part of a password
 		if l, ok := line.(fder); ok {
 			f = l
 		}
 		fmt.Fprint(s.errW(), prompt)
-		b, err := term.ReadPassword(f.Fd())
+		var b []byte
+		p := s.plainInput(line, f.Fd())
+		err := s.askPlain(p, func() (err error) {
+			v, err := term.ReadPassword(p.Fd())
+			if p.done() {
+				clear(v) // typed for a question that has ended
+			} else {
+				b = v
+			}
+			return err //nolint:wrapcheck // compared and wrapped below
+		})
 		fmt.Fprintln(s.errW())
 		if gone := end(); gone != nil {
 			clear(b)

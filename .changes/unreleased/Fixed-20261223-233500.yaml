@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'ui: SIGINT or SIGTERM under Execute, and the end of a caller''s context under ui.WithoutSignals, now end a plain password field and Secret too, and on Windows every plain question, answered as backed out of (huh.ErrUserAborted). On Windows the read cannot be ended: it takes the next line, which is dropped, and until then a further plain question is backed out of. On Linux, macOS and the BSDs, an end of input with no line typed answers a password field and Secret the same way. Typed text with no line end, ended by a second Ctrl-D, is dropped and answers huh.ErrUserAborted at a plain question.'
+time: 2026-12-23T23:35:00Z

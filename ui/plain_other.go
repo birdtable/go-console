@@ -2,7 +2,16 @@
 
 package ui
 
-import "context"
+import (
+	"context"
+	"io"
+	"sync/atomic"
+)
 
-// waitReadable cannot wait for a line here: the read blocks, and is not ended.
-func waitReadable(context.Context, uintptr) bool { return true }
+// waitReadable cannot wait for a line here: the read blocks, and cannot be ended.
+func waitReadable(context.Context, uintptr) (ready, endable bool) { return true, false }
+
+// passwordPty has no pty here.
+func passwordPty(io.Reader, io.Writer, *atomic.Bool) (fd uintptr, stop func(), end func() error, ok bool) {
+	return 0, nil, nil, false
+}

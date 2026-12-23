@@ -21,6 +21,9 @@ func (s *Session) runKept(f *huh.Form) (result error) {
 		if terminalGone(s.inR()) {
 			return errTerminalGone
 		}
+		if s.leftBehind() {
+			return huh.ErrUserAborted
+		}
 		in, end := s.lineInput() // a password is read from the descriptor, past the filter below
 		defer func() {           // the layer ends on a panic too, and the terminal is put back
 			if gone := end(); gone != nil {
@@ -29,7 +32,7 @@ func (s *Session) runKept(f *huh.Form) (result error) {
 		}()
 		if d, ok := in.(fder); ok && isTerminal(in) {
 			p := s.plainInput(in, d.Fd())
-			return runCut(f.WithInput(p))
+			return s.askPlain(p, func() error { return runForm(f.WithInput(p)) })
 		}
 		return runForm(f.WithInput(dropReplies(in)))
 	}
@@ -59,9 +62,9 @@ func runForm(f *huh.Form) error {
 	return nil
 }
 
-// runCut is runForm for a form that reads a plainInput: a question cut in it is huh.ErrUserAborted. Any other
-// panic goes on as it was.
-func runCut(f *huh.Form) (result error) {
+// runCut is ask, which reads a plainInput: a question cut in it is huh.ErrUserAborted. Any other panic goes on as it
+// was.
+func runCut(ask func() error) (result error) {
 	defer func() {
 		switch v := recover(); v.(type) {
 		case nil:
@@ -71,7 +74,7 @@ func runCut(f *huh.Form) (result error) {
 			panic(v) //nolint:forbidigo // not ours: a fault in huh or in a caller's validator
 		}
 	}()
-	return runForm(f)
+	return ask()
 }
 
 // keptModel is the program's model: a pointer, so what it remembers outlives each Update.
