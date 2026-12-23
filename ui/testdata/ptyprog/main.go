@@ -59,6 +59,9 @@ func main() {
 	if os.Getenv("PTYPROG") == "ask" {
 		opts = append(opts, ui.WithMenu(askMenu))
 	}
+	if os.Getenv("PTYPROG") == "signalled" {
+		opts = append(opts, ui.WithMenu(signalledMenu))
+	}
 	before := sttyState()
 	code := ui.Main(context.Background(), func(run *ui.Session) *cobra.Command {
 		root := &cobra.Command{Use: "tool", Short: "does a thing for the folder it is run in, and says what it changed"}
