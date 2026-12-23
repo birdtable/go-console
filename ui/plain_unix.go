@@ -18,7 +18,7 @@ func waitReadable(ctx context.Context, fd uintptr) bool {
 		return true
 	}
 	defer func() { _, _ = r.Close(), w.Close() }() //nolint:errcheck // nothing to do about a failed close
-	in, wake := int(fd), int(r.Fd())              
+	in, wake := int(fd), int(r.Fd())
 	if in >= unix.FD_SETSIZE || wake >= unix.FD_SETSIZE {
 		return true
 	}
