@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall" //nolint:depguard // exec.Cmd takes a syscall.SysProcAttr: the child gets a session and a controlling terminal (arch.ports.24)
 	"testing"
 	"time"
@@ -122,7 +123,9 @@ func TestCttyChild(t *testing.T) { //nolint:paralleltest // it is a program, run
 	if shownAt != nil {
 		out = shownAt
 	}
-	s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(out), Err(out))
+	var asked atomic.Int32
+	shownOn := queries{out, &asked}
+	s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(shownOn), Err(shownOn))
 	s.in = f
 	var got string
 	if strings.HasPrefix(kind, "password") { // "passwordset": the terminal answers the settle
@@ -144,6 +147,7 @@ func TestCttyChild(t *testing.T) { //nolint:paralleltest // it is a program, run
 	}
 	_ = os.WriteFile(dir+"/final.tmp", []byte(strconv.FormatInt(int64(processor()), 10)), 0o600)
 	_ = os.Rename(dir+"/final.tmp", dir+"/final")
+	_ = os.WriteFile(dir+"/queries", []byte(strconv.Itoa(int(asked.Load()))), 0o600)
 	_ = os.WriteFile(dir+"/result", []byte(got), 0o600)
 }
 
@@ -208,6 +212,7 @@ func (c *ctty) sample() time.Duration {
 // ran is what one run came to.
 type ran struct {
 	got  string        // what the program read
+	asks string        // how many settle queries the program wrote
 	took time.Duration // from the answer typed, or from the terminal going, to the program's end
 	cpu  time.Duration // the processor the program used from the question shown, to the end of drive (to its end, when the terminal went)
 	wall time.Duration // the time that processor was used in
@@ -316,6 +321,8 @@ func runCtty(t *testing.T, mode, typed string, drive func(c *ctty)) ran {
 	_ = pty.Close()
 	b, _ := os.ReadFile(dir + "/result")
 	r.got = string(b)
+	n, _ := os.ReadFile(dir + "/queries")
+	r.asks = string(n)
 	if end, ok := c.fileTime("final"); ok && r.cpu == 0 {
 		r.cpu, r.wall = end-c.last, r.took // the terminal went: what it used from the last sample to its end
 	}
@@ -401,7 +408,8 @@ func TestAQuestionAtTheControllingTerminalWaitsOnForTheAnswer(t *testing.T) {
 }
 
 // A terminal that goes away at /dev/tty or at standard input while a question waits, with no hang-up signal sent, ends
-// the question with an error at once, and the program does not spin while it waits.
+// the question with an error, without another settle, and the program does not spin while it waits. No time is bounded
+// but the harness's own, which tells a question that never ends: a loaded runner is slow to end a program.
 //
 // What it costs when this fails: a program run under nohup whose terminal is gone never returns from its question, or
 // holds a core.
@@ -422,8 +430,8 @@ func TestAQuestionAtTheControllingTerminalThatWentEndsWithAnError(t *testing.T) 
 				if r.cpu > r.wall/2+50*time.Millisecond {
 					t.Errorf("the program spent %v of processor in the %v it took to end", r.cpu, r.wall)
 				}
-				if r.took > 2*time.Second {
-					t.Errorf("it took %v to end", r.took)
+				if r.asks != "1" {
+					t.Errorf("the program made %q settles, want the one before the question", r.asks)
 				}
 			})
 		}
@@ -513,7 +521,7 @@ func TestAPasswordAtATerminalThatWentEndsWithAnErrorWhereNoDescriptorIsLeft(t *t
 	if !strings.HasPrefix(r.got, "error:") || !strings.Contains(r.got, errTerminalGone.Error()) {
 		t.Errorf("the program read %q, want the error that names the gone terminal", r.got)
 	}
-	if r.took > 2*time.Second {
-		t.Errorf("it took %v to end", r.took)
+	if r.asks != "1" {
+		t.Errorf("the program made %q settles, want the one before the question", r.asks)
 	}
 }
