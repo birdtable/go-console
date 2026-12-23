@@ -109,21 +109,34 @@ func TestASecretIsReadWithoutTheReplyInFlight(t *testing.T) {
 }
 
 // staleRead asks a Secret at a terminal whose input already holds queued when the question opens: the answer to a DA1
-// query nobody read, with or without a key behind it. The terminal answers the query settleReplies sends two ticks past
-// the grace after it is asked, and hunter2 is typed until the question returns. The delay is off the grace, not on it: a
-// settle that did not flush the stale answer first would start its grace at it and end at the grace, so an own answer
-// that came at the grace's end would be a race, and one past it is read into the secret every time.
+// query nobody read, with or without a key behind it. The terminal answers the query settleReplies sends two reads past
+// the grace, on the settle's own reads, and hunter2 is typed until the question returns. The delay is off the grace, not
+// on it: a settle that did not flush the stale answer first would start its grace at it and end at the grace, so an own
+// answer at the grace's end would be on the edge, and one past it is read into the secret every time.
 func staleRead(t *testing.T, queued string) string {
 	t.Helper()
-	return answeredRead(t, queued, func(w io.Writer) {
-		time.Sleep((settleGraceTurns + 2) * settleTick)
-		_, _ = w.Write([]byte("\x1b[?4242;0$y\x1b[?62;4c")) // the answer to the settle's own query
-	})
+	return pacedRead(t, queued, map[int]string{settleGraceTurns + 2: ownAnswer})
+}
+
+// pacedRead asks a Secret as answeredRead does, at a terminal whose side goes by the settle's reads and not by the wall
+// clock: writes[n] is written before the settle's nth read, on the settle's own goroutine, and the settle's clock moves
+// half a tick each time it is read, which settleLoop does once at its start and then before and after each read. So a
+// tick passes per read however slow the runner is, and what one read is given, the settle has read and judged before the
+// next is written. What a settle that ended sooner did not reach is written once the question is shown.
+func pacedRead(t *testing.T, queued string, writes map[int]string, opts ...SessionOption) string {
+	t.Helper()
+	return readSecret(t, queued, nil, writes, opts...)
 }
 
 // answeredRead asks a Secret at a terminal whose input holds queued when the question opens, and has answer write what
 // the terminal sends once it has seen the settle's query. hunter2 is typed until the question returns.
 func answeredRead(t *testing.T, queued string, answer func(io.Writer), opts ...SessionOption) string {
+	t.Helper()
+	return readSecret(t, queued, answer, nil, opts...)
+}
+
+// readSecret is answeredRead, with answer, or pacedRead, with writes.
+func readSecret(t *testing.T, queued string, answer func(io.Writer), writes map[int]string, opts ...SessionOption) string {
 	t.Helper()
 	pty, err := xpty.NewUnixPty(80, 24)
 	if err != nil {
@@ -160,6 +173,26 @@ func answeredRead(t *testing.T, queued string, answer func(io.Writer), opts ...S
 	if s.term.echoesMode {
 		query = settleBareQuery
 	}
+	var paced sync.Mutex // guards writes: the settle's goroutine takes from it, and past the settle's end the terminal's
+	write := func(read int) {
+		paced.Lock()
+		defer paced.Unlock()
+		if b, ok := writes[read]; ok {
+			delete(writes, read)
+			note("the terminal writes %q for read %d of the settle", b, read)
+			_, _ = pty.Write([]byte(b))
+		}
+	}
+	if writes != nil {
+		at, calls := time.Time{}, 0
+		s.settleNow = func() time.Time {
+			if calls++; calls%2 == 0 {
+				write(calls / 2)
+			}
+			at = at.Add(settleTick / 2)
+			return at
+		}
+	}
 	answered := make(chan struct{})
 	go func() {
 		var seen []byte
@@ -175,7 +208,20 @@ func answeredRead(t *testing.T, queued string, answer func(io.Writer), opts ...S
 			t.Errorf("the terminal was sent %q, want %q alone", seen, query)
 		}
 		note("the terminal saw the query %q", seen)
-		answer(pty)
+		if writes == nil {
+			answer(pty)
+		} else {
+			for !bytes.Contains(seen, []byte("code: ")) {
+				n, err := pty.Read(buf)
+				if err != nil {
+					return
+				}
+				seen = append(seen, buf[:n]...)
+			}
+			for read := range settleReads { // in the order of the reads
+				write(read)
+			}
+		}
 		note("the terminal's answer is written (and the settle's own, as the test gives them)")
 		close(answered)
 	}()
@@ -264,10 +310,9 @@ func TestAnInterruptedReadIsNotInput(t *testing.T) {
 // What it costs when this fails: a sign-in code with ESC [ ? 4 2 4 2 ; 0 $ y ESC [ ? 6 2 ; 4 c in front of it.
 func TestAnAnswerInFlightIsNotTakenForTheSettlesOwn(t *testing.T) {
 	t.Parallel()
-	got := answeredRead(t, "", func(w io.Writer) {
-		_, _ = w.Write([]byte("\x1b[?62;4c")) // an earlier query's answer, in flight
-		time.Sleep(settleTick)
-		_, _ = w.Write([]byte("\x1b[?4242;0$y\x1b[?62;4c")) // the settle's own
+	got := pacedRead(t, "", map[int]string{
+		1: staleAnswer, // an earlier query's answer, in flight
+		2: ownAnswer,   // the settle's own
 	})
 	if got != "hunter2" {
 		t.Errorf("the secret read is %q, want %q", got, "hunter2")
@@ -304,10 +349,9 @@ func TestATerminalThatEchoesTheModeQueryIsAskedDeviceAttributesAlone(t *testing.
 // What it costs when this fails: a sign-in code with ESC [ ? 6 2 ; 4 c in front of it, at macOS's own terminal.
 func TestAnAnswerInFlightAtAnEchoingTerminalIsNotTakenForTheSettlesOwn(t *testing.T) {
 	t.Parallel()
-	got := answeredRead(t, "", func(w io.Writer) {
-		_, _ = w.Write([]byte("\x1b[?62;4c")) // an earlier query's answer, in flight
-		time.Sleep(settleTick)
-		_, _ = w.Write([]byte("\x1b[?62;4c")) // the settle's own, DA1 alone
+	got := pacedRead(t, "", map[int]string{
+		1: staleAnswer, // an earlier query's answer, in flight
+		2: staleAnswer, // the settle's own, DA1 alone
 	}, On(Terminal{echoesMode: true}))
 	if got != "hunter2" {
 		t.Errorf("the secret read is %q, want %q", got, "hunter2")
