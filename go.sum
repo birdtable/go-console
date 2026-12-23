@@ -18,8 +18,8 @@ github.com/aymanbagabas/go-udiff v0.4.1 h1:OEIrQ8maEeDBXQDoGCbbTTXYJMYRCRO1fnodZ
 github.com/aymanbagabas/go-udiff v0.4.1/go.mod h1:0L9PGwj20lrtmEMeyw4WKJ/TMyDtvAoK9bf2u/mNo3w=
 github.com/birdtable/go-run v0.9.1 h1:ZKBMPdSRzu6HXO1Ttz0UZM7vr3n09zamzy2ciHSGDBo=
 github.com/birdtable/go-run v0.9.1/go.mod h1:8ZxPmogK15AZHcl0GYpbllYDJcRN49OIGm9JsvKBVFg=
-github.com/birdtable/go-shell v0.2.1 h1:8U9RZfXzzicRKpO6r8ewb661rsoGBVC2gOnvu0/1+tM=
-github.com/birdtable/go-shell v0.2.1/go.mod h1:W0uEVIDiP5m7YKTDssKvjL7DAlASNWAS//cDzzYTOyE=
+github.com/birdtable/go-shell v0.5.0 h1:TwZLDDJ23/QUU5snHSCztx7AlnhBYd8B3Q8F9vyu4Yc=
+github.com/birdtable/go-shell v0.5.0/go.mod h1:pXmCdeL2sEN6c4nlRoG4vdk/zpMH3DRMPXSQisuhPig=
 github.com/birdtable/go-testkit v0.3.1 h1:ochpuiBPj29SIwpVeYqNWOfkxef0nlWREzKcgM3N6DU=
 github.com/birdtable/go-testkit v0.3.1/go.mod h1:4NZgsg8gJU/2MwyYv8MyJO9sh2j+rjGyPmcYfVS0Lz8=
 github.com/birdtable/go-testkit/taskfile v0.1.1 h1:2qQmsNEDdd9Ed9lUD1ScRiVRs3dNxFiz29nD9dO3gxw=

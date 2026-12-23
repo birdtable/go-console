@@ -3,7 +3,6 @@ package ui
 import (
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/birdtable/go-shell/shell"
 )
@@ -20,18 +19,12 @@ var ErrNoDialect = errors.New("no dialect")
 // It reads the parent process chain, nearest first, at most 8 levels up: through a toolhelp snapshot on
 // Windows, from /proc on Linux, through the kern.proc.pid sysctl on macOS, and not at all on any other system,
 // which has an empty chain. Off Windows, a read that fails, of a name or of a start time, ends the chain and is never an error. A pid can be reused by an unrelated process, so each system has a rule: on Linux a parent that started later than its child (field 22 of stat, which counts from boot) ends the chain, and equal times pass; on macOS no time is compared, and the chain ends when a child's parent changed between the read of the child and the read of the parent; on Windows, where the creation time is the only tool, a parent younger than its child, a reused pid or a clock set back, or a parent the snapshot names and OpenProcess refuses, makes the answer ErrNoDialect when no known shell was found nearer, never the default, and a shell found nearer decides as ever. On macOS an attached debugger is the parent of the program it attached to, so the walk reads the debugger's tree. The nearest ancestor whose
-// name is a shell the kit knows decides, and the walk ends there. A name matches with or without .exe, in any
-// case, and the parent chain is the source, not $SHELL, which is the login shell and not the one a person types
-// in. Off Windows no known shell in the chain answers shell.POSIX and nil, and cmd, powershell, wsl and wslhost
-// are not shells there and are passed over: a Go tool built as cmd is no Windows shell. On Windows cmd.exe answers shell.Cmd;
-// powershell.exe answers shell.PowerShell, as pwsh, pwsh-preview and pwsh-lts do on every system, as whole names; bash.exe, sh.exe, zsh.exe, dash.exe, ash.exe, ksh.exe,
-// ksh93.exe, mksh.exe and any busybox*.exe answer shell.MSYS: the quoting is POSIX, which is theirs, and the line begins with the two assignments that stop
-// an MSYS runtime (Git Bash, MSYS2) from rewriting a word that looks like a path on its way to a native program; a Cygwin or busybox shell is not told apart and reads them as two unused variables. fish.exe, csh.exe,
-// tcsh.exe, xonsh.exe, nu.exe, elvish.exe, wsl.exe and wslhost.exe answer 0 and an error wrapping ErrNoDialect
-// that names the image: POSIX single quotes are not literal in the first six, and the image of the last two
-// cannot say which shell runs inside. With no such ancestor, or when the snapshot fails, it answers
-// shell.PowerShell on Windows, the default shell of Windows Terminal, and nil. It does not read PSModulePath, which is set
-// system-wide even under cmd, nor ComSpec, which names cmd on every system. pwsh-preview and pwsh-lts are there for Linux: its preview and LTS packages start PowerShell through a link of that name, and Linux names the process for the link. On macOS the process is named for the link's target and shows as pwsh.
+// name is a shell decides, and the walk ends there: shell.ProgramDialect says, of the system the program runs on,
+// which names are shells and what each answers. The parent chain is the source, not $SHELL, which is the login
+// shell and not the one a person types in. A shell with no dialect answers 0 and an error wrapping ErrNoDialect that
+// names the image, quoted. With no shell in the chain, or when the snapshot fails, it answers shell.PowerShell on
+// Windows, the default shell of Windows Terminal, and shell.POSIX off Windows, and nil. It does not read
+// PSModulePath, which is set system-wide even under cmd, nor ComSpec, which names cmd on every system.
 //
 // The answer is a guess, and a person corrects it with a dialect setting of the program. A shell the kit does
 // not name, in front of a cmd, still answers Cmd. The nearest known shell wins, so a sh.exe that git or make
@@ -91,45 +84,23 @@ func dialectOfGroups(chain []string, own []bool) (shell.Dialect, error) {
 	return dialectOfChainOr(kept, shell.POSIX, false)
 }
 
-// dialectOfChainOr is the dialect the ancestors' names say, nearest first, in any case, with or without .exe,
-// so fish and fish.exe are one name: the first of the 8 nearest that is a shell the kit knows decides (see
-// HereDialect). With none, or an empty chain, it is def and nil. Off Windows (windows false) cmd, powershell, wsl
-// and wslhost are not shells and are passed over; pwsh, pwsh-preview and pwsh-lts run on every system and stay.
+// dialectOfChainOr is the dialect the ancestors' names say, nearest first: the first of the 8 nearest that
+// shell.ProgramDialect knows as a shell, of Windows or of Unix as windows says, decides. With none, or an empty
+// chain, it is def and nil. An error decides too, and its text quotes the image: a process is named by whoever
+// started it, and the text goes to a terminal.
 func dialectOfChainOr(images []string, def shell.Dialect, windows bool) (shell.Dialect, error) {
+	system := shell.SystemUnix
+	if windows {
+		system = shell.SystemWindows
+	}
 	for _, image := range images[:min(len(images), 8)] {
-		name := strings.TrimSuffix(strings.ToLower(image), ".exe")
-		switch name {
-		case "cmd", "powershell", "wsl", "wslhost":
-			if !windows {
-				continue
-			}
-			switch name {
-			case "cmd":
-				return shell.Cmd, nil
-			case "powershell":
-				return shell.PowerShell, nil
-			}
-			return 0, fmt.Errorf("here: %s has no dialect shell.Quote writes: %w", image, ErrNoDialect)
-		case "pwsh", "pwsh-preview", "pwsh-lts":
-			return shell.PowerShell, nil
-		case "bash", "sh", "zsh", "dash", "ash", "ksh", "ksh93", "mksh":
-			return posixHere(windows), nil
-		case "fish", "csh", "tcsh", "xonsh", "nu", "elvish":
-			return 0, fmt.Errorf("here: %s has no dialect shell.Quote writes: %w", image, ErrNoDialect)
+		d, err := shell.ProgramDialect(system, image)
+		if err != nil {
+			return 0, fmt.Errorf("here: %q has no dialect shell.Quote writes: %w", image, ErrNoDialect)
 		}
-		if strings.HasPrefix(name, "busybox") {
-			return posixHere(windows), nil
+		if d != 0 {
+			return d, nil
 		}
 	}
 	return def, nil
-}
-
-// posixHere is the dialect of a POSIX shell: shell.MSYS on Windows, where the shell may sit on a runtime that rewrites a
-// word that looks like a path (Git Bash, MSYS2), and shell.POSIX everywhere else. No environment variable or loaded module
-// tells an MSYS bash from a Cygwin or busybox one: the MSYS line is harmless in those, and the wrong guess the other way is the unsafe one.
-func posixHere(windows bool) shell.Dialect {
-	if windows {
-		return shell.MSYS
-	}
-	return shell.POSIX
 }
