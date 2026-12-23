@@ -128,7 +128,7 @@ func (f *Follow) Stop() {
 	}
 }
 
-// Run shows the stream until Stop (nil) or ctrl-c (ErrInterrupted). At a
+// Run shows the stream until Stop (nil), or until ctrl-c or a signal ends the view (ErrInterrupted). At a
 // terminal what was shown is left in the scrollback afterwards, as it is for a
 // pipe; off one Run only waits for Stop, the lines having been printed already.
 // A line that could not be printed is in the error Run returns.
@@ -156,6 +156,7 @@ func (f *Follow) Run() error {
 	f.mu.Lock()
 	text := strings.Join(f.lines, "\n")
 	f.prog = nil
+	stopped = f.stopped
 	f.mu.Unlock()
 	var printed error
 	if text != "" {
@@ -163,7 +164,8 @@ func (f *Follow) Run() error {
 			printed = fmt.Errorf("what was shown could not be left in the scrollback: %w", perr)
 		}
 	}
-	if m.interrupted || errors.Is(err, tea.ErrInterrupted) {
+	// SIGTERM quits the program with no error: without a Stop, the stream has not ended.
+	if m.interrupted || errors.Is(err, tea.ErrInterrupted) || (err == nil && !stopped) {
 		err = ErrInterrupted
 	}
 	if printed == nil {
