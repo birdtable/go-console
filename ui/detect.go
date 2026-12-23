@@ -259,7 +259,12 @@ func (s *Session) clock() time.Time {
 
 // settleClock is the settle's own clock, the process's, with its monotonic reading. The session's clock (Clock) is
 // a caller's to set, to a fixed time, and the settle's grace and bound would never end on one that does not move.
-func (s *Session) settleClock() time.Time { return time.Now() }
+func (s *Session) settleClock() time.Time {
+	if s.settleNow != nil {
+		return s.settleNow()
+	}
+	return time.Now()
+}
 
 // unset is whether a switch variable's value is empty, 0 or false.
 func unset(v string) bool { return v == "" || v == "0" || v == "false" }

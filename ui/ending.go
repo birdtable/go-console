@@ -105,6 +105,8 @@ type Session struct {
 	maxWidth int
 
 	now func() time.Time
+	// settleNow, when set, is the settle's own clock in place of the process's (a test sets it).
+	settleNow func() time.Time
 
 	program string
 
