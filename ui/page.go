@@ -110,11 +110,11 @@ func (s *Session) teaBase() tea.ProgramOption {
 }
 
 // runProgram runs p, a program given teaBase. One that the end of the commands' context ended (WithoutSignals)
-// ends as an interrupted one does, with tea.ErrInterrupted.
+// ends as an interrupted one does, with tea.ErrInterrupted; one that ended on another context, a caller's own, does not.
 func (s *Session) runProgram(p *tea.Program) (tea.Model, error) {
-	unsignalled := s.unsignalled.Load() != nil
+	ctx := s.unsignalled.Load()
 	m, err := p.Run()
-	if unsignalled && errors.Is(err, tea.ErrProgramKilled) &&
+	if ctx != nil && (*ctx).Err() != nil && errors.Is(err, tea.ErrProgramKilled) &&
 		(errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
 		return m, tea.ErrInterrupted
 	}

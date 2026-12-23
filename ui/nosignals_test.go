@@ -87,3 +87,38 @@ func TestWithoutSignalsAViewEndsWithTheContext(t *testing.T) { //nolint:parallel
 		}
 	}
 }
+
+// Page ends with the commands' context, as an interrupt ends it.
+func TestWithoutSignalsAPageEndsWithTheContext(t *testing.T) { //nolint:paralleltest // serial: it captures the process's streams
+	in, w := io.Pipe()
+	defer func() { _ = w.Close() }()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var err error
+	s := New(append(House(), todays(On(Terminal{Unicode: true, Interactive: true, Width: 80, Height: 6})), In(in), Out(&bytes.Buffer{}))...)
+	underExecute(ctx, t, s, func(context.Context) {
+		after := time.AfterFunc(200*time.Millisecond, cancel)
+		defer after.Stop()
+		err = s.Page("one\ntwo\n") //nolint:contextcheck // the context is Execute's, held by the session
+	})
+	if !errors.Is(err, tea.ErrInterrupted) {
+		t.Errorf("Page: %v, want %v", err, tea.ErrInterrupted)
+	}
+}
+
+// A view a caller gave a context of its own, ended by that one's deadline, is not ended as an interrupt ends it.
+func TestWithoutSignalsAViewsOwnDeadlineIsNoInterrupt(t *testing.T) { //nolint:paralleltest // serial: it captures the process's streams
+	in, w := io.Pipe()
+	defer func() { _ = w.Close() }()
+	var err error
+	s := New(append(House(), richTerminal())...)
+	underExecute(t.Context(), t, s, func(context.Context) {
+		own, stop := context.WithTimeout(t.Context(), 200*time.Millisecond)
+		defer stop()
+		_, err = s.RunLive(Live{Frame: HouseFrame, Draw: func() []LiveItem { return nil }}, //nolint:contextcheck // as above
+			tea.WithContext(own), tea.WithInput(in), tea.WithOutput(&bytes.Buffer{}), tea.WithWindowSize(80, 6)) //nolint:contextcheck // the view's own context is the case
+	})
+	if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, tea.ErrInterrupted) {
+		t.Errorf("RunLive: %v, want %v and no interrupt", err, context.DeadlineExceeded)
+	}
+}

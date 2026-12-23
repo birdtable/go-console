@@ -46,7 +46,8 @@ func Stopped(ctx context.Context) (os.Signal, bool) {
 // starts no program: an ended context does not end it, and it waits for its answer (at the end of the input, its
 // default). Stop listening while you ask one (signal.Stop; a NotifyContext's stop ends the context too).
 //
-// Ctrl-C typed at a prompt is a key and no signal, and works as without this Option. Main's menu and its offer to
+// Ctrl-C typed at a prompt is a key and no signal, and works as without this Option; at a plain question it is a
+// signal, and so the caller's. Main's menu and its offer to
 // apply run outside Execute, and handle signals as they do without it.
 func WithoutSignals() Option { return func(s *settings) { s.noSignals = true } }
 
