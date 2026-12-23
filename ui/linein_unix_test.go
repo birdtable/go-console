@@ -9,6 +9,7 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -357,7 +358,9 @@ func TestAnAccessibleFormAtATerminalThatWentEndsWithAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = pty.Close() })
-	s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(pty.Slave()), Err(pty.Slave()))
+	var asked atomic.Int32
+	shownOn := queries{pty.Slave(), &asked}
+	s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(shownOn), Err(shownOn))
 	s.in = pty.Slave()
 	quit, drained := make(chan struct{}), make(chan struct{})
 	var mu sync.Mutex
@@ -387,8 +390,11 @@ func TestAnAccessibleFormAtATerminalThatWentEndsWithAnError(t *testing.T) {
 		if end == nil || !strings.Contains(end.What(), errTerminalGone.Error()) {
 			t.Errorf("the form ended with %v, want one that names the gone terminal", end)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(6 * time.Second): // tells a form that never ends, not a slow runner
 		t.Error("the form did not end when the terminal went")
+	}
+	if n := asked.Load(); n != 1 {
+		t.Errorf("%d settles, want the one before the question", n)
 	}
 }
 
