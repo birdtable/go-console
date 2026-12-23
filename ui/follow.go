@@ -131,7 +131,8 @@ func (f *Follow) Stop() {
 // Run shows the stream until Stop (nil) or ctrl-c (ErrInterrupted). At a
 // terminal what was shown is left in the scrollback afterwards, as it is for a
 // pipe; off one Run only waits for Stop, the lines having been printed already.
-// A line that could not be printed is in the error Run returns.
+// A line that could not be printed is in the error Run returns. A caller which calls Stop because its own context
+// was cancelled asks that context, whichever of the two answers it gets.
 func (f *Follow) Run() error {
 	if !f.follows() {
 		<-f.done
