@@ -81,6 +81,28 @@ func TestStoppedNamesCtrlBreakAndASecondOneChangesNothing(t *testing.T) {
 	}
 }
 
+// With WithoutSignals a Ctrl+Break is the caller's: the command's context stays, and the run ends as the command
+// ends it.
+func TestWithoutSignalsCtrlBreakLeavesTheContextAlive(t *testing.T) {
+	t.Parallel()
+	exe := buildHelper(t, "ctxwait")
+	var out, errOut syncBuffer
+	cmd := exec.CommandContext(t.Context(), exe, "own")
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: syscall.CREATE_NEW_PROCESS_GROUP}
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start %s: %v", exe, err)
+	}
+	waitForLine(t, &out, "READY")
+	if err := ctrlBreak(cmd.Process.Pid); err != nil {
+		t.Fatalf("GenerateConsoleCtrlEvent(CTRL_BREAK) to %d: %v (stderr %q)", cmd.Process.Pid, err, errOut.String())
+	}
+	code := exitCodeOf(cmd.Wait())
+	if code != 0 || !strings.Contains(out.String(), "HEARD <nil>") {
+		t.Errorf("code %d, want 0 and HEARD <nil>; stdout %q, stderr %q", code, out.String(), errOut.String())
+	}
+}
+
 // buildHelper builds a program of ui/testdata under its own name in a folder of its own and returns the path.
 func buildHelper(t *testing.T, name string) string {
 	t.Helper()

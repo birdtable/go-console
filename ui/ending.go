@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -75,6 +76,9 @@ type Session struct {
 	applying atomic.Bool
 	// printed is whether the command printed its own JSON document.
 	printed atomic.Bool
+	// unsignalled is the commands' context while an Execute given WithoutSignals runs, nil at every other time: the
+	// programs ui starts take no signal then, and end with it (teaBase).
+	unsignalled atomic.Pointer[context.Context]
 
 	code atomic.Int32
 

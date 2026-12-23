@@ -185,3 +185,27 @@ func TestTheListenerStillHoldsTheSecondSignal(t *testing.T) { //nolint:parallelt
 		t.Errorf("the child ended with %v, want it to end well: a second signal found no handler", err)
 	}
 }
+
+// With WithoutSignals a signal is the caller's: the command's context stays, and the caller's listener has it.
+func TestWithoutSignalsASignalLeavesTheContextAlive(t *testing.T) { //nolint:paralleltest // serial: it signals the process and sets its streams.
+	// serial: it signals the process and sets its streams.
+	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} { //nolint:forbidigo // the signals under test
+		own := make(chan os.Signal, 1)
+		signal.Notify(own, sig)
+		var after error
+		code, _, _ := mainRun(t, oneCommand(func(_ *Session, c *cobra.Command) error {
+			_ = syscall.Kill(os.Getpid(), sig)
+			<-own    // no clock: a signal that never arrives is the test's deadline
+			select { // a listener of ui's own cancels beside ours, not before it: it is given a second to
+			case <-c.Context().Done():
+			case <-time.After(time.Second):
+			}
+			after = c.Context().Err()
+			return nil
+		}), WithoutSignals())
+		signal.Stop(own)
+		if code != 0 || after != nil {
+			t.Errorf("%v: code %d, the context %v, want 0 and alive", sig, code, after)
+		}
+	}
+}

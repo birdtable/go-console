@@ -93,10 +93,11 @@ type LiveTyping struct {
 // text, for the caller to leave in the scrollback. Each Draw is the session's
 // Capture, so an ending the screen prints is not the run's. opts are
 // bubbletea's, for a caller that runs the view on streams of its own, as a
-// test with no terminal does; with none it runs on the terminal.
+// test with no terminal does; with none it runs on the terminal. A tea.WithContext among them takes the
+// place of the commands' context under WithoutSignals.
 func (s *Session) RunLive(l Live, opts ...tea.ProgramOption) (string, error) {
 	m := newLiveModel(s, l)
-	end, err := tea.NewProgram(m, append(s.teaStreams(), opts...)...).Run()
+	end, err := s.runProgram(tea.NewProgram(m, append(s.teaStreams(), opts...)...))
 	if err != nil {
 		return m.body, err
 	}

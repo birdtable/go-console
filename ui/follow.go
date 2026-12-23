@@ -153,7 +153,7 @@ func (f *Follow) Run() error {
 	if stopped {
 		m.stopping = true
 	}
-	_, err := p.Run()
+	_, err := f.s.runProgram(p)
 	f.mu.Lock()
 	text := strings.Join(f.lines, "\n")
 	f.prog = nil

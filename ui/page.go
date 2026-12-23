@@ -6,6 +6,7 @@ package ui
 // --plain, the text is printed as it is.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -38,7 +39,7 @@ func (s *Session) Page(text string) error {
 	}
 	m := &pagerModel{s: s, vp: viewport.New(viewport.WithWidth(w), viewport.WithHeight(max(h-1, 1))), text: text}
 	m.vp.SetContent(text)
-	_, err := tea.NewProgram(m, s.teaStreams()...).Run()
+	_, err := s.runProgram(tea.NewProgram(m, s.teaStreams()...))
 	return err
 }
 
@@ -94,7 +95,28 @@ func (s *Session) teaStreams() []tea.ProgramOption {
 // since bubbletea reads the process's for a nil one, and with startupAnswers as
 // its filter, so the terminal's answer to bubbletea's startup query is never
 // typed into it. On the Windows console the query is not sent (programBase).
-// Every bubbletea and huh program ui runs is given it.
+// Every bubbletea and huh program ui runs is given it. Under an Execute given WithoutSignals the program
+// listens for no signal, and ends when the commands' context does.
 func (s *Session) teaBase() tea.ProgramOption {
-	return programBase(hostOS, s.term.Env, s.clock)
+	base, ctx := programBase(hostOS, s.term.Env, s.clock), s.unsignalled.Load()
+	if ctx == nil {
+		return base
+	}
+	return func(p *tea.Program) {
+		base(p)
+		tea.WithoutSignalHandler()(p)
+		tea.WithContext(*ctx)(p)
+	}
+}
+
+// runProgram runs p, a program given teaBase. One that the end of the commands' context ended (WithoutSignals)
+// ends as an interrupted one does, with tea.ErrInterrupted; one that ended on another context, a caller's own, does not.
+func (s *Session) runProgram(p *tea.Program) (tea.Model, error) {
+	ctx := s.unsignalled.Load()
+	m, err := p.Run()
+	if ctx != nil && (*ctx).Err() != nil && errors.Is(err, tea.ErrProgramKilled) &&
+		(errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+		return m, tea.ErrInterrupted
+	}
+	return m, err //nolint:wrapcheck // the callers hand it on as bubbletea gave it
 }

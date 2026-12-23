@@ -38,6 +38,7 @@ type settings struct {
 	menu          func(*Session) ([]string, bool)
 	onError       func(io.Writer, error) (int, bool)
 	finish        func(int)
+	noSignals     bool
 }
 
 // WithVersion is the build string: it goes beside the banner's wordmark and
@@ -124,7 +125,7 @@ func WithBanner() Option { return func(s *settings) { s.banner = true } }
 // os.Interrupt and SIGTERM both cancel the ctx the commands get, on every system, so a test may deliver either:
 // os.Interrupt is the one a test can raise on Windows too, and SIGTERM there is not one a process can raise on itself.
 // Execute listens for them itself while the tree runs, and Stopped tells a command that one of them ended its ctx,
-// which a return of the run does not (SignalError).
+// which a return of the run does not (SignalError). WithoutSignals leaves both signals to the caller.
 func Execute(ctx context.Context, root *cobra.Command, run *Session, b Brand, opts ...Option) error {
 	var s settings
 	for _, o := range opts {
@@ -175,7 +176,9 @@ func Execute(ctx context.Context, root *cobra.Command, run *Session, b Brand, op
 	} else {
 		wireHelp(root, run)
 	}
-	panicked, err := executeTree(ctx, root, run, errw, failing, args)
+	panicked, err := executeTree(ctx, run, errw, failing, s.noSignals, func(ctx context.Context) error {
+		return fang.Execute(ctx, root, args...)
+	})
 	if panicked {
 		s.onError = nil
 	}
@@ -216,7 +219,7 @@ func closeRun(run *Session, ran func() bool, failing func() *cobra.Command, out 
 // run's own stderr, never to stdout, so a --json run still prints one
 // document. recover answers nil for runtime.Goexit and os.Exit never returns,
 // so neither is touched. panicked says it was a panic, which a held session's ending does not.
-func executeTree(ctx context.Context, root *cobra.Command, run *Session, errw io.Writer, failing func() *cobra.Command, args []fang.Option) (panicked bool, err error) {
+func executeTree(ctx context.Context, run *Session, errw io.Writer, failing func() *cobra.Command, noSignals bool, tree func(context.Context) error) (panicked bool, err error) {
 	defer func() {
 		v := recover()
 		if v == nil {
@@ -236,9 +239,9 @@ func executeTree(ctx context.Context, root *cobra.Command, run *Session, errw io
 		run.end(run.failed(what, next))
 		panicked, err = true, errors.New(what)
 	}()
-	ctx, stop := notifySignals(ctx)
+	ctx, stop := runContext(ctx, run, noSignals)
 	defer stop()
-	return false, fang.Execute(ctx, root, args...)
+	return false, tree(ctx)
 }
 
 // endingFor is the ending of a run whose tree returned err and did not end
