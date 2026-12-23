@@ -1,7 +1,8 @@
 package ui
 
 // A plain line question at a terminal: its read ends with the run's context, and an end of input with no line typed
-// is no answer. Input that is no terminal is read as it is.
+// is no answer. Either way the question is cut: the read leaves huh's form, which would go on at an end of input.
+// Input that is no terminal is read as it is.
 
 import (
 	"context"
@@ -18,7 +19,6 @@ type plainInput struct {
 	fd    uintptr
 	cut   bool // the context ended before a line could be read
 	open  bool // what was read last has no line end
-	eof   bool // the input ended with no line typed
 }
 
 func (s *Session) plainInput(in io.Reader, fd uintptr) *plainInput {
@@ -30,15 +30,22 @@ func (s *Session) plainInput(in io.Reader, fd uintptr) *plainInput {
 	return p
 }
 
+// cutQuestion is what Read panics with to cut the question, and runCut alone recovers.
+type cutQuestion struct{}
+
+// Read reads a line, and does not return once the question is cut: huh reads on the goroutine of the form's Run.
 func (p *plainInput) Read(b []byte) (int, error) {
 	n, err := p.lines.Read(b)
 	switch {
 	case p.cut:
-		return 0, io.EOF
+		panic(cutQuestion{}) //nolint:forbidigo // the one way out of huh's form, recovered by runCut
 	case n > 0:
 		p.open = b[n-1] != '\n'
 	case errors.Is(err, io.EOF):
-		p.eof, p.open = p.eof || !p.open, false
+		if !p.open {
+			panic(cutQuestion{}) //nolint:forbidigo // as above
+		}
+		p.open = false
 	}
 	return n, err //nolint:wrapcheck // io.Reader's callers compare io.EOF by ==
 }

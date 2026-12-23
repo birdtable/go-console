@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -36,6 +37,8 @@ func askSignalled(run *ui.Session) int {
 		field = huh.NewConfirm().Title("Which way?").Value(&yes)
 	case "confirm":
 		field = huh.NewConfirm().Title("Which way?").Value(&yes)
+	case "refused", "multi", "novalue", "then-password", "panics", "refused-text":
+		return askForm(run, os.Getenv("PTYPROG_FIELD"))
 	case "select":
 		field = huh.NewSelect[string]().Title("Which way?").
 			Options(huh.NewOption("north", "north"), huh.NewOption("south", "south")).Value(&picked)
@@ -47,6 +50,54 @@ func askSignalled(run *ui.Session) int {
 		return e.Code()
 	}
 	fmt.Printf("\nANSWERED yes=%v picked=%q typed=%q\n", yes, picked, typed)
+	return 0
+}
+
+// askForm is a Session.Ask of a form that an end of input does not stop by itself: its fields, their validators
+// and its ending, as askSignalled's.
+func askForm(run *ui.Session, name string) int {
+	var (
+		yes           bool
+		picked, typed string
+		many          []string
+		calls         int
+	)
+	// refuse accepts nothing. A form that goes on asking it ends the program, so that its output is bounded.
+	refuse := func() error {
+		if calls++; calls > 20 {
+			fmt.Println("SPUN")
+			os.Exit(9)
+		}
+		return errors.New("not that one")
+	}
+	options := huh.NewOptions("north", "south")
+	var fields []huh.Field
+	switch name {
+	case "refused":
+		fields = []huh.Field{huh.NewSelect[string]().Title("Which way?").Options(options...).Value(&picked).
+			Validate(func(string) error { return refuse() })}
+	case "multi":
+		fields = []huh.Field{huh.NewMultiSelect[string]().Title("Which way?").Options(options...).Value(&many).
+			Validate(func([]string) error { return refuse() })}
+	case "novalue":
+		fields = []huh.Field{huh.NewSelect[string]().Title("Which way?").Options(options...).Key("way")}
+	case "then-password":
+		fields = []huh.Field{
+			huh.NewConfirm().Title("Which way?").Value(&yes),
+			huh.NewInput().Title("Password?").EchoMode(huh.EchoModePassword).Value(&typed),
+		}
+	case "panics":
+		fields = []huh.Field{huh.NewInput().Title("Which way?").Value(&typed).
+			Validate(func(string) error { panic("the validator's own") })}
+	default:
+		fields = []huh.Field{huh.NewInput().Title("Which way?").Value(&typed).
+			Validate(func(string) error { return refuse() })}
+	}
+	if e := run.Ask(huh.NewForm(huh.NewGroup(fields...)), "--way"); e != nil {
+		_ = run.End(e)
+		return e.Code()
+	}
+	fmt.Printf("\nANSWERED yes=%v picked=%q typed=%q many=%q\n", yes, picked, typed, many)
 	return 0
 }
 

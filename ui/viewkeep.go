@@ -29,11 +29,7 @@ func (s *Session) runKept(f *huh.Form) (result error) {
 		}()
 		if d, ok := in.(fder); ok && isTerminal(in) {
 			p := s.plainInput(in, d.Fd())
-			err := runForm(f.WithInput(p))
-			if p.cut || p.eof {
-				return huh.ErrUserAborted
-			}
-			return err
+			return runCut(f.WithInput(p))
 		}
 		return runForm(f.WithInput(dropReplies(in)))
 	}
@@ -61,6 +57,21 @@ func runForm(f *huh.Form) error {
 		return fmt.Errorf("%w", err)
 	}
 	return nil
+}
+
+// runCut is runForm for a form that reads a plainInput: a question cut in it is huh.ErrUserAborted. Any other
+// panic goes on as it was.
+func runCut(f *huh.Form) (result error) {
+	defer func() {
+		switch v := recover(); v.(type) {
+		case nil:
+		case cutQuestion:
+			result = huh.ErrUserAborted
+		default:
+			panic(v) //nolint:forbidigo // not ours: a fault in huh or in a caller's validator
+		}
+	}()
+	return runForm(f)
 }
 
 // keptModel is the program's model: a pointer, so what it remembers outlives each Update.

@@ -1,5 +1,6 @@
 measure	TestContrastRatioRows	all	ContrastRatio answers the WCAG ratio of two colours, from 1 for a colour against itself to 21 for black on white.
 ui	TestACutPickCountsTheChoicesOutOfView	all	A Session.Pick of more choices than fit the screen says how many are out of view, above and below; every one is reached with the arrow keys and answered.
+ui	TestACutPlainFormAsksNothingMore	linux,darwin	A plain form that a signal or an end of input ends is declined: its question is not asked again, no later field is asked and huh does not panic.
 ui	TestAFlagMarkedSecretIsNeverInTheLineAndTheOfferKeepsItsValue	all	A flag marked Secret is a placeholder in the apply line, on every stream and in the run's result, and the words the offer runs keep the value that was typed.
 ui	TestAGradientDrawsNothingOffATerminal	all	A Brand with a Gradient draws no banner off a terminal, and Arrive says so.
 ui	TestAGradientWordmarkInSixteenColoursIsTheActionColour	all	A Brand with a Gradient draws the wordmark on a terminal of 16 colours, or whose ColourBits is not said, in the action colour, byte for byte as without one.
@@ -8,6 +9,7 @@ ui	TestAGradientWordmarkIsPlainUnderNOCOLOR	all	A Brand with a Gradient draws th
 ui	TestAGradientWordmarkIsTheNearestOf256Colours	all	A Brand with a Gradient draws the wordmark on a terminal of 256 colours in each column's nearest of them, and writes no 24-bit colour.
 ui	TestANameHidesWhatShellInvisibleHidesAndNothingElse	all	Name and a followed line hide a rune exactly when shell.Invisible says it is invisible, for every rune in a plain text: an unassigned rune, a space that is not U+0020 and a blank-drawing rune are quoted.
 ui	TestANilGradientDrawsTheActionColourAtEveryDepth	all	A Brand with no Gradient draws the wordmark in the action colour at every colour depth.
+ui	TestAPanicInAPlainQuestionsValidatorStaysAPanic	linux,darwin	A panic of a caller's validator at a plain question ends the run as a panic, and is not taken for a question that was ended.
 ui	TestAPickThatFitsHasNoCount	all	A Session.Pick whose choices all fit shows no line of choices out of view.
 ui	TestAQuestionInAHeldRunEchoesItsAnswer	linux,darwin	A question asked inside Session.HoldTerminal shows what is typed to answer it, and the hold is taken again after it: what is typed next is not shown.
 ui	TestASecondSignalNeitherEndsTheProcessNorChangesTheCause	linux,darwin	A second signal, while the command the first one stopped still runs, does not end the process and does not change what Stopped answers.

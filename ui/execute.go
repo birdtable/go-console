@@ -126,7 +126,8 @@ func WithBanner() Option { return func(s *settings) { s.banner = true } }
 // os.Interrupt is the one a test can raise on Windows too, and SIGTERM there is not one a process can raise on itself.
 // Execute listens for them itself while the tree runs, and Stopped tells a command that one of them ended its ctx,
 // which a return of the run does not (SignalError). WithoutSignals leaves both signals to the caller.
-// A signal also ends a confirm, select or text asked plainly at a terminal, but not a password, and not on Windows.
+// A signal also ends a confirm, select, multi-select or text asked plainly at a terminal, but not a
+// password, and not on Windows.
 func Execute(ctx context.Context, root *cobra.Command, run *Session, b Brand, opts ...Option) error {
 	var s settings
 	for _, o := range opts {
