@@ -41,10 +41,10 @@ func Stopped(ctx context.Context) (os.Signal, bool) {
 // the cause (context.WithCancelCause).
 //
 // The end of the commands' context ends the prompt or the view that is up, and the terminal is put back: a prompt
-// answers huh.ErrUserAborted, which Ask turns into the declined ending, a Follow ends with ErrInterrupted, and
-// RunLive and Page with bubbletea's ErrInterrupted. A plain question (--accessible, --plain, TERM=dumb) is a
-// line read and starts no program: an ended context does not end it, and it stays up until a line, or the end of
-// the input, which answers it with its default.
+// answers huh.ErrUserAborted, which Ask turns into the declined ending, a Follow ends with ErrInterrupted, and RunLive
+// and Page with bubbletea's ErrInterrupted. A plain question (--accessible, --plain, TERM=dumb) is a line read and
+// starts no program: an ended context does not end it, and it waits for its answer (at the end of the input, its
+// default). Stop listening while you ask one (signal.Stop; a NotifyContext's stop ends the context too).
 //
 // Ctrl-C typed at a prompt is a key and no signal, and works as without this Option. Main's menu and its offer to
 // apply run outside Execute, and handle signals as they do without it.
