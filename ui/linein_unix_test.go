@@ -239,7 +239,9 @@ func TestALineReadThroughTheLayerEndsWhenTheTerminalIsGone(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = pty.Close() })
-	s := New(Out(pty.Slave()), Err(pty.Slave()))
+	var asked atomic.Int32
+	shownOn := queries{pty.Slave(), &asked}
+	s := New(Out(shownOn), Err(shownOn))
 	s.in = pty.Slave()
 	quit, drained := make(chan struct{}), make(chan struct{})
 	go func() { // the terminal's screen, read in a way that can be stopped, so the master can go
@@ -262,8 +264,11 @@ func TestALineReadThroughTheLayerEndsWhenTheTerminalIsGone(t *testing.T) {
 		if err == nil {
 			t.Error("the read ended with no error")
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(6 * time.Second): // tells a read that never ends, not a slow runner
 		t.Error("the read did not end when the terminal went")
+	}
+	if n := asked.Load(); n != 1 {
+		t.Errorf("%d settles, want the one before the read", n)
 	}
 }
 
