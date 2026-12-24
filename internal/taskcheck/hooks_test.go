@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// shimSum is the sha256 of the shim of the hatch that tools/hatch.mod pins (v0.27.0), what `hatch hook shim` prints.
+// shimSum is the sha256 of the shim of the hatch that tools/hatch.mod pins (v0.28.1), what `hatch hook shim` prints.
 // The shim runs the pinned hatch itself, so what a push checks changes by moving the pin; moving it to a hatch whose
 // shim differs moves this sum and hooks/pre-push in the same commit.
 const shimSum = "f1663c4c0b7bbb8d00ace7fe6a45a9b8fbbdcf0aaefe8bddc07e1079e81f40cd"
