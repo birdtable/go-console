@@ -2,6 +2,19 @@
 
 What each release of go-console changed.
 
+## v0.26.2 (2026-12-24)
+
+### Fixed
+- ui: SIGINT or SIGTERM under Execute, and the end of a caller's context under ui.WithoutSignals, now end a plain password field and Secret too on Linux, macOS and the BSDs, and every other plain question on Windows, all of which v0.26.1 left as they were. Each is answered as backed out of (huh.ErrUserAborted). On Windows a password field and Secret are still not ended: they wait for their answer, or the end of the input. On Windows, and at a password where no pty can be made elsewhere, the read cannot be ended: the next line typed is dropped, and may be shown as it is typed, and until then a further plain question is backed out of. A form with an output of its own, in a session with none, keeps it, and there that line is not dropped. On Linux, macOS and the BSDs, where a pty can be made, an end of input with no line typed answers a password field and Secret the same way. Typed text with no line end, ended by a second Ctrl-D, is dropped and answers huh.ErrUserAborted at a plain question. A panic in a plain question now prints the stack of where it happened.
+
+Names added, removed or moved since v0.26.1: none.
+
+No dependency moves: go.mod is as it was at v0.26.1.
+
+Size: the non-test Go lines are 10734, at the ceiling of 10734, where v0.26.1 had 10357: 377 more (3.6 percent), for the end of the plain questions v0.26.1 left as they were.
+
+Where the checks ran: Linux, macOS and Windows in CI on the last pull request, and the release tier at the tag; the run ids are in Tag check: The proved runs.
+
 ## v0.26.1 (2026-12-24)
 
 ### Fixed
