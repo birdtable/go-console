@@ -19,7 +19,7 @@ func TestCtrlCEndsAPlainQuestion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, field := range []string{"confirm", "password", "secret"} {
+	for _, field := range []string{"confirm", "password", "secret", "own-then-password"} {
 		t.Run(field, func(t *testing.T) {
 			t.Parallel()
 			cmd := exec.CommandContext(t.Context(), exe)
@@ -33,6 +33,16 @@ func TestCtrlCEndsAPlainQuestion(t *testing.T) {
 				return strings.Contains(s, "Which way?") && idle >= 200*time.Millisecond
 			}); !ok {
 				t.Fatalf("the question was not asked, and quiet, in 20 s:\n%s", p.Screen())
+			}
+			if field == "own-then-password" { // a line taken before the password, in a form with its own output
+				if err := p.Send("y\r"); err != nil {
+					t.Fatal(err)
+				}
+				if _, ok := p.WaitFor(20*time.Second, func(s string, idle time.Duration) bool {
+					return strings.Contains(s, "Password?") && idle >= 200*time.Millisecond
+				}); !ok {
+					t.Fatalf("the password was not asked, and quiet, in 20 s:\n%s", p.Screen())
+				}
 			}
 			if err := p.Send("\x03"); err != nil {
 				t.Fatal(err)

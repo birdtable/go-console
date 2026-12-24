@@ -53,7 +53,7 @@ func askSignalled(run *ui.Session) int {
 		field = huh.NewConfirm().Title("Which way?").Value(&yes)
 	case "confirm":
 		field = huh.NewConfirm().Title("Which way?").Value(&yes)
-	case "refused", "multi", "novalue", "then-password", "panics", "refused-text":
+	case "refused", "multi", "novalue", "then-password", "own-then-password", "panics", "refused-text":
 		return askForm(run, os.Getenv("PTYPROG_FIELD"))
 	case "select":
 		field = huh.NewSelect[string]().Title("Which way?").
@@ -97,7 +97,7 @@ func askForm(run *ui.Session, name string) int {
 			Validate(func([]string) error { return refuse() })}
 	case "novalue":
 		fields = []huh.Field{huh.NewSelect[string]().Title("Which way?").Options(options...).Key("way")}
-	case "then-password":
+	case "then-password", "own-then-password":
 		fields = []huh.Field{
 			huh.NewConfirm().Title("Which way?").Value(&yes),
 			huh.NewInput().Title("Password?").EchoMode(huh.EchoModePassword).Value(&typed),
@@ -109,7 +109,11 @@ func askForm(run *ui.Session, name string) int {
 		fields = []huh.Field{huh.NewInput().Title("Which way?").Value(&typed).
 			Validate(func(string) error { return refuse() })}
 	}
-	if e := run.Ask(huh.NewForm(huh.NewGroup(fields...)), "--way"); e != nil {
+	form := huh.NewForm(huh.NewGroup(fields...))
+	if name == "own-then-password" {
+		form = form.WithOutput(os.Stderr)
+	}
+	if e := run.Ask(form, "--way"); e != nil {
 		_ = run.End(e)
 		return e.Code()
 	}

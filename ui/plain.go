@@ -150,6 +150,7 @@ func (p *plainInput) Fd() uintptr {
 	fd, stop, end, ok := passwordPty(p.in, p.shown, &p.ptyEOF)
 	if !ok {
 		p.cannotEnd()
+		p.reading() // no line of this field is taken yet, and a form with its own output says so nowhere else
 		return p.fd
 	}
 	unhook := func() bool { return false }
