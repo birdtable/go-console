@@ -45,12 +45,14 @@ func Stopped(ctx context.Context) (os.Signal, bool) {
 // and Page with bubbletea's ErrInterrupted. A plain question (--accessible, --plain, TERM=dumb) is a line read and
 // starts no program, and ends the same way, a password and Secret too. On Windows, and at a password where no pty
 // can be made, the read that is up cannot be ended: the terminal's mode is put back and the question answers, but
-// the read stays behind and takes the next line, which is dropped, and until it has, a further plain question
-// answers huh.ErrUserAborted. Once the context has ended, no later plain question of the run is read: it answers
-// huh.ErrUserAborted on every system. At a terminal, an end of input, also a second one after text typed with no line
-// end, answers a confirm, select, multi-select or text huh.ErrUserAborted on every system, and a password or Secret
-// on Linux, macOS and the BSDs. At a password that was refused, a second end of input after typed text asks once
-// more, and then answers huh.ErrUserAborted whatever is typed.
+// the read stays behind and takes the next line, which is dropped, and may be shown as it is typed, and until it
+// has, a further plain question answers huh.ErrUserAborted. A plain form given an output of its own (huh's
+// WithOutput), in a session with none, keeps it, and the line left behind is not dropped there: its validator and
+// variable may still take it. Once the context has ended, no later plain question of the run is read: it answers
+// huh.ErrUserAborted on every system. At a terminal, an end of input, also a second one after text typed with no
+// line end, answers a confirm, select, multi-select or text huh.ErrUserAborted on every system, and a password or
+// Secret on Linux, macOS and the BSDs where a pty can be made. At a password that was refused, a second end of
+// input after typed text asks once more, and then answers huh.ErrUserAborted whatever is typed.
 //
 // Ctrl-C typed at a prompt is a key and no signal, and works as without this Option; at a plain question it is a
 // signal, and so the caller's. Main's menu and its offer to

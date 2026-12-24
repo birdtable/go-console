@@ -9,10 +9,17 @@ package ui
 import (
 	"errors"
 	"fmt"
+	"reflect"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 )
+
+// hasOutput is whether an output was set on f. huh has no getter; a huh that renames the field reads as none.
+func hasOutput(f *huh.Form) bool {
+	v := reflect.ValueOf(f).Elem().FieldByName("output")
+	return v.Kind() == reflect.Interface && !v.IsNil()
+}
 
 // runKept runs f as huh's Run does, with its last screen left in place. A plain form is huh's own.
 func (s *Session) runKept(f *huh.Form) (result error) {
@@ -32,7 +39,9 @@ func (s *Session) runKept(f *huh.Form) (result error) {
 		}()
 		if d, ok := in.(fder); ok && isTerminal(in) {
 			p := s.plainInput(in, d.Fd())
-			f = f.WithOutput(formOut{p, s.outW()})
+			if s.out != nil || !hasOutput(f) { // a caller's own output stays, and a line left behind is not dropped there
+				f = f.WithOutput(formOut{p, s.outW()})
+			}
 			return s.askPlain(p, func() error { return runForm(f.WithInput(p)) })
 		}
 		return runForm(f.WithInput(dropReplies(in)))

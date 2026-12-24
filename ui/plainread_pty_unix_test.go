@@ -14,8 +14,7 @@ import (
 	"github.com/birdtable/go-console/uitest"
 )
 
-// SIGINT and SIGTERM end a plain confirm, select, text, password and Secret: not answered, declined, and the
-// terminal's mode, echo too, as before.
+// SIGINT and SIGTERM end a plain confirm, select and text: not answered, declined, and the terminal's mode as before.
 func TestASignalEndsAPlainLineQuestion(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -26,10 +25,6 @@ func TestASignalEndsAPlainLineQuestion(t *testing.T) {
 		{"confirm SIGTERM", "plain", "confirm", syscall.SIGTERM}, //nolint:forbidigo // the signal under test
 		{"select SIGINT", "plain", "select", syscall.SIGINT},
 		{"text SIGINT", "plain", "input", syscall.SIGINT},
-		{"password SIGINT", "plain", "password", syscall.SIGINT},
-		{"password SIGTERM", "plain", "password", syscall.SIGTERM}, //nolint:forbidigo // the signal under test
-		{"Secret SIGINT", "plain", "secret", syscall.SIGINT},
-		{"Secret SIGTERM", "plain", "secret", syscall.SIGTERM},          //nolint:forbidigo // the signal under test
 		{"a caller's context", "cancelled", "confirm", syscall.SIGTERM}, //nolint:forbidigo // WithoutSignals: the caller takes it and ends its context
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -38,6 +33,19 @@ func TestASignalEndsAPlainLineQuestion(t *testing.T) {
 				return cmd.Process.Signal(tc.sig)
 			})
 		})
+	}
+}
+
+// SIGINT and SIGTERM end a plain password field and Secret too: not answered, declined, and echo as before.
+func TestASignalEndsAPlainPasswordQuestion(t *testing.T) {
+	t.Parallel()
+	for _, field := range []string{"password", "secret"} {
+		for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} { //nolint:forbidigo // the signals under test
+			t.Run(field+" "+sig.String(), func(t *testing.T) {
+				t.Parallel()
+				plainQuestion(t, "plain", field, 6, func(_ *uitest.Pty, cmd *exec.Cmd) error { return cmd.Process.Signal(sig) })
+			})
+		}
 	}
 }
 
@@ -95,18 +103,48 @@ func TestEndOfInputIsNoAnswerToAPlainPassword(t *testing.T) {
 			t.Parallel()
 			plainQuestion(t, "plain", field, 6, func(p *uitest.Pty, _ *exec.Cmd) error { return p.Send("ab\x04\x04") })
 		})
+		t.Run(field+" after a word erased", func(t *testing.T) {
+			t.Parallel()
+			// The count of what is typed does not follow a word erase: the second Ctrl-D ends it.
+			plainQuestion(t, "plain", field, 6, func(p *uitest.Pty, _ *exec.Cmd) error { return p.Send("ab\x17\x04\x04") })
+		})
+		t.Run(field+" answered with an end of input behind", func(t *testing.T) {
+			t.Parallel()
+			p, cmd := startPlain(t, "plain", field)
+			if err := p.Send("pw\r\x04"); err != nil {
+				t.Fatal(err)
+			}
+			if got := waitPty(t, p, cmd); got != 0 || !strings.Contains(p.Screen(), `typed="pw"`) {
+				t.Errorf("exit %d, want 0 and the line typed:\n%s", got, p.Screen())
+			}
+		})
 	}
 }
 
 // A panic of a caller's validator is not taken for a cut: it ends the run as any panic does.
 func TestAPanicInAPlainQuestionsValidatorStaysAPanic(t *testing.T) {
 	t.Parallel()
-	p, cmd := startPlain(t, "plain", "panics")
+	p, cmd := startPlain(t, "plain", "panics", uitest.PtyScrollback(500))
 	if err := p.Send("north\r"); err != nil {
 		t.Fatal(err)
 	}
 	if got := waitPty(t, p, cmd); got != 1 || !strings.Contains(p.Screen(), "the command stopped on an internal error") {
 		t.Errorf("exit %d, want 1 and the internal error:\n%s", got, p.Screen())
+	}
+	if all := p.Scrollback() + "\n" + p.Screen(); !strings.Contains(all, "theValidatorsPanic") {
+		t.Errorf("the validator is not named in any stack:\n%s", all)
+	}
+}
+
+// A plain form with an output of the caller's own keeps it, where the session has none.
+func TestAPlainQuestionKeepsACallersOutput(t *testing.T) {
+	t.Parallel()
+	p, cmd := startPlain(t, "plain", "own-output")
+	if err := p.Send("north\r"); err != nil {
+		t.Fatal(err)
+	}
+	if got := waitPty(t, p, cmd); got != 0 || !strings.Contains(p.Screen(), `OWN=true typed="north"`) {
+		t.Errorf("exit %d, want 0, the question at the caller's output and the line typed:\n%s", got, p.Screen())
 	}
 }
 
@@ -148,7 +186,7 @@ func plainQuestion(t *testing.T, prog, field string, code int, end func(*uitest.
 }
 
 // startPlain runs the test program's question of field asked plainly, and returns once it is up and quiet.
-func startPlain(t *testing.T, prog, field string) (*uitest.Pty, *exec.Cmd) {
+func startPlain(t *testing.T, prog, field string, opts ...uitest.PtyOption) (*uitest.Pty, *exec.Cmd) {
 	t.Helper()
 	exe, err := ptyProgram()
 	if err != nil {
@@ -156,7 +194,7 @@ func startPlain(t *testing.T, prog, field string) (*uitest.Pty, *exec.Cmd) {
 	}
 	cmd := exec.CommandContext(t.Context(), exe)
 	cmd.Env = []string{"TERM=xterm-256color", "LANG=C.UTF-8", "ACCESSIBLE=1", "PTYPROG=" + prog, "PTYPROG_FIELD=" + field, "PTYPROG_RUN=1"}
-	p, err := uitest.StartPty(t.Context(), cmd, 60, 50, false)
+	p, err := uitest.StartPty(t.Context(), cmd, 60, 50, false, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}

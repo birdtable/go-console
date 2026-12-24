@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall" //nolint:depguard // the signals a caller takes on under ui.WithoutSignals (arch.ports.24)
+	"time"
 
 	"charm.land/huh/v2"
 
@@ -34,6 +37,10 @@ func askSignalled(run *ui.Session) int {
 	switch os.Getenv("PTYPROG_FIELD") {
 	case "secret":
 		return askSecret(run)
+	case "own-output": // a form with an output of the program's own
+		return askOwnOutput(run)
+	case "late": // an ended password whose validator says when it is called, and then a wait for what is typed after
+		return askLate(run)
 	case "twice": // an ended Secret, and then one that reads its own line
 		if code := askSecret(run); code != 6 {
 			return 1
@@ -97,7 +104,7 @@ func askForm(run *ui.Session, name string) int {
 		}
 	case "panics":
 		fields = []huh.Field{huh.NewInput().Title("Which way?").Value(&typed).
-			Validate(func(string) error { panic("the validator's own") })}
+			Validate(theValidatorsPanic)}
 	default:
 		fields = []huh.Field{huh.NewInput().Title("Which way?").Value(&typed).
 			Validate(func(string) error { return refuse() })}
@@ -108,6 +115,42 @@ func askForm(run *ui.Session, name string) int {
 	}
 	fmt.Printf("\nANSWERED yes=%v picked=%q typed=%q many=%q\n", yes, picked, typed, many)
 	return 0
+}
+
+// askOwnOutput asks a form that has its own output, and says whether the question was written to it.
+func askOwnOutput(run *ui.Session) int {
+	var typed string
+	var own strings.Builder
+	form := huh.NewForm(huh.NewGroup(huh.NewInput().Title("Which way?").Value(&typed))).
+		WithOutput(io.MultiWriter(&own, os.Stdout))
+	e := run.Ask(form, "--way")
+	fmt.Printf("\nOWN=%v typed=%q\n", strings.Contains(own.String(), "Which way?"), typed)
+	if e == nil {
+		return 0
+	}
+	return e.Code()
+}
+
+// theValidatorsPanic is a validator a panic's stack can be asked for by name.
+func theValidatorsPanic(string) error { panic("the validator's own") }
+
+// askLate asks for a password that is refused, and once the question has ended waits for the line a read left
+// behind may still take.
+func askLate(run *ui.Session) int {
+	var typed string
+	field := huh.NewInput().Title("Which way?").EchoMode(huh.EchoModePassword).Value(&typed).
+		Validate(func(string) error {
+			fmt.Println("VALIDATED")
+			return errors.New("not that one")
+		})
+	e := run.Ask(huh.NewForm(huh.NewGroup(field)), "--way")
+	fmt.Println("\nWAITING")
+	time.Sleep(5 * time.Second)
+	fmt.Printf("\nLATE typed=%q\n", typed)
+	if e == nil {
+		return 0
+	}
+	return e.Code()
 }
 
 // askSecret is a Session.Secret: 6, the declined ending's code, when it was backed out of.
