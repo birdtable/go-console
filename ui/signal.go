@@ -46,11 +46,12 @@ func Stopped(ctx context.Context) (os.Signal, bool) {
 // starts no program, and ends the same way, a password and Secret too, except on Windows. There, after Ctrl+C or the
 // context's end, those two return once Enter is pressed: the text is dropped and the answer is huh.ErrUserAborted. Stop
 // listening while you ask one (signal.Stop; a NotifyContext's stop ends the context too): a signal then ends the
-// process, and at a password can leave the terminal without echo. A line's read on Windows, and a password's where no pty can be made elsewhere, cannot be ended: the
-// terminal's mode is put back and the question answers, but the read stays behind and takes the next line, which is
-// dropped, and may be shown as it is typed, and until it has, a further plain question answers huh.ErrUserAborted. A
-// plain form given an output of its own (huh's WithOutput), in a session with none, keeps it, and neither the line left
-// behind nor a Windows password's late one is dropped there: its validator and variable may still take it. Once the context has ended, no later plain
+// process, and at a password can leave the terminal without echo. A line's read on Windows, and a password's where no
+// pty can be made elsewhere, cannot be ended: the terminal's mode is put back and the question answers, but the read
+// stays behind and takes the next line, which is dropped, and may be shown as it is typed, and until it has, a further
+// plain question answers huh.ErrUserAborted. A plain form given an output of its own (huh's WithOutput), in a session
+// with none, keeps it, and neither the line left behind nor a Windows password's late one is dropped there: its
+// validator and variable may still take it. Once the context has ended, no later plain
 // question of the run is read: it answers huh.ErrUserAborted on every system. At a terminal, an end of input, also a
 // second one after text typed with no line end, answers a confirm, select, multi-select or text huh.ErrUserAborted on
 // every system, and a password or Secret on Linux, macOS and the BSDs where a pty can be made. At a password that was
