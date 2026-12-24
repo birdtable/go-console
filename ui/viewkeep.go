@@ -32,6 +32,7 @@ func (s *Session) runKept(f *huh.Form) (result error) {
 		}()
 		if d, ok := in.(fder); ok && isTerminal(in) {
 			p := s.plainInput(in, d.Fd())
+			f = f.WithOutput(formOut{p, s.outW()})
 			return s.askPlain(p, func() error { return runForm(f.WithInput(p)) })
 		}
 		return runForm(f.WithInput(dropReplies(in)))

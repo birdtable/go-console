@@ -27,8 +27,8 @@ func filterTTY(in io.Reader, shown io.Writer) (io.Reader, func() error) {
 }
 
 // filterPty is filterTTY with what ends its reading of the terminal (stop, nil when no pty was made) while the
-// line is still being read, and with eof, when not nil, told of an end of input typed on an empty line.
-func filterPty(in io.Reader, shown io.Writer, eof *atomic.Bool) (io.Reader, func(), func() error) {
+// line is still being read, and with ended, when not nil, called at an end of input typed on an empty line.
+func filterPty(in io.Reader, shown io.Writer, ended func()) (io.Reader, func(), func() error) {
 	nothing := func() error { return nil }
 	f, ok := in.(fder)
 	if !ok {
@@ -56,8 +56,8 @@ func filterPty(in io.Reader, shown io.Writer, eof *atomic.Bool) (io.Reader, func
 	var once sync.Once
 	var gone atomic.Bool
 	keys := dropReplies(tickReader{n, probe, stop, &gone})
-	if eof != nil {
-		keys = &endKey{r: keys, mode: found, eof: eof}
+	if ended != nil {
+		keys = &endKey{r: keys, mode: found, end: ended}
 	}
 	go func() {
 		defer close(over)

@@ -52,6 +52,7 @@ func (s *Session) Secret(prompt string, most int) (string, error) {
 			return "", gone
 		}
 		if err != nil {
+			clear(b) // what was typed before the read failed is no answer
 			return "", err
 		}
 		if len(b) > most {

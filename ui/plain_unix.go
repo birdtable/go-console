@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"sync"
 	"sync/atomic"
 
 	"golang.org/x/sys/unix" //nolint:depguard // the terminal is read where the system keeps it, as in linein_unix.go (arch.ports.24)
@@ -41,35 +42,79 @@ func waitReadable(ctx context.Context, fd uintptr) (ready, endable bool) {
 	}
 }
 
-// passwordPty is filterTTY for a password: fd is the pty's to read, stop ends the reading of the terminal, so that
-// the read of fd ends, and eof is set when the end-of-input key came on an empty line.
+// passwordPty is filterTTY for a password: fd is the pty's to read, stop makes the read of fd fail, and eof is set,
+// and the read fails, when the end-of-input key came on an empty line.
+//
+// The reader of fd (x/term's) takes a read of nothing for no news, and a read of nothing is all a pty's slave gives
+// at its end of input and once its master is closed. So stop puts a pipe's write end over fd, which cannot be read,
+// and closes the pty. On darwin that dup2 waits for a read in flight, which the close ends: it runs beside the
+// read, and end waits for it before fd is closed.
 func passwordPty(in io.Reader, shown io.Writer, eof *atomic.Bool) (fd uintptr, stop func(), end func() error, ok bool) {
-	slave, stop, end := filterPty(in, shown, eof)
-	f, is := slave.(fder)
-	if stop == nil || !is {
+	r, w, err := os.Pipe() // made first: at a program's descriptor limit there is none to make later
+	if err != nil {
 		return 0, nil, nil, false
 	}
-	return f.Fd(), stop, end, true
+	_ = r.Close() //nolint:errcheck // only the write end is used
+	var fail func()
+	made := make(chan struct{})
+	slave, quit, closePty := filterPty(in, shown, func() {
+		eof.Store(true)
+		<-made
+		fail()
+	})
+	f, is := slave.(fder)
+	if quit == nil || !is {
+		_ = w.Close() //nolint:errcheck // nothing to do about a failed close
+		return 0, nil, nil, false
+	}
+	n := int(f.Fd())
+	var once sync.Once
+	failed := make(chan struct{})
+	fail = func() {
+		once.Do(func() {
+			go func() {
+				defer close(failed)
+				redirect(int(w.Fd()), n)
+			}()
+		})
+		quit()
+	}
+	close(made)
+	return uintptr(n), fail, func() error {
+		once.Do(func() { close(failed) }) // nothing failed it: no dup2 to wait for, and none from here on
+		quit()
+		<-failed
+		_ = w.Close() //nolint:errcheck // nothing to do about a failed close
+		return closePty()
+	}, true
 }
 
-// endKey reads a terminal's keys and notes an end of input: its key on an empty line, or twice after text.
+// endKey reads a terminal's keys and notes an end of input: its key on an empty line, or twice running after text.
+// One that comes behind a line in the same read is not noted: it does not undo the answer. One in a read of its own,
+// sent before the line has been taken, may still decline.
+//
+// The count of what is on the line knows no word erase, no erase of a character of several bytes and no
+// literal-next. Too high, the person presses the key once more; too low, a line is declined, never answered.
 type endKey struct {
 	r     io.Reader
 	mode  *unix.Termios
 	typed int
 	ended bool // the key before was the end of input's
-	eof   *atomic.Bool
+	end   func()
 }
 
 func (e *endKey) Read(b []byte) (int, error) {
 	n, err := e.r.Read(b)
+	behindLine := false
 	for _, c := range b[:n] {
 		switch c {
 		case e.mode.Cc[unix.VEOF]:
-			if e.typed == 0 || e.ended {
-				e.eof.Store(true)
+			if !behindLine && (e.typed == 0 || e.ended) {
+				e.end()
 			}
-		case '\r', '\n', e.mode.Cc[unix.VKILL]:
+		case '\r', '\n':
+			e.typed, behindLine = 0, true
+		case e.mode.Cc[unix.VKILL]:
 			e.typed = 0
 		case e.mode.Cc[unix.VERASE]:
 			e.typed = max(e.typed-1, 0)
