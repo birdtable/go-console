@@ -49,7 +49,8 @@ func Stopped(ctx context.Context) (os.Signal, bool) {
 // answers huh.ErrUserAborted. Once the context has ended, no later plain question of the run is read: it answers
 // huh.ErrUserAborted on every system. At a terminal, an end of input, also a second one after text typed with no line
 // end, answers a confirm, select, multi-select or text huh.ErrUserAborted on every system, and a password or Secret
-// on Linux, macOS and the BSDs.
+// on Linux, macOS and the BSDs. At a password that was refused, a second end of input after typed text asks once
+// more, and then answers huh.ErrUserAborted whatever is typed.
 //
 // Ctrl-C typed at a prompt is a key and no signal, and works as without this Option; at a plain question it is a
 // signal, and so the caller's. Main's menu and its offer to
