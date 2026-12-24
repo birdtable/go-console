@@ -22,13 +22,14 @@ import (
 // /dev/tty on darwin) it is readable, reads nothing and refuses a write with EIO (tickReader): end then returns
 // errTerminalGone. How fast reads of nothing come back says nothing. When no pty can be made the input is as it was.
 func filterTTY(in io.Reader, shown io.Writer) (io.Reader, func() error) {
-	slave, _, end := filterPty(in, shown, nil)
+	slave, _, end := filterPty(in, shown, nil, nil)
 	return slave, end
 }
 
 // filterPty is filterTTY with what ends its reading of the terminal (stop, nil when no pty was made) while the
-// line is still being read, and with ended, when not nil, called at an end of input typed on an empty line.
-func filterPty(in io.Reader, shown io.Writer, ended func()) (io.Reader, func(), func() error) {
+// line is still being read, and with what is called, when not nil: ended at an end of input typed on an empty line,
+// and lost when the terminal is gone, before the pty's master is closed.
+func filterPty(in io.Reader, shown io.Writer, ended, lost func()) (io.Reader, func(), func() error) {
 	nothing := func() error { return nil }
 	f, ok := in.(fder)
 	if !ok {
@@ -62,6 +63,9 @@ func filterPty(in io.Reader, shown io.Writer, ended func()) (io.Reader, func(), 
 	go func() {
 		defer close(over)
 		_, _ = io.Copy(p.Master(), keys) //nolint:errcheck // it ends when the line is read, or the pty is gone
+		if lost != nil && gone.Load() {
+			lost()
+		}
 		once.Do(func() { close(stop) })
 		<-echoed
 		_ = p.Master().Close() //nolint:errcheck // nothing to do about a failed close: if the terminal went, the reader of the slave has the end of input

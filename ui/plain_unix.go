@@ -43,7 +43,7 @@ func waitReadable(ctx context.Context, fd uintptr) (ready, endable bool) {
 }
 
 // passwordPty is filterTTY for a password: fd is the pty's to read, stop makes the read of fd fail, and eof is set,
-// and the read fails, when the end-of-input key came on an empty line.
+// and the read fails, when the end-of-input key came on an empty line. A terminal that is gone fails the read too.
 //
 // The reader of fd (x/term's) takes a read of nothing for no news, and a read of nothing is all a pty's slave gives
 // at its end of input and once its master is closed. So stop puts a pipe's write end over fd, which cannot be read,
@@ -57,11 +57,14 @@ func passwordPty(in io.Reader, shown io.Writer, eof *atomic.Bool) (fd uintptr, s
 	_ = r.Close() //nolint:errcheck // only the write end is used
 	var fail func()
 	made := make(chan struct{})
-	slave, quit, closePty := filterPty(in, shown, func() {
-		eof.Store(true)
+	lost := func() {
 		<-made
 		fail()
-	})
+	}
+	slave, quit, closePty := filterPty(in, shown, func() {
+		eof.Store(true)
+		lost()
+	}, lost)
 	f, is := slave.(fder)
 	if quit == nil || !is {
 		_ = w.Close() //nolint:errcheck // nothing to do about a failed close
