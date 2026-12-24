@@ -39,6 +39,7 @@ type plainInput struct {
 	mu   sync.Mutex
 	busy bool // a line was taken in time, and the form is checking it
 	left bool // the question is over: no line is taken
+	held bool // a password read is up that is not left behind: it is waited for
 }
 
 func (s *Session) plainInput(in io.Reader, fd uintptr) *plainInput {
@@ -86,7 +87,7 @@ func (p *plainInput) took() {
 func (p *plainInput) leave(over <-chan struct{}) bool {
 	for {
 		p.mu.Lock()
-		if !p.busy {
+		if !p.busy && !p.held {
 			p.left = true
 			p.mu.Unlock()
 			return true
@@ -124,6 +125,7 @@ func (o formOut) Write(b []byte) (int, error) {
 // Read reads a line, and does not return once the question is cut: huh reads on the goroutine of the form's Run.
 func (p *plainInput) Read(b []byte) (int, error) {
 	p.cutIfOver()
+	p.hold(false)
 	p.reading()
 	n, err := p.lines.Read(b)
 	if errors.Is(err, io.EOF) {
@@ -134,6 +136,13 @@ func (p *plainInput) Read(b []byte) (int, error) {
 		p.took()
 	}
 	return n, err //nolint:wrapcheck // io.Reader's callers compare io.EOF by ==
+}
+
+// hold says whether a password read is up that is waited for.
+func (p *plainInput) hold(held bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.held = held
 }
 
 // cutIfOver cuts the question once the context has ended, or the input of an earlier password did.
@@ -149,6 +158,10 @@ func (p *plainInput) Fd() uintptr {
 	p.cutIfOver()
 	fd, stop, end, ok := passwordPty(p.in, p.shown, &p.ptyEOF)
 	if !ok {
+		if !leavesPasswordRead {
+			p.hold(true)
+			return p.fd
+		}
 		p.cannotEnd()
 		p.reading() // no line of this field is taken yet, and a form with its own output says so nowhere else
 		return p.fd

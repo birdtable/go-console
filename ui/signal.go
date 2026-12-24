@@ -43,16 +43,19 @@ func Stopped(ctx context.Context) (os.Signal, bool) {
 // The end of the commands' context ends the prompt or the view that is up, and the terminal is put back: a prompt
 // answers huh.ErrUserAborted, which Ask turns into the declined ending, a Follow ends with ErrInterrupted, and RunLive
 // and Page with bubbletea's ErrInterrupted. A plain question (--accessible, --plain, TERM=dumb) is a line read and
-// starts no program, and ends the same way, a password and Secret too. On Windows, and at a password where no pty
-// can be made, the read that is up cannot be ended: the terminal's mode is put back and the question answers, but
-// the read stays behind and takes the next line, which is dropped, and may be shown as it is typed, and until it
-// has, a further plain question answers huh.ErrUserAborted. A plain form given an output of its own (huh's
-// WithOutput), in a session with none, keeps it, and the line left behind is not dropped there: its validator and
-// variable may still take it. Once the context has ended, no later plain question of the run is read: it answers
-// huh.ErrUserAborted on every system. At a terminal, an end of input, also a second one after text typed with no
-// line end, answers a confirm, select, multi-select or text huh.ErrUserAborted on every system, and a password or
-// Secret on Linux, macOS and the BSDs where a pty can be made. At a password that was refused, a second end of
-// input after typed text asks once more, and then answers huh.ErrUserAborted whatever is typed.
+// starts no program, and ends the same way, a password and Secret too, except on Windows. There a password and Secret
+// are not ended: they wait for their answer, or the end of the input. Stop listening while you ask one (signal.Stop; a
+// NotifyContext's stop ends the context too): a signal then ends the process, and at a password can leave the terminal
+// without echo. A line's read on Windows, and a password's where no pty can be made elsewhere, cannot be ended: the
+// terminal's mode is put back and the question answers, but the read stays behind and takes the next line, which is
+// dropped, and may be shown as it is typed, and until it has, a further plain question answers huh.ErrUserAborted. A
+// plain form given an output of its own (huh's WithOutput), in a session with none, keeps it, and the line left behind
+// is not dropped there: its validator and variable may still take it. Once the context has ended, no later plain
+// question of the run is read: it answers huh.ErrUserAborted on every system. At a terminal, an end of input, also a
+// second one after text typed with no line end, answers a confirm, select, multi-select or text huh.ErrUserAborted on
+// every system, and a password or Secret on Linux, macOS and the BSDs where a pty can be made. At a password that was
+// refused, a second end of input after typed text asks once more, and then answers huh.ErrUserAborted whatever is
+// typed.
 //
 // Ctrl-C typed at a prompt is a key and no signal, and works as without this Option; at a plain question it is a
 // signal, and so the caller's. Main's menu and its offer to

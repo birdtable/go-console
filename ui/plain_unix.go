@@ -42,6 +42,9 @@ func waitReadable(ctx context.Context, fd uintptr) (ready, endable bool) {
 	}
 }
 
+// leavesPasswordRead is whether a password read that cannot be ended is left behind.
+const leavesPasswordRead = true
+
 // passwordPty is filterTTY for a password: fd is the pty's to read, stop makes the read of fd fail, and eof is set,
 // and the read fails, when the end-of-input key came on an empty line. A terminal that is gone fails the read too.
 //
