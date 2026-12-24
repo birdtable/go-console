@@ -12,7 +12,7 @@ import (
 func waitReadable(context.Context, uintptr) (ready, endable bool) { return true, false }
 
 // leavesPasswordRead is false: on Windows a password read that is left behind holds the console, and the terminal's
-// mode cannot be put back meanwhile. It is waited for.
+// mode cannot be put back meanwhile. It is waited for, and a line typed after the context has ended is dropped.
 const leavesPasswordRead = false
 
 // passwordPty has no pty here.

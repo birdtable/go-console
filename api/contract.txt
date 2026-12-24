@@ -7,6 +7,7 @@ ui	TestAGradientWordmarkInSixteenColoursIsTheActionColour	all	A Brand with a Gra
 ui	TestAGradientWordmarkIsBlendedPerColumnInTruecolor	all	A Brand with a Gradient draws the wordmark on a terminal of 24 bits in one colour a column, from the first stop to the second of its ground, with the same letters as without one.
 ui	TestAGradientWordmarkIsPlainUnderNOCOLOR	all	A Brand with a Gradient draws the banner under NO_COLOR as it does without one, with no escape, and Detect gives the depth the gradient is drawn in.
 ui	TestAGradientWordmarkIsTheNearestOf256Colours	all	A Brand with a Gradient draws the wordmark on a terminal of 256 colours in each column's nearest of them, and writes no 24-bit colour.
+ui	TestALineTypedAfterAPasswordEndedReachesNothing	windows	At a Windows console, a line typed after Ctrl+C at a plain password field or Secret reaches no validator or variable: declined, and the mode is back.
 ui	TestANameHidesWhatShellInvisibleHidesAndNothingElse	all	Name and a followed line hide a rune exactly when shell.Invisible says it is invisible, for every rune in a plain text: an unassigned rune, a space that is not U+0020 and a blank-drawing rune are quoted.
 ui	TestANilGradientDrawsTheActionColourAtEveryDepth	all	A Brand with no Gradient draws the wordmark in the action colour at every colour depth.
 ui	TestAPanicInAPlainQuestionsValidatorStaysAPanic	linux,darwin	A panic of a caller's validator at a plain question ends the run as a panic, and is not taken for a question that was ended.

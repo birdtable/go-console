@@ -20,8 +20,8 @@ import (
 // most bytes, with the space around it cut. When the input is a terminal,
 // prompt is put on the session's error stream and the line is typed with the echo off.
 // Nothing typed is kept anywhere but the answer. At a terminal, an end of input with no line typed, and under
-// Execute the end of the run's context, answer huh.ErrUserAborted (an end of input on Linux, macOS and the BSDs; on Windows the
-// context does not end the read, and it answers once a line is typed).
+// Execute the end of the run's context, answer huh.ErrUserAborted (an end of input on Linux, macOS and the BSDs). On Windows,
+// after Ctrl+C or the context's end, it returns once Enter is pressed, and the text typed is dropped.
 func (s *Session) Secret(prompt string, most int) (string, error) {
 	in := s.inR()
 	if terminalGone(in) {

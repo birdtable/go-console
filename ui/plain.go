@@ -158,12 +158,9 @@ func (p *plainInput) Fd() uintptr {
 	p.cutIfOver()
 	fd, stop, end, ok := passwordPty(p.in, p.shown, &p.ptyEOF)
 	if !ok {
-		if !leavesPasswordRead {
-			p.hold(true)
-			return p.fd
-		}
-		p.cannotEnd()
-		p.reading() // no line of this field is taken yet, and a form with its own output says so nowhere else
+		p.hold(!leavesPasswordRead) // before cannotEnd: a read that is waited for is never left behind
+		p.cannotEnd()               // either way, a line that comes late is dropped
+		p.reading()                 // no line of this field is taken yet, and a form with its own output says so nowhere else
 		return p.fd
 	}
 	unhook := func() bool { return false }
