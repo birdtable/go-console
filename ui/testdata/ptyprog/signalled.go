@@ -7,10 +7,12 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"reflect"
 	"strings"
 	"syscall" //nolint:depguard // the signals a caller takes on under ui.WithoutSignals (arch.ports.24)
 
 	"charm.land/huh/v2"
+	"github.com/charmbracelet/x/term"
 
 	"github.com/birdtable/go-console/ui"
 )
@@ -36,6 +38,8 @@ func askSignalled(run *ui.Session) int {
 	switch os.Getenv("PTYPROG_FIELD") {
 	case "secret":
 		return askSecret(run)
+	case "late-secret", "late-password", "late-then-password":
+		return askLate(run, os.Getenv("PTYPROG_FIELD"))
 	case "own-output": // a form with an output of the program's own
 		return askOwnOutput(run)
 	case "twice": // an ended Secret, and then one that reads its own line
@@ -116,6 +120,36 @@ func askForm(run *ui.Session, name string) int {
 	}
 	fmt.Printf("\nANSWERED yes=%v picked=%q typed=%q many=%q\n", yes, picked, typed, many)
 	return 0
+}
+
+// askLate is a password question that a test ends and then types a line to: it says whether a validator saw a line,
+// what the variable holds, and whether the console's mode is back.
+func askLate(run *ui.Session, name string) int {
+	var (
+		yes   bool
+		typed string
+		code  int
+	)
+	before, berr := term.GetState(os.Stdin.Fd())
+	if name == "late-secret" {
+		code = askSecret(run)
+	} else {
+		title := "Which way?"
+		var fields []huh.Field
+		if name == "late-then-password" {
+			fields = append(fields, huh.NewConfirm().Title(title).Value(&yes))
+			title = "Password?"
+		}
+		fields = append(fields, huh.NewInput().Title(title).EchoMode(huh.EchoModePassword).Value(&typed).
+			Validate(func(string) error { fmt.Println("VALIDATED"); return nil }))
+		if e := run.Ask(huh.NewForm(huh.NewGroup(fields...)), "--way"); e != nil {
+			_ = run.End(e)
+			code = e.Code()
+		}
+	}
+	after, aerr := term.GetState(os.Stdin.Fd())
+	fmt.Printf("\ntyped=%q mode-back:%v\n", typed, berr == nil && aerr == nil && reflect.DeepEqual(before, after))
+	return code
 }
 
 // askOwnOutput asks a form that has its own output, and says whether the question was written to it.
