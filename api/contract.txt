@@ -1,5 +1,6 @@
 measure	TestContrastRatioRows	all	ContrastRatio answers the WCAG ratio of two colours, from 1 for a colour against itself to 21 for black on white.
 ui	TestACutPickCountsTheChoicesOutOfView	all	A Session.Pick of more choices than fit the screen says how many are out of view, above and below; every one is reached with the arrow keys and answered.
+ui	TestACutPlainFormAsksNothingMore	linux,darwin	A plain form that a signal or an end of input ends is declined: its question is not asked again, no later field is asked and huh does not panic.
 ui	TestAFlagMarkedSecretIsNeverInTheLineAndTheOfferKeepsItsValue	all	A flag marked Secret is a placeholder in the apply line, on every stream and in the run's result, and the words the offer runs keep the value that was typed.
 ui	TestAGradientDrawsNothingOffATerminal	all	A Brand with a Gradient draws no banner off a terminal, and Arrive says so.
 ui	TestAGradientWordmarkInSixteenColoursIsTheActionColour	all	A Brand with a Gradient draws the wordmark on a terminal of 16 colours, or whose ColourBits is not said, in the action colour, byte for byte as without one.
@@ -8,15 +9,18 @@ ui	TestAGradientWordmarkIsPlainUnderNOCOLOR	all	A Brand with a Gradient draws th
 ui	TestAGradientWordmarkIsTheNearestOf256Colours	all	A Brand with a Gradient draws the wordmark on a terminal of 256 colours in each column's nearest of them, and writes no 24-bit colour.
 ui	TestANameHidesWhatShellInvisibleHidesAndNothingElse	all	Name and a followed line hide a rune exactly when shell.Invisible says it is invisible, for every rune in a plain text: an unassigned rune, a space that is not U+0020 and a blank-drawing rune are quoted.
 ui	TestANilGradientDrawsTheActionColourAtEveryDepth	all	A Brand with no Gradient draws the wordmark in the action colour at every colour depth.
+ui	TestAPanicInAPlainQuestionsValidatorStaysAPanic	linux,darwin	A panic of a caller's validator at a plain question ends the run as a panic, and is not taken for a question that was ended.
 ui	TestAPickThatFitsHasNoCount	all	A Session.Pick whose choices all fit shows no line of choices out of view.
 ui	TestAQuestionInAHeldRunEchoesItsAnswer	linux,darwin	A question asked inside Session.HoldTerminal shows what is typed to answer it, and the hold is taken again after it: what is typed next is not shown.
 ui	TestASecondSignalNeitherEndsTheProcessNorChangesTheCause	linux,darwin	A second signal, while the command the first one stopped still runs, does not end the process and does not change what Stopped answers.
 ui	TestASecretFlagTypedWithItsValueInTheSameWordOrRepeatedIsNeverInTheLine	all	A flag marked Secret and typed as --name=value, or given more than once, is a placeholder in the apply line, once for each value, and the words the offer runs keep every value typed.
+ui	TestASignalEndsAPlainLineQuestion	linux,darwin	SIGINT and SIGTERM under Execute, and the end of a caller's context under WithoutSignals, end a plain confirm, select or text at a terminal: not answered, declined, and the terminal's mode as before.
 ui	TestAddFlagsGivesATreeTheSharedFlagsBeforeExecute	all	After Session.AddFlags, once or twice, a parse of the tree before Execute sets the session, and Execute on that tree runs with no refusal and one flag of each name.
 ui	TestAnAnsweredPickShowsItsTitleOnce	linux,darwin	An answered Session.Pick leaves its question on the screen once.
 ui	TestAnErrorHandlerThatHandlesGivesTheCodeAndNoEnding	all	A WithErrorHandler that answers handled gives Main its exit code, held to 0..255, and ui paints no ending.
 ui	TestContrastRatioRows	all	ContrastRatio answers the WCAG ratio of two colours, from 1 for a colour against itself to 21 for black on white.
 ui	TestCtrlBreakCancelsMainsContextAndEndsOnTheFailedEnding	windows	Ctrl+Break cancels the context Main gives its commands, and a command that returns it ends the run on the failed ending.
+ui	TestEndOfInputIsNoAnswerToAPlainConfirm	linux,darwin	An end of input with no line typed at a plain confirm at a terminal is no answer, so its default is not taken.
 ui	TestExecuteRefusesASharedNameOnPflagsGlobalSet	all	Execute refuses a flag of a shared name defined on pflag's global set, with AddFlags and without, keeps a global flag of another name, and runs a second time on the same tree with the same session.
 ui	TestExecuteStillRefusesAFlagThatIsNotTheSessionsOwn	all	Execute refuses a flag of a shared name that is the program's own, defined before AddFlags or after, on the root or below, and one that another session's AddFlags gave.
 ui	TestHelpWithTheKitsFlagsIsTheHelpWithTheProgramsOwn	all	Help of a program that names the shared flags is byte for byte the help of the same program registering those flags itself, with [--flags] only on a command that has a flag of its own.
@@ -44,9 +48,11 @@ ui	TestTheCountFollowsTheFilter	all	The count of choices out of view is of the c
 ui	TestTheCountMatchesWhatHuhKeepsOnAPaintingStream	all	On a stream that paints, the count of choices out of view is of the rows huh keeps for a filter, which matches the whole key of a row, colour codes included.
 ui	TestTheEmojiJoinerAndSelectorsAreTheOneExceptionToShellInvisible	all	The joiner between two pictures and the selectors an emoji or a keycap is drawn with stay in a name, and are quoted between letters.
 ui	TestTheSharedFlagCheckMergesNothingIntoACommand	all	After Execute with FlagNames a command that did not run holds no flag it did not define: the shared-flag check merges no parent's persistent flag into it.
+ui	TestWithoutSignalsAPageEndsWithTheContext	all	With WithoutSignals, a Page that is up when the commands' context ends is ended, as an interrupt ends it.
 ui	TestWithoutSignalsAPromptIsTheCallers	linux,darwin	With WithoutSignals, a prompt that is up when the caller ends its context on a signal is not answered and the terminal's mode is as before; a signal the caller only hears leaves the prompt up to be answered.
 ui	TestWithoutSignalsASignalLeavesTheContextAlive	linux,darwin	With WithoutSignals, SIGINT and SIGTERM are the caller's: the commands' context stays, and the caller's own listener has the signal.
 ui	TestWithoutSignalsAViewEndsWithTheContext	all	With WithoutSignals, a Follow and a live view that are up when the commands' context ends are ended, as an interrupt ends them.
+ui	TestWithoutSignalsAViewsOwnDeadlineIsNoInterrupt	all	With WithoutSignals, a view a caller gave a context of its own, ended by that one's deadline, answers with that error and not as an interrupt.
 ui	TestWithoutSignalsCtrlBreakLeavesTheContextAlive	windows	With WithoutSignals, a Ctrl+Break is the caller's: the commands' context stays, and the run ends as the command ends it.
 ui	TestWithoutSignalsTheContextEndsAsTheCallersAndTheRunDo	all	With WithoutSignals, Stopped names the signal of a caller that cancelled with a SignalError and nothing for a plain cancel, and the commands' context has ended once the run returned.
 ui	TestYesNeverAnswersTheOffer	all	prog fix --yes at a terminal ends dry, makes no offer and reruns nothing.

@@ -27,10 +27,11 @@ func (s *Session) runKept(f *huh.Form) (result error) {
 				result = gone // huh takes the end of the input for the answer it has
 			}
 		}()
-		if err := f.WithInput(dropReplies(in)).Run(); err != nil {
-			return fmt.Errorf("%w", err) // the same text and the same errors.Is as huh's
+		if d, ok := in.(fder); ok && isTerminal(in) {
+			p := s.plainInput(in, d.Fd())
+			return runCut(f.WithInput(p))
 		}
-		return nil
+		return runForm(f.WithInput(dropReplies(in)))
 	}
 	// tea.Quit renders once more on a cancel, tea.Interrupt does not.
 	f.SubmitCmd, f.CancelCmd = tea.Quit, tea.Quit
@@ -48,6 +49,29 @@ func (s *Session) runKept(f *huh.Form) (result error) {
 		return huh.ErrUserAborted
 	}
 	return err
+}
+
+// runForm is f.Run, with the same text and the same errors.Is as huh's.
+func runForm(f *huh.Form) error {
+	if err := f.Run(); err != nil {
+		return fmt.Errorf("%w", err)
+	}
+	return nil
+}
+
+// runCut is runForm for a form that reads a plainInput: a question cut in it is huh.ErrUserAborted. Any other
+// panic goes on as it was.
+func runCut(f *huh.Form) (result error) {
+	defer func() {
+		switch v := recover(); v.(type) {
+		case nil:
+		case cutQuestion:
+			result = huh.ErrUserAborted
+		default:
+			panic(v) //nolint:forbidigo // not ours: a fault in huh or in a caller's validator
+		}
+	}()
+	return runForm(f)
 }
 
 // keptModel is the program's model: a pointer, so what it remembers outlives each Update.
