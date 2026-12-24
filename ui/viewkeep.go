@@ -9,10 +9,17 @@ package ui
 import (
 	"errors"
 	"fmt"
+	"reflect"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 )
+
+// hasOutput is whether an output was set on f. huh has no getter; a huh that renames the field reads as none.
+func hasOutput(f *huh.Form) bool {
+	v := reflect.ValueOf(f).Elem().FieldByName("output")
+	return v.Kind() == reflect.Interface && !v.IsNil()
+}
 
 // runKept runs f as huh's Run does, with its last screen left in place. A plain form is huh's own.
 func (s *Session) runKept(f *huh.Form) (result error) {
@@ -20,6 +27,9 @@ func (s *Session) runKept(f *huh.Form) (result error) {
 	if s.Accessible() {
 		if terminalGone(s.inR()) {
 			return errTerminalGone
+		}
+		if s.leftBehind() {
+			return huh.ErrUserAborted
 		}
 		in, end := s.lineInput() // a password is read from the descriptor, past the filter below
 		defer func() {           // the layer ends on a panic too, and the terminal is put back
@@ -29,7 +39,10 @@ func (s *Session) runKept(f *huh.Form) (result error) {
 		}()
 		if d, ok := in.(fder); ok && isTerminal(in) {
 			p := s.plainInput(in, d.Fd())
-			return runCut(f.WithInput(p))
+			if s.out != nil || !hasOutput(f) { // a caller's own output stays, and a line left behind is not dropped there
+				f = f.WithOutput(formOut{p, s.outW()})
+			}
+			return s.askPlain(p, func() error { return runForm(f.WithInput(p)) })
 		}
 		return runForm(f.WithInput(dropReplies(in)))
 	}
@@ -59,9 +72,9 @@ func runForm(f *huh.Form) error {
 	return nil
 }
 
-// runCut is runForm for a form that reads a plainInput: a question cut in it is huh.ErrUserAborted. Any other
-// panic goes on as it was.
-func runCut(f *huh.Form) (result error) {
+// runCut is ask, which reads a plainInput: a question cut in it is huh.ErrUserAborted. Any other panic goes on as it
+// was.
+func runCut(ask func() error) (result error) {
 	defer func() {
 		switch v := recover(); v.(type) {
 		case nil:
@@ -71,7 +84,7 @@ func runCut(f *huh.Form) (result error) {
 			panic(v) //nolint:forbidigo // not ours: a fault in huh or in a caller's validator
 		}
 	}()
-	return runForm(f)
+	return ask()
 }
 
 // keptModel is the program's model: a pointer, so what it remembers outlives each Update.

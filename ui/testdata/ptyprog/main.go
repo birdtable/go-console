@@ -64,6 +64,7 @@ func main() {
 	ctx, taken := takenSignals()
 	opts = append(opts, taken...)
 	before := sttyState()
+	asked := 0 // what askSignalled answered, where no ending carries it
 	code := ui.Main(ctx, func(run *ui.Session) *cobra.Command {
 		root := &cobra.Command{Use: "tool", Short: "does a thing for the folder it is run in, and says what it changed"}
 		root.Flags().Bool("loud", false, "make noise about every file the run reads or writes, one line each")
@@ -71,7 +72,7 @@ func main() {
 		root.Run = func(c *cobra.Command, _ []string) {
 			runPicked(run)
 			if len(taken) > 0 || os.Getenv("PTYPROG") == "plain" {
-				askSignalled(run)
+				asked = askSignalled(run)
 				if sig, ok := ui.Stopped(c.Context()); ok {
 					fmt.Println("STOPPED", sig)
 				}
@@ -87,6 +88,9 @@ func main() {
 		}
 		return root
 	}, brand, opts...)
+	if code == 0 {
+		code = asked
+	}
 	if os.Getenv("PTYPROG_RUN") != "" {
 		fmt.Printf("mode-same:%v\n", sttyState() == before)
 	}

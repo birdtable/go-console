@@ -79,8 +79,10 @@ type Session struct {
 	// unsignalled is the commands' context while an Execute given WithoutSignals runs, nil at every other time: the
 	// programs ui starts take no signal then, and end with it (teaBase).
 	unsignalled atomic.Pointer[context.Context]
-	// asking is the context a plain line question ends with, while an Execute runs.
+	// asking is the context a plain question ends with, while an Execute runs; left closes when a read that
+	// could not be ended is over.
 	asking atomic.Pointer[context.Context]
+	left   atomic.Pointer[chan struct{}]
 
 	code atomic.Int32
 

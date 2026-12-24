@@ -22,35 +22,50 @@ import (
 // /dev/tty on darwin) it is readable, reads nothing and refuses a write with EIO (tickReader): end then returns
 // errTerminalGone. How fast reads of nothing come back says nothing. When no pty can be made the input is as it was.
 func filterTTY(in io.Reader, shown io.Writer) (io.Reader, func() error) {
+	slave, _, end := filterPty(in, shown, nil, nil)
+	return slave, end
+}
+
+// filterPty is filterTTY with what ends its reading of the terminal (stop, nil when no pty was made) while the
+// line is still being read, and with what is called, when not nil: ended at an end of input typed on an empty line,
+// and lost when the terminal is gone, before the pty's master is closed.
+func filterPty(in io.Reader, shown io.Writer, ended, lost func()) (io.Reader, func(), func() error) {
 	nothing := func() error { return nil }
 	f, ok := in.(fder)
 	if !ok {
-		return in, nothing
+		return in, nil, nothing
 	}
 	n := int(f.Fd())
 	found, err := unix.IoctlGetTermios(n, ioctlGetTermios)
 	if err != nil {
-		return in, nothing
+		return in, nil, nothing
 	}
 	probe, closeProbe := writeProbe(n)
 	p, err := xpty.NewUnixPty(80, 24)
 	if err != nil {
 		closeProbe()
-		return in, nothing
+		return in, nil, nothing
 	}
 	restore, ok := quietTTY(n)
 	if !ok {
 		_ = p.Close() //nolint:errcheck // nothing to do about a failed close
 		closeProbe()
-		return in, nothing
+		return in, nil, nothing
 	}
 	editLike(int(p.Slave().Fd()), found)
 	stop, over, echoed := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	var gone atomic.Bool
+	keys := dropReplies(tickReader{n, probe, stop, &gone})
+	if ended != nil {
+		keys = &endKey{r: keys, mode: found, end: ended}
+	}
 	go func() {
 		defer close(over)
-		_, _ = io.Copy(p.Master(), dropReplies(tickReader{n, probe, stop, &gone})) //nolint:errcheck // it ends when the line is read, or the pty is gone
+		_, _ = io.Copy(p.Master(), keys) //nolint:errcheck // it ends when the line is read, or the pty is gone
+		if lost != nil && gone.Load() {
+			lost()
+		}
 		once.Do(func() { close(stop) })
 		<-echoed
 		_ = p.Master().Close() //nolint:errcheck // nothing to do about a failed close: if the terminal went, the reader of the slave has the end of input
@@ -59,8 +74,9 @@ func filterTTY(in io.Reader, shown io.Writer) (io.Reader, func() error) {
 		defer close(echoed)
 		_, _ = io.Copy(shown, pollReader{int(p.Master().Fd()), stop}) //nolint:errcheck // it ends when stop is closed, or the pty is gone
 	}()
-	return p.Slave(), func() error {
-		once.Do(func() { close(stop) })
+	quit := func() { once.Do(func() { close(stop) }) }
+	return p.Slave(), quit, func() error {
+		quit()
 		_ = p.Slave().Close() //nolint:errcheck // a write to the pty that waits for room ends with it
 		<-over
 		<-echoed

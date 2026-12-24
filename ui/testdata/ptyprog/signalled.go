@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall" //nolint:depguard // the signals a caller takes on under ui.WithoutSignals (arch.ports.24)
 
 	"charm.land/huh/v2"
@@ -32,12 +34,23 @@ func askSignalled(run *ui.Session) int {
 		field  huh.Field
 	)
 	switch os.Getenv("PTYPROG_FIELD") {
+	case "secret":
+		return askSecret(run)
+	case "own-output": // a form with an output of the program's own
+		return askOwnOutput(run)
+	case "twice": // an ended Secret, and then one that reads its own line
+		if code := askSecret(run); code != 6 {
+			return 1
+		}
+		return askSecret(run)
+	case "password":
+		field = huh.NewInput().Title("Which way?").EchoMode(huh.EchoModePassword).Value(&typed)
 	case "yes":
 		yes = true
 		field = huh.NewConfirm().Title("Which way?").Value(&yes)
 	case "confirm":
 		field = huh.NewConfirm().Title("Which way?").Value(&yes)
-	case "refused", "multi", "novalue", "then-password", "panics", "refused-text":
+	case "refused", "multi", "novalue", "then-password", "own-then-password", "panics", "refused-text":
 		return askForm(run, os.Getenv("PTYPROG_FIELD"))
 	case "select":
 		field = huh.NewSelect[string]().Title("Which way?").
@@ -81,23 +94,59 @@ func askForm(run *ui.Session, name string) int {
 			Validate(func([]string) error { return refuse() })}
 	case "novalue":
 		fields = []huh.Field{huh.NewSelect[string]().Title("Which way?").Options(options...).Key("way")}
-	case "then-password":
+	case "then-password", "own-then-password":
 		fields = []huh.Field{
 			huh.NewConfirm().Title("Which way?").Value(&yes),
 			huh.NewInput().Title("Password?").EchoMode(huh.EchoModePassword).Value(&typed),
 		}
 	case "panics":
 		fields = []huh.Field{huh.NewInput().Title("Which way?").Value(&typed).
-			Validate(func(string) error { panic("the validator's own") })}
+			Validate(theValidatorsPanic)}
 	default:
 		fields = []huh.Field{huh.NewInput().Title("Which way?").Value(&typed).
 			Validate(func(string) error { return refuse() })}
 	}
-	if e := run.Ask(huh.NewForm(huh.NewGroup(fields...)), "--way"); e != nil {
+	form := huh.NewForm(huh.NewGroup(fields...))
+	if name == "own-then-password" {
+		form = form.WithOutput(os.Stderr)
+	}
+	if e := run.Ask(form, "--way"); e != nil {
 		_ = run.End(e)
 		return e.Code()
 	}
 	fmt.Printf("\nANSWERED yes=%v picked=%q typed=%q many=%q\n", yes, picked, typed, many)
+	return 0
+}
+
+// askOwnOutput asks a form that has its own output, and says whether the question was written to it.
+func askOwnOutput(run *ui.Session) int {
+	var typed string
+	var own strings.Builder
+	form := huh.NewForm(huh.NewGroup(huh.NewInput().Title("Which way?").Value(&typed))).
+		WithOutput(io.MultiWriter(&own, os.Stdout))
+	e := run.Ask(form, "--way")
+	fmt.Printf("\nOWN=%v typed=%q\n", strings.Contains(own.String(), "Which way?"), typed)
+	if e == nil {
+		return 0
+	}
+	return e.Code()
+}
+
+// theValidatorsPanic is a validator a panic's stack can be asked for by name.
+func theValidatorsPanic(string) error { panic("the validator's own") }
+
+// askSecret is a Session.Secret: 6, the declined ending's code, when it was backed out of.
+func askSecret(run *ui.Session) int {
+	typed, err := run.Secret("Which way?", 100)
+	switch {
+	case errors.Is(err, huh.ErrUserAborted):
+		fmt.Println("ABORTED")
+		return 6
+	case err != nil:
+		fmt.Println(err)
+		return 1
+	}
+	fmt.Printf("\nANSWERED typed=%q\n", typed)
 	return 0
 }
 
