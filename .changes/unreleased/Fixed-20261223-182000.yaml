@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'ui: a prompt that SIGTERM ends answers as backed out of (huh.ErrUserAborted), not as answered with the value it held, and Follow.Run returns ErrInterrupted, not nil.'
-time: 2026-12-23T18:20:00Z
