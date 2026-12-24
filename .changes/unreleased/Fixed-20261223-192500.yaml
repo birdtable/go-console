@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'ui: an end of input (Ctrl-D) with no line typed at a plain confirm, select, multi-select or text at a terminal answers huh.ErrUserAborted, and no longer takes the default. Input from a pipe or a file is as before.'
-time: 2026-12-23T19:25:00Z

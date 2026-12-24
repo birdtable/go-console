@@ -2,6 +2,39 @@
 
 What each release of go-console changed.
 
+## v0.26.1 (2026-12-24)
+
+### Fixed
+- ui: a plain confirm, select, multi-select or text at a terminal (--accessible, --plain, TERM=dumb) is ended by SIGINT or SIGTERM under Execute, and answers as backed out of (huh.ErrUserAborted). Linux, macOS and the BSDs; a password, and Windows, are as before. Under ui.WithoutSignals the end of the caller's context ends those too.
+- ui: an end of input (Ctrl-D) with no line typed at a plain confirm, select, multi-select or text at a terminal answers huh.ErrUserAborted, and no longer takes the default. Input from a pipe or a file is as before.
+
+Names added, removed or moved since v0.26.0: none.
+
+No dependency moves: go.mod is as it was at v0.26.0.
+
+Size: the non-test Go lines are 10357, at the ceiling of 10357, where v0.26.0 had 10213: 144 more (1.4 percent), for the end of a plain question on a signal or an end of input.
+
+Where the checks ran: Linux, macOS and Windows in CI on the last pull request, and the release tier at the tag; the run ids are in Tag check: The proved runs.
+
+## v0.26.0 (2026-12-24)
+
+### Added
+- ui.WithoutSignals: an Option that leaves os.Interrupt and SIGTERM to the caller. Execute, and the prompts and views it runs, do not listen for them; the end of the caller's context ends the prompt or view that is up, and puts the terminal back. A plain question (--accessible, --plain, TERM=dumb) is not ended by it.
+
+### Changed
+- ui: HereDialect takes the names of shells from go-shell v0.5.0 (shell.ProgramDialect), so rbash is a shell, a name is read by what follows its last separator, and the error for a shell with no dialect quotes the name.
+
+### Fixed
+- ui: a prompt that SIGTERM ends answers as backed out of (huh.ErrUserAborted), not as answered with the value it held, and Follow.Run returns ErrInterrupted, not nil.
+
+Names added since v0.25.4: `ui.WithoutSignals`. None removed or moved.
+
+Dependency: github.com/birdtable/go-shell goes from v0.2.1 to v0.5.0.
+
+Size: the non-test Go lines are 10213, at the ceiling of 10213, where v0.25.4 had 10160: 53 more (0.5 percent), for ui.WithoutSignals and the end of a prompt on SIGTERM.
+
+v0.26.0 has no release page: its tree still held these entries as unreleased files. Use v0.26.1.
+
 ## v0.25.4 (2026-12-22)
 
 ### Security

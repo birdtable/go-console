@@ -1,3 +1,0 @@
-kind: Changed
-body: 'ui: HereDialect takes the names of shells from go-shell v0.5.0 (shell.ProgramDialect), so rbash is a shell, a name is read by what follows its last separator, and the error for a shell with no dialect quotes the name.'
-time: 2026-12-23T18:25:00Z

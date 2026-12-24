@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'ui: a plain confirm, select, multi-select or text at a terminal (--accessible, --plain, TERM=dumb) is ended by SIGINT or SIGTERM under Execute, and answers as backed out of (huh.ErrUserAborted). On Linux, macOS and the BSDs. Under ui.WithoutSignals the end of the caller''s context ends those too.'
-time: 2026-12-23T19:20:00Z
