@@ -147,6 +147,16 @@ func TestCttyChild(t *testing.T) { //nolint:paralleltest // it is a program, run
 	for _, g := range held { // the descriptors the program was made to hold are given back, for the files below
 		_ = g.Close()
 	}
+	// The input's echo, read while the program is still there: darwin revokes a controlling terminal as its session
+	// leader exits, so a parent's reading made then may fail.
+	echo := "off"
+	switch m, err := unix.IoctlGetTermios(int(f.Fd()), ioctlGetTermios); {
+	case err != nil:
+		echo = err.Error()
+	case m.Lflag&unix.ECHO != 0:
+		echo = "on"
+	}
+	_ = os.WriteFile(dir+"/echo", []byte(echo), 0o600)
 	_ = os.WriteFile(dir+"/final.tmp", []byte(strconv.FormatInt(int64(processor()), 10)), 0o600)
 	_ = os.Rename(dir+"/final.tmp", dir+"/final")
 	_ = os.WriteFile(dir+"/queries", []byte(strconv.Itoa(int(asked.Load()))), 0o600)
@@ -519,21 +529,23 @@ func TestAQuestionAtAnotherTerminalWaitsOnWhenTheControllingTerminalGoes(t *test
 // late reply is part of it, and a terminal that goes holds a core where a read of it returns nothing.
 func TestAPasswordWhereNoDescriptorIsLeftIsNotAsked(t *testing.T) {
 	t.Parallel()
-	var echo bool // read while the terminal is there: a slave whose master has closed gives no mode on Linux
+	var echo string // the program's own reading of its terminal, or why there is none
 	r := runCtty(t, "passwordset,ttynofile", "", func(c *ctty) {
 		waitFor(func() bool { // the program ends with no key typed
 			_, err := os.Stat(c.dir + "/result")
 			return err == nil
 		})
-		m, err := unix.IoctlGetTermios(int(c.master.Slave().Fd()), ioctlGetTermios)
-		echo = err == nil && m.Lflag&unix.ECHO != 0
+		b, err := os.ReadFile(c.dir + "/echo")
+		if echo = string(b); err != nil {
+			echo = err.Error()
+		}
 		c.goes()
 	})
 	if !strings.HasPrefix(r.got, "error:"+ErrNoPasswordPty.Error()+": ") {
 		t.Errorf("the program read %q, want ErrNoPasswordPty and why", r.got)
 	}
-	if !echo {
-		t.Error("the terminal's echo is off")
+	if echo != "on" {
+		t.Errorf("the terminal's echo, as the program read it: %q, want \"on\"", echo)
 	}
 	if r.asks != "1" {
 		t.Errorf("the program made %q settles, want the one before the question", r.asks)
