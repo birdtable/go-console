@@ -4,7 +4,8 @@ package ui
 //
 // A reply that comes after the settle ended with no answer is read into the password by huh, which reads the
 // descriptor itself, past dropReplies. In that case only, the descriptor huh reads is a pty's: ui reads the
-// terminal through dropReplies into the pty (filterTTY), and the line is read from the pty's other end.
+// terminal through dropReplies into the pty the program's PasswordPty opens (filterTTY), and the line is read from the pty's
+// other end.
 
 import (
 	"cmp"
@@ -21,7 +22,7 @@ var errTerminalGone = errors.New("the terminal is gone")
 func (s *Session) lineInput() (io.Reader, func() error) {
 	in, end := s.inR(), func() error { return nil }
 	if !s.settleReplies() {
-		in, end = filterTTY(in, cmp.Or(s.termWriter(), io.Discard))
+		in, end = filterTTY(in, cmp.Or(s.termWriter(), io.Discard), s.openPty)
 	}
 	f, ok := in.(fder)
 	if !ok || !isTerminal(in) {

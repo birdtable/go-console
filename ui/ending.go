@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -30,6 +31,8 @@ type Ending interface {
 // runs in one process, as two tests, each print, keep and answer their own. The program makes one with New and owns it. Its
 // methods may be called from more than one goroutine.
 type Session struct {
+	openPty func() (master, slave *os.File, err error) // what PasswordPty gave, or nil
+
 	held bool
 	// ends is the program's codes and closing words (Endings), hasEnds whether it gave them.
 	ends    exit.Table

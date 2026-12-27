@@ -52,10 +52,10 @@ const leavesPasswordRead = true
 // at its end of input and once its master is closed. So stop puts a pipe's write end over fd, which cannot be read,
 // and closes the pty. On darwin that dup2 waits for a read in flight, which the close ends: it runs beside the
 // read, and end waits for it before fd is closed.
-func passwordPty(in io.Reader, shown io.Writer, eof *atomic.Bool) (fd uintptr, stop func(), end func() error, ok bool) {
+func passwordPty(in io.Reader, shown io.Writer, open func() (*os.File, *os.File, error), eof *atomic.Bool) (fd uintptr, stop func(), end func() error, _ error) {
 	r, w, err := os.Pipe() // made first: at a program's descriptor limit there is none to make later
 	if err != nil {
-		return 0, nil, nil, false
+		return 0, nil, nil, noPasswordPty(err)
 	}
 	_ = r.Close() //nolint:errcheck // only the write end is used
 	var fail func()
@@ -64,14 +64,14 @@ func passwordPty(in io.Reader, shown io.Writer, eof *atomic.Bool) (fd uintptr, s
 		<-made
 		fail()
 	}
-	slave, quit, closePty := filterPty(in, shown, func() {
+	slave, quit, closePty, err := filterPty(in, shown, open, func() {
 		eof.Store(true)
 		lost()
 	}, lost)
 	f, is := slave.(fder)
-	if quit == nil || !is {
+	if err != nil || !is {
 		_ = w.Close() //nolint:errcheck // nothing to do about a failed close
-		return 0, nil, nil, false
+		return 0, nil, nil, noPasswordPty(err)
 	}
 	n := int(f.Fd())
 	var once sync.Once
@@ -92,7 +92,7 @@ func passwordPty(in io.Reader, shown io.Writer, eof *atomic.Bool) (fd uintptr, s
 		<-failed
 		_ = w.Close() //nolint:errcheck // nothing to do about a failed close
 		return closePty()
-	}, true
+	}, nil
 }
 
 // endKey reads a terminal's keys and notes an end of input: its key on an empty line, or twice running after text.
