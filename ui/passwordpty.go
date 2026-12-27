@@ -9,6 +9,9 @@ import (
 // the package go-console/pty, or a program's own, whose two files are closed when the line is read. On Linux, macOS
 // and the BSDs, without it such a question, and Secret at a terminal, return ErrNoPasswordPty. Windows reads a
 // password without one, and there waits for Enter after Ctrl+C.
+//
+// open is called up to twice for one question, and gives a new pty each time. It must not wait: under Execute, Ctrl-C
+// cannot end a question whose open does not return. What it gives as master is sent the keys, the password too.
 func PasswordPty(open func() (master, slave *os.File, err error)) SessionOption {
 	return func(s *Session) { s.openPty = open }
 }
