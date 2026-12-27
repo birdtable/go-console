@@ -5,6 +5,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"sync"
@@ -130,4 +131,31 @@ func (e *endKey) Read(b []byte) (int, error) {
 		e.ended = c == e.mode.Cc[unix.VEOF]
 	}
 	return n, err //nolint:wrapcheck // as the source gave it
+}
+
+var errNoOpener = errors.New("the program gave none (ui.PasswordPty(pty.Open), package go-console/pty)")
+
+func noPasswordPty(why error) error { return fmt.Errorf("%w: %w", ErrNoPasswordPty, why) }
+
+// openEnds is the two ends open gives. A pair it did not finish is an error, and what it did open is closed.
+func openEnds(open func() (*os.File, *os.File, error)) (master, slave *os.File, err error) {
+	if open == nil {
+		return nil, nil, errNoOpener
+	}
+	master, slave, err = open()
+	if err == nil && (master == nil || slave == nil) {
+		err = errors.New("the opener gave no pty")
+	}
+	if err == nil && !isTerminal(slave) {
+		err = errors.New("the opener gave no terminal") // x/term would fail on it, and huh drops that error
+	}
+	if err == nil {
+		return master, slave, nil
+	}
+	for _, f := range []*os.File{master, slave} {
+		if f != nil {
+			_ = f.Close() //nolint:errcheck // nothing to do about a failed close
+		}
+	}
+	return nil, nil, err
 }
