@@ -176,9 +176,9 @@ func (p *plainInput) Fd() uintptr {
 		p.prompt()
 	}
 	if stop == nil {
-		p.hold(!leavesPasswordRead) // before cannotEnd: a read that is waited for is never left behind
-		p.cannotEnd()               // either way, a line that comes late is dropped
-		p.reading()                 // no line of this field is taken yet, and a form with its own output says so nowhere else
+		p.hold(true)  // before cannotEnd: a read that is waited for is never left behind
+		p.cannotEnd() // a line that comes late is dropped
+		p.reading()   // no line of this field is taken yet, and a form with its own output says so nowhere else
 		return p.fd
 	}
 	return fd
