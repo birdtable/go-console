@@ -15,6 +15,8 @@ import (
 	"charm.land/huh/v2"
 	"github.com/charmbracelet/x/xpty" //nolint:depguard // the test is the terminal, a pty as uitest holds one (arch.ports.24)
 	"golang.org/x/sys/unix"           //nolint:depguard // the test reads the process's processor time (arch.ports.24)
+
+	ptyopen "github.com/birdtable/go-console/pty"
 )
 
 // queries is a terminal that counts the settle's queries written to it, one for each settle made, whether or not the
@@ -65,7 +67,7 @@ func TestAPasswordAtATerminalThatWentEndsWithAnError(t *testing.T) { //nolint:pa
 			t.Cleanup(func() { _ = pty.Close() })
 			var asked atomic.Int32
 			shownOn := queries{pty.Slave(), &asked}
-			s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(shownOn), Err(shownOn))
+			s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(shownOn), Err(shownOn), PasswordPty(ptyopen.Open))
 			s.in = pty.Slave()
 			var mu sync.Mutex
 			var shown strings.Builder
@@ -150,7 +152,7 @@ func TestAPasswordAtATerminalThatWentBeforeTheCallEndsWithAnError(t *testing.T) 
 			t.Cleanup(func() { _ = pty.Close() })
 			var asked atomic.Int32
 			shownOn := queries{pty.Slave(), &asked}
-			s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(shownOn), Err(shownOn))
+			s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(shownOn), Err(shownOn), PasswordPty(ptyopen.Open))
 			s.in = pty.Slave()
 			_ = pty.Master().Close() // the terminal went before the question
 			done := make(chan error, 1)

@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/birdtable/go-console/internal/english"
+	"github.com/birdtable/go-console/pty"
 	"github.com/birdtable/go-console/ui"
 )
 
@@ -38,7 +39,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	opts := []ui.Option{ui.WithSession(ui.Endings(table, ui.EndKinds{Failed: "failed", Usage: "usage", Declined: "declined", Busy: "busy", NotReady: "busy", Refused: "usage", Roles: map[string]ui.EndRole{"done": ui.EndGood, "busy": ui.EndAttn, "declined": ui.EndAttn, "failed": ui.EndBad, "usage": ui.EndBad}}), ui.WithMessages(english.Messages()), ui.FlagNames(ui.Flags{Plain: "plain", Accessible: "accessible", Yes: "yes", JSON: "json", NoColor: "no-color"}))}
+	opts := []ui.Option{ui.WithSession(ui.PasswordPty(pty.Open)), ui.WithSession(ui.Endings(table, ui.EndKinds{Failed: "failed", Usage: "usage", Declined: "declined", Busy: "busy", NotReady: "busy", Refused: "usage", Roles: map[string]ui.EndRole{"done": ui.EndGood, "busy": ui.EndAttn, "declined": ui.EndAttn, "failed": ui.EndBad, "usage": ui.EndBad}}), ui.WithMessages(english.Messages()), ui.FlagNames(ui.Flags{Plain: "plain", Accessible: "accessible", Yes: "yes", JSON: "json", NoColor: "no-color"}))}
 	if os.Getenv("PTYPROG") == "menu" {
 		opts = append(opts, ui.WithMenu(func(run *ui.Session) ([]string, bool) {
 			v, ok := run.Pick("What now?", []ui.Choice{

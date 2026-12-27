@@ -13,6 +13,8 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/charmbracelet/x/xpty" //nolint:depguard // the test is the terminal, a pty as uitest holds one (arch.ports.24)
 	"golang.org/x/sys/unix"           //nolint:depguard // the test names the error a read is interrupted with (arch.ports.24)
+
+	ptyopen "github.com/birdtable/go-console/pty"
 )
 
 // settledRead runs read at a terminal with a reply to an earlier query and "ahead" typed before it, in the input
@@ -26,7 +28,7 @@ func settledRead(t *testing.T, read func(*Session) (string, error)) string {
 	}
 	t.Cleanup(func() { _ = pty.Close() })
 	slave := pty.Slave()
-	s := New(Out(slave), Err(slave))
+	s := New(Out(slave), Err(slave), PasswordPty(ptyopen.Open))
 	s.in = slave
 	if _, err := pty.Write([]byte("ahead")); err != nil { // typed before the question
 		t.Fatal(err)
@@ -163,7 +165,7 @@ func readSecret(t *testing.T, queued string, answer func(io.Writer), writes map[
 		}
 	})
 	slave := pty.Slave()
-	s := New(append([]SessionOption{Out(slave), Err(slave)}, opts...)...)
+	s := New(append([]SessionOption{Out(slave), Err(slave), PasswordPty(ptyopen.Open)}, opts...)...)
 	s.in = slave
 	if _, err := pty.Write([]byte(queued)); err != nil {
 		t.Fatal(err)

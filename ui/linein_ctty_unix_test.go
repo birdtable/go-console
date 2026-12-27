@@ -18,6 +18,8 @@ import (
 	"charm.land/huh/v2"
 	"github.com/charmbracelet/x/xpty" //nolint:depguard // the test is the terminal, a pty as uitest holds one (arch.ports.24)
 	"golang.org/x/sys/unix"           //nolint:depguard // the test reads the processor time of a child and sets a terminal's mode (arch.ports.24)
+
+	ptyopen "github.com/birdtable/go-console/pty"
 )
 
 // processor is the processor time this process has used, user and system.
@@ -125,7 +127,7 @@ func TestCttyChild(t *testing.T) { //nolint:paralleltest // it is a program, run
 	}
 	var asked atomic.Int32
 	shownOn := queries{out, &asked}
-	s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(shownOn), Err(shownOn))
+	s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(shownOn), Err(shownOn), PasswordPty(ptyopen.Open))
 	s.in = f
 	var got string
 	if strings.HasPrefix(kind, "password") { // "passwordset": the terminal answers the settle
@@ -280,6 +282,9 @@ func runCtty(t *testing.T, mode, typed string, drive func(c *ctty)) ran {
 	want := "Name?"
 	if strings.HasPrefix(mode, "password") {
 		want = "Password?"
+	}
+	if strings.HasSuffix(mode, "nofile") {
+		want = "" // nothing is asked there
 	}
 	if !waitFor(func() bool { return c.saw(want) }) {
 		_ = cmd.Process.Kill()
@@ -507,19 +512,25 @@ func TestAQuestionAtAnotherTerminalWaitsOnWhenTheControllingTerminalGoes(t *test
 	}
 }
 
-// A password asked at a terminal that went, in a program with no descriptor left to make a pipe or open a terminal
-// with, ends with an error that names the gone terminal.
+// A password asked in a program with no descriptor left to make its pty with is not asked: it ends with
+// ErrNoPasswordPty, before any prompt and with the terminal's mode as it was.
 //
-// What it costs when this fails: a program at its descriptor limit whose terminal is gone holds a core for good at its
-// password question, on a system where a read of a gone terminal returns nothing.
-func TestAPasswordAtATerminalThatWentEndsWithAnErrorWhereNoDescriptorIsLeft(t *testing.T) {
+// What it costs when this fails: a program at its descriptor limit reads the password from the terminal itself, where a
+// late reply is part of it, and a terminal that goes holds a core where a read of it returns nothing.
+func TestAPasswordWhereNoDescriptorIsLeftIsNotAsked(t *testing.T) {
 	t.Parallel()
 	r := runCtty(t, "passwordset,ttynofile", "", func(c *ctty) {
-		time.Sleep(300 * time.Millisecond) // no sample: the program has no descriptor to write one with
+		waitFor(func() bool { // the program ends with no key typed
+			_, err := os.Stat(c.dir + "/result")
+			return err == nil
+		})
 		c.goes()
 	})
-	if !strings.HasPrefix(r.got, "error:") || !strings.Contains(r.got, errTerminalGone.Error()) {
-		t.Errorf("the program read %q, want the error that names the gone terminal", r.got)
+	if !strings.HasPrefix(r.got, "error:"+ErrNoPasswordPty.Error()+": ") {
+		t.Errorf("the program read %q, want ErrNoPasswordPty and why", r.got)
+	}
+	if !r.echo {
+		t.Error("the terminal's echo is off")
 	}
 	if r.asks != "1" {
 		t.Errorf("the program made %q settles, want the one before the question", r.asks)
