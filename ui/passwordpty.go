@@ -31,6 +31,9 @@ func openEnds(open func() (*os.File, *os.File, error)) (master, slave *os.File, 
 	if err == nil && (master == nil || slave == nil) {
 		err = errors.New("the opener gave no pty")
 	}
+	if err == nil && !isTerminal(slave) {
+		err = errors.New("the opener gave no terminal") // x/term would fail on it, and huh drops that error
+	}
 	if err == nil {
 		return master, slave, nil
 	}

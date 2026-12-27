@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"charm.land/huh/v2"
 	"github.com/charmbracelet/x/term"
@@ -34,12 +36,18 @@ func (s *Session) Secret(prompt string, most int) (string, error) {
 			return "", huh.ErrUserAborted
 		}
 		line, end := s.lineInput() // a reply in flight is not part of the line, as it is not part of a password
+		end = sync.OnceValue(end)
+		defer func() { _ = end() }() //nolint:errcheck // read below; here for an opener that panics
 		if l, ok := line.(fder); ok {
 			f = l
 		}
 		var b []byte
 		p := s.plainInput(line, f.Fd())
-		p.prompt = func() { fmt.Fprint(s.errW(), prompt) }
+		var prompted atomic.Bool // a read left behind may still be on its way here
+		p.prompt = func() {
+			prompted.Store(true)
+			fmt.Fprint(s.errW(), prompt)
+		}
 		err := s.askPlain(p, func() (err error) {
 			v, err := term.ReadPassword(p.Fd())
 			if p.done() {
@@ -49,7 +57,7 @@ func (s *Session) Secret(prompt string, most int) (string, error) {
 			}
 			return err //nolint:wrapcheck // compared and wrapped below
 		})
-		if p.noPty == nil {
+		if prompted.Load() {
 			fmt.Fprintln(s.errW())
 		}
 		if gone := end(); gone != nil {

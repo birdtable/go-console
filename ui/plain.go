@@ -215,10 +215,10 @@ func (s *Session) askPlain(p *plainInput, ask func() error) error {
 	}
 	p.closePty()
 	switch {
-	case p.noPty != nil:
-		return p.noPty
 	case p.gone != nil:
 		return p.gone
+	case p.noPty != nil:
+		return p.noPty
 	case p.done() || p.eof:
 		return huh.ErrUserAborted
 	}
