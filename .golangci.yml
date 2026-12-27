@@ -288,6 +288,13 @@ linters:
             - github.com/birdtable/go-console/ui
             - github.com/birdtable/go-run/exit
             - github.com/birdtable/go-shell/shell
+        # pty, the pty a password is read through, takes the standard library and x/xpty.
+        pty-imports:
+          files: ["**/pty/**", "!$test"]
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/charmbracelet/x/xpty
         # measure, the pure measures of text and colour, takes the standard library and the cell width of charmbracelet/x/ansi
         # and does no I/O.
         measure-imports:
@@ -315,7 +322,7 @@ linters:
         # cli.look.1, go-console: the shared base no longer names the Charm styling packages in owner-ui, so
         # this keeps them in the UI module and its pure measures.
         register-charm-style:
-          files: ["$all", "!**/ui/**", "!**/uitest/**", "!**/measure/**"]
+          files: ["$all", "!**/ui/**", "!**/uitest/**", "!**/measure/**", "!**/pty/**"]
           deny:
             - pkg: github.com/charmbracelet
               desc: "cli.look.1: terminal styling belongs to the shared UI module"

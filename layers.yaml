@@ -1,11 +1,13 @@
 # go-console's layer table: the one place its packages and what they may import are written.
-# ui is the terminal look, uitest the driver its screens are tested with, and measure the pure measures of text and colour.
+# ui is the terminal look, uitest the driver its screens are tested with, measure the pure measures of text and colour, and pty the pty a password is read through.
 # The quoter of a pasted line, shell, moved to go-shell (v0.25.0). Imports are checked by hand until a ticket adds the test that reads this table; the test
 # that held them in the source module was not moved. A row says what is meant, and a review holds
 # a change to it.
 #
 # ui's code names go-shell's shell package for one thing, HereDialect's answer, a shell.Dialect; ui's tests also name it,
 # to run its lines through a real sh, where a test may start a program.
+#
+# look may name pty for ui's tests and test program alone: ui's code names no pty, and a test holds it.
 #
 # The two rows may each name the other because of the tests alone: ui's own tests drive its
 # screens with uitest, and uitest's tests drive one of ui's. Neither package's code imports the
@@ -25,6 +27,7 @@ layers:
     may:
       - uitest
       - measure
+      - pty
     external:
       - charm.land/bubbles/v2/help
       - charm.land/bubbles/v2/key
@@ -48,6 +51,14 @@ layers:
       - github.com/birdtable/go-shell/shell
     holds: "the terminal look: the brand, the lines, the banner, tables, forms, the pager, the live view, the wait and the ending"
     why: "the one package of ours that links Charm, so a program that takes only the plumbing never downloads it, and each library it wraps is named here"
+  - layer: password-pty
+    packages:
+      - pty
+    may: []
+    external:
+      - github.com/charmbracelet/x/xpty
+    holds: "the pty a password is read through"
+    why: "so that ui links no pty module: a program that asks a password imports it"
   - layer: driver
     packages:
       - uitest
