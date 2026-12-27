@@ -16,14 +16,17 @@ ui	TestANilGradientDrawsTheActionColourAtEveryDepth	all	A Brand with no Gradient
 ui	TestAPanicInAPlainQuestionsValidatorStaysAPanic	linux,darwin	A panic of a caller's validator at a plain question ends the run as a panic, and is not taken for a question that was ended.
 ui	TestAPasswordInItsOwnFaceNeedsNoPty	linux,darwin	A password field drawn in its own face is read with no PasswordPty.
 ui	TestAPasswordWhereNoDescriptorIsLeftIsNotAsked	linux,darwin	A password asked with no descriptor left for its pty ends with ui.ErrNoPasswordPty and leaves the terminal as it was.
-ui	TestAPasswordWithNoPtyIsNotAsked	linux,darwin	A password with no PasswordPty, or one that fails, ends with ui.ErrNoPasswordPty before any prompt, the terminal left as it was.
+ui	TestAPasswordWhosePtyForTheReadFailsPutsTheTerminalBack	linux,darwin	An opener that fails or panics at the pty for the read leaves the terminal as it was and closes what it gave.
+ui	TestAPasswordWithNoPtyIsNotAsked	linux,darwin	A password with no PasswordPty, or one that fails or gives no terminal, ends with ui.ErrNoPasswordPty before any prompt, the terminal left as it was.
 ui	TestAPickThatFitsHasNoCount	all	A Session.Pick whose choices all fit shows no line of choices out of view.
 ui	TestAPlainQuestionAfterAnEndedOneReadsItsOwnLine	linux,darwin	The plain question after an ended one reads the terminal afresh and takes the line typed to it.
 ui	TestAPlainQuestionKeepsACallersOutput	linux,darwin	A plain question of a form with an output of its own, in a session with none, is written to that output.
 ui	TestAQuestionInAHeldRunEchoesItsAnswer	linux,darwin	A question asked inside Session.HoldTerminal shows what is typed to answer it, and the hold is taken again after it: what is typed next is not shown.
+ui	TestAQuestionWhereNoDescriptorIsLeftEndsWhenItsTerminalGoes	linux,darwin	A plain question that is no password, with no descriptor left, ends when its terminal goes.
 ui	TestAQuestionWithNoOpenerAtATerminalThatWentEndsWithAnError	linux,darwin	With no PasswordPty, a plain question at a terminal that has gone ends with an error and does not spin.
 ui	TestASecondSignalNeitherEndsTheProcessNorChangesTheCause	linux,darwin	A second signal, while the command the first one stopped still runs, does not end the process and does not change what Stopped answers.
 ui	TestASecretFlagTypedWithItsValueInTheSameWordOrRepeatedIsNeverInTheLine	all	A flag marked Secret and typed as --name=value, or given more than once, is a placeholder in the apply line, once for each value, and the words the offer runs keep every value typed.
+ui	TestASecretWhoseContextHasEndedShowsNothing	linux,darwin	Secret whose context has already ended shows no prompt and no line end.
 ui	TestASignalEndsAPlainLineQuestion	linux,darwin	SIGINT and SIGTERM under Execute, and the end of a caller's context under WithoutSignals, end a plain confirm, select or text at a terminal: not answered, declined, and the terminal's mode as before.
 ui	TestASignalEndsAPlainPasswordQuestion	linux,darwin	SIGINT and SIGTERM under Execute end a plain password field and Secret at a terminal: not answered, declined, and the terminal's mode, echo too, as before.
 ui	TestAddFlagsGivesATreeTheSharedFlagsBeforeExecute	all	After Session.AddFlags, once or twice, a parse of the tree before Execute sets the session, and Execute on that tree runs with no refusal and one flag of each name.

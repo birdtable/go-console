@@ -18,7 +18,7 @@ Names added, removed or moved since v0.26.2, by package: ui adds `PasswordPty` a
 
 No dependency moves: go.mod is as it was at v0.26.2.
 
-Size: the non-test Go lines are 10840, at the ceiling of 10840, where v0.26.2 had 10734: 106 more (1.0 percent), for the pty package and the path that asks for one.
+Size: the non-test Go lines are 10851, at the ceiling of 10851, where v0.26.2 had 10734: 117 more (1.1 percent), for the pty package and the path that asks for one.
 
 Where the checks ran: Linux, macOS and Windows in CI on the last pull request, and the release tier at the tag; the run ids are in Tag check: The proved runs.
 
