@@ -55,7 +55,7 @@ func filterPty(in io.Reader, shown io.Writer, open func() (*os.File, *os.File, e
 		closeProbe()
 		return in, nil, nothing, errors.New("the terminal's echo could not be turned off")
 	}
-	editLike(int(slave.Fd()), found)
+	editLike(int(slave.Fd()), found, ended != nil) // ended is a password's alone
 	stop, over, echoed := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	var gone atomic.Bool
@@ -124,8 +124,9 @@ func (r pollReader) Read(b []byte) (int, error) {
 }
 
 // editLike gives the pty on fd the keys and the character set the terminal was found with, so a line is edited there
-// as the terminal itself edits it.
-func editLike(fd int, found *unix.Termios) {
+// as the terminal itself edits it. hide turns the pty's echo off, for a password: no key is shown before x/term has
+// set its own mode, nor between two reads.
+func editLike(fd int, found *unix.Termios, hide bool) {
 	t, err := unix.IoctlGetTermios(fd, ioctlGetTermios)
 	if err != nil {
 		return
@@ -133,6 +134,9 @@ func editLike(fd int, found *unix.Termios) {
 	t.Iflag = t.Iflag&^iutf8 | found.Iflag&iutf8
 	for _, k := range []int{unix.VERASE, unix.VKILL, unix.VWERASE, unix.VEOF} {
 		t.Cc[k] = found.Cc[k]
+	}
+	if hide {
+		t.Lflag &^= unix.ECHO
 	}
 	_ = unix.IoctlSetTermios(fd, ioctlSetTermios, t) //nolint:errcheck // the pty's own mode stands if it cannot be set
 }
