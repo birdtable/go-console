@@ -21,7 +21,7 @@ import (
 // /dev/tty on darwin) it is readable, reads nothing and refuses a write with EIO (tickReader): end then returns
 // errTerminalGone. How fast reads of nothing come back says nothing. When no pty can be had, as with no PasswordPty, the input is as it was.
 func filterTTY(in io.Reader, shown io.Writer, open func() (*os.File, *os.File, error)) (io.Reader, func() error) {
-	slave, _, end, _ := filterPty(in, shown, open, nil, nil) // no pty is no fault of a line that is no password
+	slave, _, end, _ := filterPty(in, shown, open, nil, nil) //nolint:errcheck // no pty is no fault of a line that is no password
 	return slave, end
 }
 

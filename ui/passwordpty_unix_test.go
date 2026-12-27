@@ -24,15 +24,15 @@ import (
 // Where answers is set the terminal answers the settle's query. hush stops the reading of it, before it is closed.
 func askAt(t *testing.T, answers bool, opts ...SessionOption) (s *Session, p *xpty.UnixPty, shown func() string, hush func()) {
 	t.Helper()
-	p, err := xpty.NewUnixPty(80, 24)
+	pt, err := xpty.NewUnixPty(80, 24) // the goroutines take pt and seen, not the results of these names
 	if err != nil {
 		t.Fatal(err)
 	}
-	s = New(append([]SessionOption{houseEndings(), WithMessages(houseMessages()), Out(p.Slave()), Err(p.Slave())}, opts...)...)
-	s.in = p.Slave()
+	s = New(append([]SessionOption{houseEndings(), WithMessages(houseMessages()), Out(pt.Slave()), Err(pt.Slave())}, opts...)...)
+	s.in = pt.Slave()
 	var mu sync.Mutex
 	var all strings.Builder
-	shown = func() string {
+	seen := func() string {
 		mu.Lock()
 		defer mu.Unlock()
 		return all.String()
@@ -40,12 +40,12 @@ func askAt(t *testing.T, answers bool, opts ...SessionOption) (s *Session, p *xp
 	quit, drained := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(drained)
-		_, _ = io.Copy(&lockedWriter{&mu, &all}, pollReader{int(p.Master().Fd()), quit})
+		_, _ = io.Copy(&lockedWriter{&mu, &all}, pollReader{int(pt.Master().Fd()), quit})
 	}()
 	if answers {
 		go func() {
-			if waitFor(func() bool { return strings.Contains(shown(), settleQuery) }) {
-				_, _ = p.Write([]byte(ownAnswer))
+			if waitFor(func() bool { return strings.Contains(seen(), settleQuery) }) {
+				_, _ = pt.Write([]byte(ownAnswer))
 			}
 		}()
 	}
@@ -55,9 +55,9 @@ func askAt(t *testing.T, answers bool, opts ...SessionOption) (s *Session, p *xp
 	})
 	t.Cleanup(func() {
 		hush()
-		_ = p.Close()
+		_ = pt.Close()
 	})
-	return s, p, shown, hush
+	return s, pt, seen, hush
 }
 
 func plainly() SessionOption { return On(Terminal{Interactive: true, Accessible: true}) }
@@ -160,7 +160,7 @@ func gives(pick func(r, w *os.File) (*os.File, *os.File, error)) func(*testing.T
 		open := func() (*os.File, *os.File, error) {
 			r, w, err := os.Pipe()
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, err //nolint:wrapcheck // as os.Pipe gave it
 			}
 			master, slave, err := pick(r, w)
 			mu.Lock()
@@ -197,7 +197,7 @@ func TestEveryPtyOpenedForAPasswordIsClosed(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		given = append(given, master, slave)
-		return master, slave, err
+		return master, slave, err //nolint:wrapcheck // as pty.Open gave it
 	}))
 	go func() {
 		if waitFor(func() bool { return strings.Contains(shown(), "code: ") }) {
@@ -246,7 +246,7 @@ func TestAPasswordWhosePtyForTheReadFailsPutsTheTerminalBack(t *testing.T) {
 				}
 				master, slave, err := ptyopen.Open()
 				given = []*os.File{master, slave}
-				return master, slave, err
+				return master, slave, err //nolint:wrapcheck // as pty.Open gave it
 			}))
 			before, err := unix.IoctlGetTermios(int(p.Slave().Fd()), ioctlGetTermios)
 			if err != nil {
