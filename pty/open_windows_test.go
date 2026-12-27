@@ -7,6 +7,7 @@ import (
 	"github.com/birdtable/go-console/pty"
 )
 
+// What it costs when this fails: a Windows program takes a nil file for a pty.
 func TestOpenOnWindowsSaysUnsupported(t *testing.T) {
 	t.Parallel()
 	master, slave, err := pty.Open()

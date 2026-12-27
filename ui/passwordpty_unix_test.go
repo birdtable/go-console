@@ -214,6 +214,8 @@ func TestEveryPtyOpenedForAPasswordIsClosed(t *testing.T) {
 }
 
 // A password field drawn in its own face reads its keys itself: it needs no opener.
+//
+// What it costs when this fails: a program that only draws its forms must give an opener it never uses.
 func TestAPasswordInItsOwnFaceNeedsNoPty(t *testing.T) {
 	t.Parallel()
 	s, p, shown, _ := askAt(t, true, On(Terminal{Interactive: true}))
@@ -237,6 +239,8 @@ func TestAPasswordInItsOwnFaceNeedsNoPty(t *testing.T) {
 }
 
 // With no opener, a reply that comes after the settle ended is still not part of a line that is no password.
+//
+// What it costs when this fails: a terminal reply ends up inside what a person typed.
 func TestALateReplyIsNotPartOfALineWithNoOpener(t *testing.T) {
 	t.Parallel()
 	const don, da1 = "\x1b[?4242;0$y", "\x1b[?62;1;6;22c"
@@ -254,6 +258,8 @@ func TestALateReplyIsNotPartOfALineWithNoOpener(t *testing.T) {
 
 // With no opener, a question that is no password, at a terminal that has gone, ends with the gone terminal's error and
 // does not spin.
+//
+// What it costs when this fails: a program with no opener spins when its terminal closes.
 func TestAQuestionWithNoOpenerAtATerminalThatWentEndsWithAnError(t *testing.T) { //nolint:paralleltest // it measures the process's processor time, so nothing else runs
 	s, p, shown, hush := askAt(t, false, plainly())
 	var name string

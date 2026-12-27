@@ -10,6 +10,7 @@ import (
 	"github.com/birdtable/go-console/pty"
 )
 
+// What it costs when this fails: no program on these systems can ask a password.
 func TestOpenGivesTheTwoEndsOfAPty(t *testing.T) {
 	t.Parallel()
 	master, slave, err := pty.Open()
