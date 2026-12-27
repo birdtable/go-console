@@ -59,7 +59,7 @@ func askAt(t *testing.T, answers bool, opts ...SessionOption) (s *Session, p *xp
 	return s, p, shown, hush
 }
 
-var accessible = On(Terminal{Interactive: true, Accessible: true})
+func plainly() SessionOption { return On(Terminal{Interactive: true, Accessible: true}) }
 
 func askName(s *Session, name *string) Ending {
 	return s.Ask(huh.NewForm(huh.NewGroup(huh.NewInput().Title("Name?").Value(name))), "--name")
@@ -89,30 +89,15 @@ func TestAPasswordWithNoPtyIsNotAsked(t *testing.T) {
 		for _, settled := range []bool{false, true} {
 			for _, q := range []struct {
 				name, prompt string
-				ask          func(s *Session) (error, string)
-			}{
-				{"Secret", "code: ", func(s *Session) (error, string) {
-					_, err := s.Secret("code: ", 64)
-					if !errors.Is(err, ErrNoPasswordPty) {
-						return err, ""
-					}
-					return err, err.Error()
-				}},
-				{"a form", "Password?", func(s *Session) (error, string) {
-					err := askPasswordForm(s)
-					if err == nil {
-						return err, ""
-					}
-					return err, err.Error()
-				}},
-			} {
+				ask          func(s *Session) error
+			}{{"Secret", "code: ", askCode}, {"a form", "Password?", askPasswordForm}} {
 				name := o.name + ", " + q.name
 				if settled {
 					name += ", settled"
 				}
 				t.Run(name, func(t *testing.T) {
 					t.Parallel()
-					opts := []SessionOption{accessible}
+					opts := []SessionOption{plainly()}
 					opened := func() []*os.File { return nil }
 					if o.open != nil {
 						var open func() (*os.File, *os.File, error)
@@ -124,19 +109,14 @@ func TestAPasswordWithNoPtyIsNotAsked(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					type result struct {
-						err  error
-						says string
-					}
-					done := make(chan result, 1)
-					go func() {
-						err, says := q.ask(s)
-						done <- result{err, says}
-					}()
+					done := make(chan error, 1)
+					go func() { done <- q.ask(s) }()
 					select {
-					case r := <-done:
-						if !strings.Contains(r.says, ErrNoPasswordPty.Error()+": ") || !strings.Contains(r.says, o.why) {
-							t.Errorf("the question ended with %v, want ErrNoPasswordPty and %q", r.err, o.why)
+					case err := <-done:
+						// Secret gives the error itself; a form's is in its ending's sentence.
+						if err == nil || !strings.Contains(err.Error(), ErrNoPasswordPty.Error()+": ") || !strings.Contains(err.Error(), o.why) ||
+							(q.name == "Secret" && !errors.Is(err, ErrNoPasswordPty)) {
+							t.Errorf("the question ended with %v, want ErrNoPasswordPty and %q", err, o.why)
 						}
 					case <-time.After(6 * time.Second):
 						t.Fatalf("the password was asked: %q", shown())
@@ -158,6 +138,11 @@ func TestAPasswordWithNoPtyIsNotAsked(t *testing.T) {
 			}
 		}
 	}
+}
+
+func askCode(s *Session) error {
+	_, err := s.Secret("code: ", 64)
+	return err
 }
 
 // gives is an opener that makes a pipe at each call and answers with what pick takes of it, and the ends it gave.
@@ -255,7 +240,7 @@ func TestAPasswordInItsOwnFaceNeedsNoPty(t *testing.T) {
 func TestALateReplyIsNotPartOfALineWithNoOpener(t *testing.T) {
 	t.Parallel()
 	const don, da1 = "\x1b[?4242;0$y", "\x1b[?62;1;6;22c"
-	s, p, shown, _ := askAt(t, false, accessible)
+	s, p, shown, _ := askAt(t, false, plainly())
 	go func() {
 		if waitFor(func() bool { return strings.Contains(shown(), "Name?") }) {
 			_, _ = p.Write([]byte("hun" + don + "ter" + da1 + "\n"))
@@ -270,7 +255,7 @@ func TestALateReplyIsNotPartOfALineWithNoOpener(t *testing.T) {
 // With no opener, a question that is no password, at a terminal that has gone, ends with the gone terminal's error and
 // does not spin.
 func TestAQuestionWithNoOpenerAtATerminalThatWentEndsWithAnError(t *testing.T) { //nolint:paralleltest // it measures the process's processor time, so nothing else runs
-	s, p, shown, hush := askAt(t, false, accessible)
+	s, p, shown, hush := askAt(t, false, plainly())
 	var name string
 	done := make(chan Ending, 1)
 	go func() { done <- askName(s, &name) }()
