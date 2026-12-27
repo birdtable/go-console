@@ -3,6 +3,7 @@
 package ui
 
 import (
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -13,8 +14,8 @@ import (
 	"time"
 
 	"charm.land/huh/v2"
-	"github.com/charmbracelet/x/xpty"
-	"golang.org/x/sys/unix"
+	"github.com/charmbracelet/x/xpty" //nolint:depguard // the test is the terminal, a pty as uitest holds one (arch.ports.24)
+	"golang.org/x/sys/unix"           //nolint:depguard // the test reads the pty's mode (arch.ports.24)
 
 	ptyopen "github.com/birdtable/go-console/pty"
 )
@@ -84,6 +85,11 @@ func TestAPasswordWithNoPtyIsNotAsked(t *testing.T) {
 		{name: "no files", why: "gave no pty", open: gives(func(*os.File, *os.File) (*os.File, *os.File, error) { return nil, nil, nil })},
 		{name: "the master alone", why: "gave no pty", open: gives(func(r, _ *os.File) (*os.File, *os.File, error) { return r, nil, nil })},
 		{name: "the slave alone", why: "gave no pty", open: gives(func(_, w *os.File) (*os.File, *os.File, error) { return nil, w, nil })},
+		{name: "a pipe's two ends", why: "gave no terminal", open: gives(func(r, w *os.File) (*os.File, *os.File, error) { return r, w, nil })},
+		{name: "a pair already closed", why: "gave no terminal", open: gives(func(r, w *os.File) (*os.File, *os.File, error) {
+			_, _ = r.Close(), w.Close()
+			return r, w, nil
+		})},
 		{name: "files and an error", why: broken.Error(), open: gives(func(r, w *os.File) (*os.File, *os.File, error) { return r, w, broken })},
 	} {
 		for _, settled := range []bool{false, true} {
@@ -210,6 +216,96 @@ func TestEveryPtyOpenedForAPasswordIsClosed(t *testing.T) {
 		if !closedAlready(f) {
 			t.Errorf("%s was left open", f.Name())
 		}
+	}
+}
+
+// At a terminal that did not answer the settle, an opener may give the pty for the replies and none to read the
+// password through: the question ends, and what the first one changed is put back.
+//
+// What it costs when this fails: a shell left with no echo, and a pty left open, by an opener of the program's own.
+func TestAPasswordWhosePtyForTheReadFailsPutsTheTerminalBack(t *testing.T) {
+	t.Parallel()
+	broken := errors.New("the opener's own failure")
+	for _, q := range []struct {
+		name   string
+		panics bool
+		ask    func(s *Session) error
+	}{{"Secret", false, askCode}, {"a form", false, askPasswordForm}, {"Secret, the opener panics", true, askCode}} {
+		t.Run(q.name, func(t *testing.T) {
+			t.Parallel()
+			var mu sync.Mutex
+			var given []*os.File
+			s, p, _, _ := askAt(t, false, plainly(), PasswordPty(func() (*os.File, *os.File, error) {
+				mu.Lock()
+				defer mu.Unlock()
+				if given != nil {
+					if q.panics {
+						panic(broken)
+					}
+					return nil, nil, broken
+				}
+				master, slave, err := ptyopen.Open()
+				given = []*os.File{master, slave}
+				return master, slave, err
+			}))
+			before, err := unix.IoctlGetTermios(int(p.Slave().Fd()), ioctlGetTermios)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var panicked any
+			done := make(chan error, 1)
+			go func() {
+				var asked error
+				defer func() {
+					panicked = recover()
+					done <- asked
+				}()
+				asked = q.ask(s)
+			}()
+			select {
+			case err := <-done:
+				if q.panics && panicked == nil {
+					t.Errorf("the opener's panic was lost: %v", err)
+				}
+				if !q.panics && (err == nil || !strings.Contains(err.Error(), broken.Error())) {
+					t.Errorf("the question ended with %v, want the opener's failure", err)
+				}
+			case <-time.After(6 * time.Second):
+				t.Fatal("the question did not end")
+			}
+			after, err := unix.IoctlGetTermios(int(p.Slave().Fd()), ioctlGetTermios)
+			if err != nil || *after != *before {
+				t.Errorf("the terminal's mode was not put back (%v)", err)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if len(given) != 2 {
+				t.Fatalf("the opener gave %d files, want the first pty's two", len(given))
+			}
+			for _, f := range given {
+				if !closedAlready(f) {
+					t.Errorf("%s was left open", f.Name())
+				}
+			}
+		})
+	}
+}
+
+// Secret whose context has already ended puts no prompt, and no line end for one.
+//
+// What it costs when this fails: a run that was cancelled leaves blank lines where nothing was asked.
+func TestASecretWhoseContextHasEndedShowsNothing(t *testing.T) {
+	t.Parallel()
+	s, _, shown, _ := askAt(t, true, plainly(), PasswordPty(ptyopen.Open))
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	s.asking.Store(&ctx)
+	if _, err := s.Secret("code: ", 64); !errors.Is(err, huh.ErrUserAborted) {
+		t.Errorf("Secret ended with %v, want huh.ErrUserAborted", err)
+	}
+	time.Sleep(100 * time.Millisecond) // for a line on its way to show
+	if got := shown(); strings.Contains(got, "code: ") || strings.Contains(got, "\n") {
+		t.Errorf("something was shown: %q", got)
 	}
 }
 

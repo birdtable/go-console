@@ -283,8 +283,8 @@ func runCtty(t *testing.T, mode, typed string, drive func(c *ctty)) ran {
 	if strings.HasPrefix(mode, "password") {
 		want = "Password?"
 	}
-	if strings.HasSuffix(mode, "nofile") {
-		want = "" // nothing is asked there
+	if strings.HasPrefix(mode, "password") && strings.HasSuffix(mode, "nofile") {
+		want = "" // no password is asked there
 	}
 	if !waitFor(func() bool { return c.saw(want) }) {
 		_ = cmd.Process.Kill()
@@ -519,20 +519,37 @@ func TestAQuestionAtAnotherTerminalWaitsOnWhenTheControllingTerminalGoes(t *test
 // late reply is part of it, and a terminal that goes holds a core where a read of it returns nothing.
 func TestAPasswordWhereNoDescriptorIsLeftIsNotAsked(t *testing.T) {
 	t.Parallel()
+	var echo bool // read while the terminal is there: a slave whose master has closed gives no mode on Linux
 	r := runCtty(t, "passwordset,ttynofile", "", func(c *ctty) {
 		waitFor(func() bool { // the program ends with no key typed
 			_, err := os.Stat(c.dir + "/result")
 			return err == nil
 		})
+		m, err := unix.IoctlGetTermios(int(c.master.Slave().Fd()), ioctlGetTermios)
+		echo = err == nil && m.Lflag&unix.ECHO != 0
 		c.goes()
 	})
 	if !strings.HasPrefix(r.got, "error:"+ErrNoPasswordPty.Error()+": ") {
 		t.Errorf("the program read %q, want ErrNoPasswordPty and why", r.got)
 	}
-	if !r.echo {
+	if !echo {
 		t.Error("the terminal's echo is off")
 	}
 	if r.asks != "1" {
 		t.Errorf("the program made %q settles, want the one before the question", r.asks)
+	}
+}
+
+// A question that is no password, in a program with no descriptor left, still ends when its terminal goes.
+//
+// What it costs when this fails: a program at its descriptor limit holds a core for good once its terminal closes.
+func TestAQuestionWhereNoDescriptorIsLeftEndsWhenItsTerminalGoes(t *testing.T) {
+	t.Parallel()
+	r := runCtty(t, "question,ttynofile", "", func(c *ctty) {
+		time.Sleep(300 * time.Millisecond) // no sample: the program has no descriptor to write one with
+		c.goes()
+	})
+	if !strings.HasPrefix(r.got, "error:") || !strings.Contains(r.got, errTerminalGone.Error()) {
+		t.Errorf("the program read %q, want the error that names the gone terminal", r.got)
 	}
 }
