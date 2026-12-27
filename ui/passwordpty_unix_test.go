@@ -1,0 +1,296 @@
+//go:build linux || darwin || freebsd || netbsd || openbsd || dragonfly
+
+package ui
+
+import (
+	"errors"
+	"io"
+	"os"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"charm.land/huh/v2"
+	"github.com/charmbracelet/x/xpty"
+	"golang.org/x/sys/unix"
+
+	ptyopen "github.com/birdtable/go-console/pty"
+)
+
+// askAt is a session at a pty of its own, with no opener unless opts give one, and what that terminal has shown.
+// Where answers is set the terminal answers the settle's query. hush stops the reading of it, before it is closed.
+func askAt(t *testing.T, answers bool, opts ...SessionOption) (s *Session, p *xpty.UnixPty, shown func() string, hush func()) {
+	t.Helper()
+	p, err := xpty.NewUnixPty(80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s = New(append([]SessionOption{houseEndings(), WithMessages(houseMessages()), Out(p.Slave()), Err(p.Slave())}, opts...)...)
+	s.in = p.Slave()
+	var mu sync.Mutex
+	var all strings.Builder
+	shown = func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		return all.String()
+	}
+	quit, drained := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(drained)
+		_, _ = io.Copy(&lockedWriter{&mu, &all}, pollReader{int(p.Master().Fd()), quit})
+	}()
+	if answers {
+		go func() {
+			if waitFor(func() bool { return strings.Contains(shown(), settleQuery) }) {
+				_, _ = p.Write([]byte(ownAnswer))
+			}
+		}()
+	}
+	hush = sync.OnceFunc(func() {
+		close(quit)
+		<-drained
+	})
+	t.Cleanup(func() {
+		hush()
+		_ = p.Close()
+	})
+	return s, p, shown, hush
+}
+
+var accessible = On(Terminal{Interactive: true, Accessible: true})
+
+func askName(s *Session, name *string) Ending {
+	return s.Ask(huh.NewForm(huh.NewGroup(huh.NewInput().Title("Name?").Value(name))), "--name")
+}
+
+func closedAlready(f *os.File) bool { return errors.Is(f.Close(), os.ErrClosed) }
+
+// A password with no pty to read it through is not asked: ErrNoPasswordPty and why, no prompt, the terminal's mode as
+// it was, and whatever a failing opener did open closed.
+//
+// What it costs when this fails: a password read from the terminal itself, where a reply in flight is part of it, or a
+// program that panics on an opener of its own.
+func TestAPasswordWithNoPtyIsNotAsked(t *testing.T) {
+	t.Parallel()
+	broken := errors.New("the opener's own failure")
+	for _, o := range []struct {
+		name, why string
+		open      func(t *testing.T) (open func() (*os.File, *os.File, error), opened func() []*os.File)
+	}{
+		{name: "no opener", why: "ui.PasswordPty(pty.Open)"},
+		{name: "the opener fails", why: broken.Error(), open: gives(func(*os.File, *os.File) (*os.File, *os.File, error) { return nil, nil, broken })},
+		{name: "no files", why: "gave no pty", open: gives(func(*os.File, *os.File) (*os.File, *os.File, error) { return nil, nil, nil })},
+		{name: "the master alone", why: "gave no pty", open: gives(func(r, _ *os.File) (*os.File, *os.File, error) { return r, nil, nil })},
+		{name: "the slave alone", why: "gave no pty", open: gives(func(_, w *os.File) (*os.File, *os.File, error) { return nil, w, nil })},
+		{name: "files and an error", why: broken.Error(), open: gives(func(r, w *os.File) (*os.File, *os.File, error) { return r, w, broken })},
+	} {
+		for _, settled := range []bool{false, true} {
+			for _, q := range []struct {
+				name, prompt string
+				ask          func(s *Session) (error, string)
+			}{
+				{"Secret", "code: ", func(s *Session) (error, string) {
+					_, err := s.Secret("code: ", 64)
+					if !errors.Is(err, ErrNoPasswordPty) {
+						return err, ""
+					}
+					return err, err.Error()
+				}},
+				{"a form", "Password?", func(s *Session) (error, string) {
+					err := askPasswordForm(s)
+					if err == nil {
+						return err, ""
+					}
+					return err, err.Error()
+				}},
+			} {
+				name := o.name + ", " + q.name
+				if settled {
+					name += ", settled"
+				}
+				t.Run(name, func(t *testing.T) {
+					t.Parallel()
+					opts := []SessionOption{accessible}
+					opened := func() []*os.File { return nil }
+					if o.open != nil {
+						var open func() (*os.File, *os.File, error)
+						open, opened = o.open(t)
+						opts = append(opts, PasswordPty(open))
+					}
+					s, p, shown, _ := askAt(t, settled, opts...)
+					before, err := unix.IoctlGetTermios(int(p.Slave().Fd()), ioctlGetTermios)
+					if err != nil {
+						t.Fatal(err)
+					}
+					type result struct {
+						err  error
+						says string
+					}
+					done := make(chan result, 1)
+					go func() {
+						err, says := q.ask(s)
+						done <- result{err, says}
+					}()
+					select {
+					case r := <-done:
+						if !strings.Contains(r.says, ErrNoPasswordPty.Error()+": ") || !strings.Contains(r.says, o.why) {
+							t.Errorf("the question ended with %v, want ErrNoPasswordPty and %q", r.err, o.why)
+						}
+					case <-time.After(6 * time.Second):
+						t.Fatalf("the password was asked: %q", shown())
+					}
+					after, err := unix.IoctlGetTermios(int(p.Slave().Fd()), ioctlGetTermios)
+					if err != nil || *after != *before {
+						t.Errorf("the terminal's mode was changed (%v)", err)
+					}
+					time.Sleep(100 * time.Millisecond) // for a prompt on its way to show
+					if got := shown(); strings.Contains(got, q.prompt) || strings.Contains(got, "\n") {
+						t.Errorf("something was shown before the error: %q", got)
+					}
+					for _, f := range opened() {
+						if !closedAlready(f) {
+							t.Errorf("%s, which the opener gave, was left open", f.Name())
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+// gives is an opener that makes a pipe at each call and answers with what pick takes of it, and the ends it gave.
+func gives(pick func(r, w *os.File) (*os.File, *os.File, error)) func(*testing.T) (func() (*os.File, *os.File, error), func() []*os.File) {
+	return func(t *testing.T) (func() (*os.File, *os.File, error), func() []*os.File) {
+		t.Helper()
+		var mu sync.Mutex
+		var given []*os.File
+		open := func() (*os.File, *os.File, error) {
+			r, w, err := os.Pipe()
+			if err != nil {
+				return nil, nil, err
+			}
+			master, slave, err := pick(r, w)
+			mu.Lock()
+			defer mu.Unlock()
+			for _, f := range []*os.File{r, w} {
+				if f == master || f == slave {
+					given = append(given, f)
+				} else {
+					_ = f.Close()
+				}
+			}
+			return master, slave, err
+		}
+		return open, func() []*os.File {
+			mu.Lock()
+			defer mu.Unlock()
+			return given
+		}
+	}
+}
+
+// At a terminal that did not answer the settle, one password takes two ptys, one for the replies and one to be read
+// through; both are closed with the question.
+//
+// What it costs when this fails: a program that runs out of descriptors, or of ptys, as it asks.
+func TestEveryPtyOpenedForAPasswordIsClosed(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var given []*os.File
+	var calls atomic.Int32
+	s, p, shown, _ := askAt(t, false, PasswordPty(func() (*os.File, *os.File, error) {
+		calls.Add(1)
+		master, slave, err := ptyopen.Open()
+		mu.Lock()
+		defer mu.Unlock()
+		given = append(given, master, slave)
+		return master, slave, err
+	}))
+	go func() {
+		if waitFor(func() bool { return strings.Contains(shown(), "code: ") }) {
+			_, _ = p.Write([]byte("hunter" + "2\n"))
+		}
+	}()
+	if got, err := s.Secret("code: ", 64); err != nil || got != "hunter"+"2" {
+		t.Fatalf("read %q, %v", got, err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if n := calls.Load(); n != 2 {
+		t.Errorf("the opener was called %d times, want 2", n)
+	}
+	for _, f := range given {
+		if !closedAlready(f) {
+			t.Errorf("%s was left open", f.Name())
+		}
+	}
+}
+
+// A password field drawn in its own face reads its keys itself: it needs no opener.
+func TestAPasswordInItsOwnFaceNeedsNoPty(t *testing.T) {
+	t.Parallel()
+	s, p, shown, _ := askAt(t, true, On(Terminal{Interactive: true}))
+	var pw string
+	done := make(chan Ending, 1)
+	go func() {
+		done <- s.Ask(huh.NewForm(huh.NewGroup(huh.NewInput().EchoMode(huh.EchoModePassword).Title("Password?").Value(&pw))), "--password")
+	}()
+	if !waitFor(func() bool { return strings.Contains(shown(), "Password?") }) {
+		t.Fatalf("the question was not shown: %q", shown())
+	}
+	_, _ = p.Write([]byte("hunter" + "2\r"))
+	select {
+	case end := <-done:
+		if end != nil || pw != "hunter"+"2" {
+			t.Errorf("the form ended with %v and read %q", end, pw)
+		}
+	case <-time.After(6 * time.Second):
+		t.Fatalf("the form did not end: %q", shown())
+	}
+}
+
+// With no opener, a reply that comes after the settle ended is still not part of a line that is no password.
+func TestALateReplyIsNotPartOfALineWithNoOpener(t *testing.T) {
+	t.Parallel()
+	const don, da1 = "\x1b[?4242;0$y", "\x1b[?62;1;6;22c"
+	s, p, shown, _ := askAt(t, false, accessible)
+	go func() {
+		if waitFor(func() bool { return strings.Contains(shown(), "Name?") }) {
+			_, _ = p.Write([]byte("hun" + don + "ter" + da1 + "\n"))
+		}
+	}()
+	var name string
+	if end := askName(s, &name); end != nil || name != "hunter" {
+		t.Errorf("the form ended with %v and read %q, want hunter", end, name)
+	}
+}
+
+// With no opener, a question that is no password, at a terminal that has gone, ends with the gone terminal's error and
+// does not spin.
+func TestAQuestionWithNoOpenerAtATerminalThatWentEndsWithAnError(t *testing.T) { //nolint:paralleltest // it measures the process's processor time, so nothing else runs
+	s, p, shown, hush := askAt(t, false, accessible)
+	var name string
+	done := make(chan Ending, 1)
+	go func() { done <- askName(s, &name) }()
+	if !waitFor(func() bool { return strings.Contains(shown(), "Name?") }) {
+		t.Fatal("the question was not shown")
+	}
+	time.Sleep(300 * time.Millisecond)
+	hush()
+	before, start := cpuTime(t), time.Now()
+	_ = p.Master().Close()
+	select {
+	case end := <-done:
+		if end == nil || !strings.Contains(end.What(), errTerminalGone.Error()) {
+			t.Errorf("the form ended with %v, want one that names the gone terminal", end)
+		}
+	case <-time.After(6 * time.Second): // tells a form that never ends, not a slow runner
+		t.Error("the form did not end when the terminal went")
+	}
+	time.Sleep(max(0, 300*time.Millisecond-time.Since(start)))
+	if wall, spent := time.Since(start), cpuTime(t)-before; spent > wall/2 {
+		t.Errorf("the process spent %v of processor in %v of waiting", spent, wall)
+	}
+}
