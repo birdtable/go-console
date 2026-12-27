@@ -17,6 +17,8 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/charmbracelet/x/xpty" //nolint:depguard // the test is the terminal, a pty as uitest holds one (arch.ports.24)
 	"golang.org/x/sys/unix"           //nolint:depguard // the test reads the pty's mode (arch.ports.24)
+
+	ptyopen "github.com/birdtable/go-console/pty"
 )
 
 // lateRead asks a Secret at a terminal that never answers the settle's query, and writes writes (a pause between
@@ -30,7 +32,7 @@ func lateRead(t *testing.T, writes ...string) string {
 	}
 	t.Cleanup(func() { _ = pty.Close() })
 	slave := pty.Slave()
-	s := New(Out(slave), Err(slave))
+	s := New(Out(slave), Err(slave), PasswordPty(ptyopen.Open))
 	s.in = slave
 	go func() {
 		var seen []byte
@@ -89,7 +91,7 @@ func lateTerminal(t *testing.T) (s *Session, master *xpty.UnixPty, screen func()
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = pty.Close() })
-	s = New(Out(pty.Slave()), Err(pty.Slave()))
+	s = New(Out(pty.Slave()), Err(pty.Slave()), PasswordPty(ptyopen.Open))
 	s.in = pty.Slave()
 	var mu sync.Mutex
 	var shown []byte
@@ -241,7 +243,7 @@ func TestALineReadThroughTheLayerEndsWhenTheTerminalIsGone(t *testing.T) {
 	t.Cleanup(func() { _ = pty.Close() })
 	var asked atomic.Int32
 	shownOn := queries{pty.Slave(), &asked}
-	s := New(Out(shownOn), Err(shownOn))
+	s := New(Out(shownOn), Err(shownOn), PasswordPty(ptyopen.Open))
 	s.in = pty.Slave()
 	quit, drained := make(chan struct{}), make(chan struct{})
 	go func() { // the terminal's screen, read in a way that can be stopped, so the master can go
@@ -365,7 +367,7 @@ func TestAnAccessibleFormAtATerminalThatWentEndsWithAnError(t *testing.T) {
 	t.Cleanup(func() { _ = pty.Close() })
 	var asked atomic.Int32
 	shownOn := queries{pty.Slave(), &asked}
-	s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(shownOn), Err(shownOn))
+	s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(shownOn), Err(shownOn), PasswordPty(ptyopen.Open))
 	s.in = pty.Slave()
 	quit, drained := make(chan struct{}), make(chan struct{})
 	var mu sync.Mutex
@@ -419,7 +421,7 @@ func TestAnAccessibleFormThatPanicsPutsTheTerminalBack(t *testing.T) { //nolint:
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(pty.Slave()), Err(pty.Slave()))
+	s := New(houseEndings(), WithMessages(houseMessages()), On(Terminal{Interactive: true, Accessible: true}), Out(pty.Slave()), Err(pty.Slave()), PasswordPty(ptyopen.Open))
 	s.in = pty.Slave()
 	quit, drained := make(chan struct{}), make(chan struct{})
 	var mu sync.Mutex

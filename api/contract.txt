@@ -1,4 +1,6 @@
 measure	TestContrastRatioRows	all	ContrastRatio answers the WCAG ratio of two colours, from 1 for a colour against itself to 21 for black on white.
+pty	TestOpenGivesTheTwoEndsOfAPty	linux,darwin	pty.Open gives the two ends of a pty of 80 by 24, the slave a terminal.
+pty	TestOpenOnWindowsSaysUnsupported	windows	pty.Open on Windows gives no file and errors.ErrUnsupported.
 ui	TestACutPickCountsTheChoicesOutOfView	all	A Session.Pick of more choices than fit the screen says how many are out of view, above and below; every one is reached with the arrow keys and answered.
 ui	TestACutPlainFormAsksNothingMore	linux,darwin	A plain form that a signal or an end of input ends is declined: its question is not asked again, no later field is asked and huh does not panic.
 ui	TestAFlagMarkedSecretIsNeverInTheLineAndTheOfferKeepsItsValue	all	A flag marked Secret is a placeholder in the apply line, on every stream and in the run's result, and the words the offer runs keep the value that was typed.
@@ -7,16 +9,25 @@ ui	TestAGradientWordmarkInSixteenColoursIsTheActionColour	all	A Brand with a Gra
 ui	TestAGradientWordmarkIsBlendedPerColumnInTruecolor	all	A Brand with a Gradient draws the wordmark on a terminal of 24 bits in one colour a column, from the first stop to the second of its ground, with the same letters as without one.
 ui	TestAGradientWordmarkIsPlainUnderNOCOLOR	all	A Brand with a Gradient draws the banner under NO_COLOR as it does without one, with no escape, and Detect gives the depth the gradient is drawn in.
 ui	TestAGradientWordmarkIsTheNearestOf256Colours	all	A Brand with a Gradient draws the wordmark on a terminal of 256 colours in each column's nearest of them, and writes no 24-bit colour.
+ui	TestALateReplyIsNotPartOfALineWithNoOpener	linux,darwin	With no PasswordPty, a terminal reply that comes late is still not part of a plain line that is no password.
 ui	TestALineTypedAfterAPasswordEndedReachesNothing	windows	At a Windows console, a line typed after Ctrl+C at a plain password field or Secret reaches no validator or variable: declined, and the mode is back.
 ui	TestANameHidesWhatShellInvisibleHidesAndNothingElse	all	Name and a followed line hide a rune exactly when shell.Invisible says it is invisible, for every rune in a plain text: an unassigned rune, a space that is not U+0020 and a blank-drawing rune are quoted.
 ui	TestANilGradientDrawsTheActionColourAtEveryDepth	all	A Brand with no Gradient draws the wordmark in the action colour at every colour depth.
+ui	TestAPanicAtAPasswordPutsTheTerminalBack	linux,darwin	A panic of a password field's validator, or of the writer Secret puts its prompt on, leaves the terminal as it was.
 ui	TestAPanicInAPlainQuestionsValidatorStaysAPanic	linux,darwin	A panic of a caller's validator at a plain question ends the run as a panic, and is not taken for a question that was ended.
+ui	TestAPasswordInItsOwnFaceNeedsNoPty	linux,darwin	A password field drawn in its own face is read with no PasswordPty.
+ui	TestAPasswordWhereNoDescriptorIsLeftIsNotAsked	linux,darwin	A password asked with no descriptor left for its pty ends with ui.ErrNoPasswordPty and leaves the terminal as it was.
+ui	TestAPasswordWhosePtyForTheReadFailsPutsTheTerminalBack	linux,darwin	An opener that fails or panics at the pty for the read leaves the terminal as it was and closes what it gave.
+ui	TestAPasswordWithNoPtyIsNotAsked	linux,darwin	A password with no PasswordPty, or one that fails or gives no terminal, ends with ui.ErrNoPasswordPty before any prompt, the terminal left as it was.
 ui	TestAPickThatFitsHasNoCount	all	A Session.Pick whose choices all fit shows no line of choices out of view.
 ui	TestAPlainQuestionAfterAnEndedOneReadsItsOwnLine	linux,darwin	The plain question after an ended one reads the terminal afresh and takes the line typed to it.
 ui	TestAPlainQuestionKeepsACallersOutput	linux,darwin	A plain question of a form with an output of its own, in a session with none, is written to that output.
 ui	TestAQuestionInAHeldRunEchoesItsAnswer	linux,darwin	A question asked inside Session.HoldTerminal shows what is typed to answer it, and the hold is taken again after it: what is typed next is not shown.
+ui	TestAQuestionWhereNoDescriptorIsLeftEndsWhenItsTerminalGoes	linux,darwin	A plain question that is no password, with no descriptor left, ends when its terminal goes.
+ui	TestAQuestionWithNoOpenerAtATerminalThatWentEndsWithAnError	linux,darwin	With no PasswordPty, a plain question at a terminal that has gone ends with an error and does not spin.
 ui	TestASecondSignalNeitherEndsTheProcessNorChangesTheCause	linux,darwin	A second signal, while the command the first one stopped still runs, does not end the process and does not change what Stopped answers.
 ui	TestASecretFlagTypedWithItsValueInTheSameWordOrRepeatedIsNeverInTheLine	all	A flag marked Secret and typed as --name=value, or given more than once, is a placeholder in the apply line, once for each value, and the words the offer runs keep every value typed.
+ui	TestASecretWhoseContextHasEndedShowsNothing	linux,darwin	Secret whose context has already ended shows no prompt and no line end.
 ui	TestASignalEndsAPlainLineQuestion	linux,darwin	SIGINT and SIGTERM under Execute, and the end of a caller's context under WithoutSignals, end a plain confirm, select or text at a terminal: not answered, declined, and the terminal's mode as before.
 ui	TestASignalEndsAPlainPasswordQuestion	linux,darwin	SIGINT and SIGTERM under Execute end a plain password field and Secret at a terminal: not answered, declined, and the terminal's mode, echo too, as before.
 ui	TestAddFlagsGivesATreeTheSharedFlagsBeforeExecute	all	After Session.AddFlags, once or twice, a parse of the tree before Execute sets the session, and Execute on that tree runs with no refusal and one flag of each name.
@@ -27,6 +38,7 @@ ui	TestCtrlBreakCancelsMainsContextAndEndsOnTheFailedEnding	windows	Ctrl+Break c
 ui	TestCtrlCEndsAPlainQuestion	windows	Ctrl+C typed at a plain confirm at a Windows console ends it, not answered and declined, though its read cannot be ended.
 ui	TestEndOfInputIsNoAnswerToAPlainConfirm	linux,darwin	An end of input with no line typed at a plain confirm at a terminal is no answer, so its default is not taken.
 ui	TestEndOfInputIsNoAnswerToAPlainPassword	linux,darwin	An end of input with no line typed at a plain password field or at Secret at a terminal is no answer, and neither is a second one after text.
+ui	TestEveryPtyOpenedForAPasswordIsClosed	linux,darwin	Every pty PasswordPty opens for a password is closed with the question.
 ui	TestExecuteRefusesASharedNameOnPflagsGlobalSet	all	Execute refuses a flag of a shared name defined on pflag's global set, with AddFlags and without, keeps a global flag of another name, and runs a second time on the same tree with the same session.
 ui	TestExecuteStillRefusesAFlagThatIsNotTheSessionsOwn	all	Execute refuses a flag of a shared name that is the program's own, defined before AddFlags or after, on the root or below, and one that another session's AddFlags gave.
 ui	TestHelpWithTheKitsFlagsIsTheHelpWithTheProgramsOwn	all	Help of a program that names the shared flags is byte for byte the help of the same program registering those flags itself, with [--flags] only on a command that has a flag of its own.
@@ -53,7 +65,9 @@ ui	TestTheClosingLinePastedIntoShRunsTheCommandApplied	linux,darwin	The line a d
 ui	TestTheCountFollowsTheFilter	all	The count of choices out of view is of the choices the filter matches: a filter that leaves them all in view takes it away.
 ui	TestTheCountMatchesWhatHuhKeepsOnAPaintingStream	all	On a stream that paints, the count of choices out of view is of the rows huh keeps for a filter, which matches the whole key of a row, colour codes included.
 ui	TestTheEmojiJoinerAndSelectorsAreTheOneExceptionToShellInvisible	all	The joiner between two pictures and the selectors an emoji or a keycap is drawn with stay in a name, and are quoted between letters.
+ui	TestThePasswordsPtyStartsWithItsEchoOff	linux,darwin	The pty a password is read through is handed out with its echo off, and a plain line's with its echo on.
 ui	TestTheSharedFlagCheckMergesNothingIntoACommand	all	After Execute with FlagNames a command that did not run holds no flag it did not define: the shared-flag check merges no parent's persistent flag into it.
+ui	TestUILinksNoPtyModule	all	ui links no pty module on the system the test runs on, and CI runs it on Linux, macOS and Windows.
 ui	TestWithoutSignalsAPageEndsWithTheContext	all	With WithoutSignals, a Page that is up when the commands' context ends is ended, as an interrupt ends it.
 ui	TestWithoutSignalsAPromptIsTheCallers	linux,darwin	With WithoutSignals, a prompt that is up when the caller ends its context on a signal is not answered and the terminal's mode is as before; a signal the caller only hears leaves the prompt up to be answered.
 ui	TestWithoutSignalsASignalLeavesTheContextAlive	linux,darwin	With WithoutSignals, SIGINT and SIGTERM are the caller's: the commands' context stays, and the caller's own listener has the signal.

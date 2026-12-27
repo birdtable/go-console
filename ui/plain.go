@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"runtime/debug"
 	"sync"
 	"sync/atomic"
@@ -28,6 +29,9 @@ type plainInput struct {
 	fd    uintptr
 	shown io.Writer
 
+	open   func() (*os.File, *os.File, error) // what PasswordPty gave, or nil
+	noPty  error                              // why the password was not asked
+	prompt func()                             // puts Secret's prompt, once the password can be read
 	endPty func() error
 	ptyEOF atomic.Bool
 	gone   error
@@ -43,7 +47,7 @@ type plainInput struct {
 }
 
 func (s *Session) plainInput(in io.Reader, fd uintptr) *plainInput {
-	p := &plainInput{in: in, fd: fd, shown: s.termWriter(), stuck: make(chan struct{})}
+	p := &plainInput{in: in, fd: fd, shown: s.termWriter(), open: s.openPty, stuck: make(chan struct{})}
 	if ctx := s.asking.Load(); ctx != nil {
 		p.ctx = *ctx
 	}
@@ -156,18 +160,27 @@ func (p *plainInput) cutIfOver() {
 // Fd is the descriptor a password is read from. It does not return once the question is cut.
 func (p *plainInput) Fd() uintptr {
 	p.cutIfOver()
-	fd, stop, end, ok := passwordPty(p.in, p.shown, &p.ptyEOF)
-	if !ok {
-		p.hold(!leavesPasswordRead) // before cannotEnd: a read that is waited for is never left behind
-		p.cannotEnd()               // either way, a line that comes late is dropped
-		p.reading()                 // no line of this field is taken yet, and a form with its own output says so nowhere else
+	fd, stop, end, err := passwordPty(p.in, p.shown, p.open, &p.ptyEOF)
+	if err != nil {
+		p.noPty = err
+		panic(cutQuestion{}) //nolint:forbidigo // as in Read: before any prompt, and huh would drop an error here
+	}
+	if stop != nil { // before the prompt: a writer that panics still has the pty closed
+		unhook := func() bool { return false }
+		if p.ctx != nil {
+			unhook = context.AfterFunc(p.ctx, stop)
+		}
+		p.endPty = func() error { unhook(); return end() }
+	}
+	if p.prompt != nil {
+		p.prompt()
+	}
+	if stop == nil {
+		p.hold(true)  // before cannotEnd: a read that is waited for is never left behind
+		p.cannotEnd() // a line that comes late is dropped
+		p.reading()   // no line of this field is taken yet, and a form with its own output says so nowhere else
 		return p.fd
 	}
-	unhook := func() bool { return false }
-	if p.ctx != nil {
-		unhook = context.AfterFunc(p.ctx, stop)
-	}
-	p.endPty = func() error { unhook(); return end() }
 	return fd
 }
 
@@ -198,6 +211,12 @@ func (s *Session) leftBehind() bool {
 // askPlain runs ask, which reads p, and answers huh.ErrUserAborted when the input ended with no line typed or the
 // context ended. A read that cannot be ended is left behind, with the terminal's mode put back.
 func (s *Session) askPlain(p *plainInput, ask func() error) error {
+	var left bool
+	defer func() { // a panic in ask closes the password's pty too
+		if !left { // else p is the left read's
+			p.closePty()
+		}
+	}()
 	left, err := s.awaitPlain(p, func() error { return runCut(ask) })
 	if left {
 		return huh.ErrUserAborted // p is the left read's from here on
@@ -206,6 +225,8 @@ func (s *Session) askPlain(p *plainInput, ask func() error) error {
 	switch {
 	case p.gone != nil:
 		return p.gone
+	case p.noPty != nil:
+		return p.noPty
 	case p.done() || p.eof:
 		return huh.ErrUserAborted
 	}

@@ -2,6 +2,28 @@
 
 What each release of go-console changed.
 
+## v0.27.0 (2026-12-27)
+
+### Breaking
+- On Linux, macOS and the BSDs, a program that asks for a password as a plain line, `Session.Secret` included, must now give its Session `ui.PasswordPty(pty.Open)`, from the new package `go-console/pty`: without it the question is not asked and ends with `ui.ErrNoPasswordPty`. The line to add is `ui.New(ui.PasswordPty(pty.Open), ...)`, or `ui.Main(ctx, newRoot, brand, ui.WithSession(ui.PasswordPty(pty.Open)))`; ask your password once with `--accessible` at a terminal, since a form shows the error only there.
+- ui: a password whose pty cannot be had (the opener fails or gives no pty, or there is no descriptor left) now ends with `ui.ErrNoPasswordPty` and the reason, where it was read from the terminal itself before. A machine with no pty to give, a small container say, now gets an error at a terminal; a piped password still works there.
+
+### Added
+- pty: a new package, whose `Open` opens the pty a password is read through. ui.PasswordPty takes it, and ui.ErrNoPasswordPty is the error without it. ui links no pty module.
+
+### Fixed
+- ui: at a Windows console, a line typed at a plain password field after Ctrl+C or the end of the context is dropped, in a form that writes to the session: no validator sees it and no variable holds it. The field, and Secret, return once Enter is pressed and answer huh.ErrUserAborted.
+- ui: a panic at a plain password field or Secret, of the field's validator or of the error stream Secret puts its prompt on, leaves the terminal's mode as it was, where it could be left with no echo.
+- ui: on Linux, macOS and the BSDs, a key that comes before a password's read has set the pty's mode, or between a refused password and the next read, is not shown.
+
+Names added, removed or moved since v0.26.2, by package: ui adds `PasswordPty` and `ErrNoPasswordPty`; `pty` is new, with `Open`. None is removed or moved.
+
+No dependency moves: go.mod is as it was at v0.26.2.
+
+Size: the non-test Go lines are 10860, at the ceiling of 10860, where v0.26.2 had 10734: 126 more (1.2 percent), for the pty package and the path that asks for one.
+
+Where the checks ran: Linux, macOS and Windows in CI on the last pull request, and the release tier at the tag; the run ids are in Tag check: The proved runs.
+
 ## v0.26.2 (2026-12-24)
 
 ### Fixed

@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"charm.land/huh/v2"
 	"github.com/charmbracelet/x/term"
@@ -21,7 +23,9 @@ import (
 // prompt is put on the session's error stream and the line is typed with the echo off.
 // Nothing typed is kept anywhere but the answer. At a terminal, an end of input with no line typed, and under
 // Execute the end of the run's context, answer huh.ErrUserAborted (an end of input on Linux, macOS and the BSDs). On Windows,
-// after Ctrl+C or the context's end, it returns once Enter is pressed, and the text typed is dropped.
+// after Ctrl+C or the context's end, it returns once Enter is pressed, and the text typed is dropped. On Linux,
+// macOS and the BSDs, at a terminal, it needs PasswordPty: without it, nothing is asked and it returns
+// ErrNoPasswordPty.
 func (s *Session) Secret(prompt string, most int) (string, error) {
 	in := s.inR()
 	if terminalGone(in) {
@@ -32,12 +36,18 @@ func (s *Session) Secret(prompt string, most int) (string, error) {
 			return "", huh.ErrUserAborted
 		}
 		line, end := s.lineInput() // a reply in flight is not part of the line, as it is not part of a password
+		end = sync.OnceValue(end)
+		defer func() { _ = end() }() //nolint:errcheck // read below; here for an opener that panics
 		if l, ok := line.(fder); ok {
 			f = l
 		}
-		fmt.Fprint(s.errW(), prompt)
 		var b []byte
 		p := s.plainInput(line, f.Fd())
+		var prompted atomic.Bool // a read left behind may still be on its way here
+		p.prompt = func() {
+			prompted.Store(true)
+			fmt.Fprint(s.errW(), prompt)
+		}
 		err := s.askPlain(p, func() (err error) {
 			v, err := term.ReadPassword(p.Fd())
 			if p.done() {
@@ -47,7 +57,9 @@ func (s *Session) Secret(prompt string, most int) (string, error) {
 			}
 			return err //nolint:wrapcheck // compared and wrapped below
 		})
-		fmt.Fprintln(s.errW())
+		if prompted.Load() {
+			fmt.Fprintln(s.errW())
+		}
 		if gone := end(); gone != nil {
 			clear(b)
 			return "", gone

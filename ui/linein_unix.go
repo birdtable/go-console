@@ -11,8 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/charmbracelet/x/xpty" //nolint:depguard // lib-pseudoconsole (supply.intake.6) denies xpty to ui files; it is the module's pty, as uitest holds it, and go-pty is not in the module
-	"golang.org/x/sys/unix"           //nolint:depguard // the terminal is read where the system keeps it; no platform library holds a tty read with a bound (arch.ports.24)
+	"golang.org/x/sys/unix" //nolint:depguard // the terminal is read where the system keeps it; no platform library holds a tty read with a bound (arch.ports.24)
 )
 
 // filterTTY reads the terminal behind in, through dropReplies, into a pty, and returns the pty's slave to read the
@@ -20,39 +19,43 @@ import (
 // meanwhile (quietTTY), its signal keys kept; end stops the reading, puts the terminal's mode back and closes the
 // pty. A terminal is gone when the system says it hung up, a read of it fails, or (where poll cannot say, as at
 // /dev/tty on darwin) it is readable, reads nothing and refuses a write with EIO (tickReader): end then returns
-// errTerminalGone. How fast reads of nothing come back says nothing. When no pty can be made the input is as it was.
-func filterTTY(in io.Reader, shown io.Writer) (io.Reader, func() error) {
-	slave, _, end := filterPty(in, shown, nil, nil)
+// errTerminalGone. How fast reads of nothing come back says nothing. When no pty can be had, as with no PasswordPty, the input is as it was.
+func filterTTY(in io.Reader, shown io.Writer, open func() (*os.File, *os.File, error)) (io.Reader, func() error) {
+	slave, _, end, _ := filterPty(in, shown, open, nil, nil) //nolint:errcheck // no pty is no fault of a line that is no password
 	return slave, end
 }
 
-// filterPty is filterTTY with what ends its reading of the terminal (stop, nil when no pty was made) while the
+// filterPty is filterTTY with what ends its reading of the terminal (stop, nil when no pty was made, and then why) while the
 // line is still being read, and with what is called, when not nil: ended at an end of input typed on an empty line,
 // and lost when the terminal is gone, before the pty's master is closed.
-func filterPty(in io.Reader, shown io.Writer, ended, lost func()) (io.Reader, func(), func() error) {
+func filterPty(in io.Reader, shown io.Writer, open func() (*os.File, *os.File, error), ended, lost func()) (io.Reader, func(), func() error, error) {
 	nothing := func() error { return nil }
 	f, ok := in.(fder)
 	if !ok {
-		return in, nil, nothing
+		return in, nil, nothing, errors.New("the input is no file")
 	}
 	n := int(f.Fd())
 	found, err := unix.IoctlGetTermios(n, ioctlGetTermios)
 	if err != nil {
-		return in, nil, nothing
+		return in, nil, nothing, fmt.Errorf("read the terminal's mode: %w", err)
 	}
 	probe, closeProbe := writeProbe(n)
-	p, err := xpty.NewUnixPty(80, 24)
+	master, slave, err := openEnds(open)
 	if err != nil {
 		closeProbe()
-		return in, nil, nothing
+		return in, nil, nothing, err
+	}
+	closePty := func() {
+		_ = slave.Close()  //nolint:errcheck // it may be closed already
+		_ = master.Close() //nolint:errcheck // it may be closed already
 	}
 	restore, ok := quietTTY(n)
 	if !ok {
-		_ = p.Close() //nolint:errcheck // nothing to do about a failed close
+		closePty()
 		closeProbe()
-		return in, nil, nothing
+		return in, nil, nothing, errors.New("the terminal's echo could not be turned off")
 	}
-	editLike(int(p.Slave().Fd()), found)
+	editLike(int(slave.Fd()), found, ended != nil) // ended is a password's alone
 	stop, over, echoed := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	var gone atomic.Bool
@@ -62,32 +65,32 @@ func filterPty(in io.Reader, shown io.Writer, ended, lost func()) (io.Reader, fu
 	}
 	go func() {
 		defer close(over)
-		_, _ = io.Copy(p.Master(), keys) //nolint:errcheck // it ends when the line is read, or the pty is gone
+		_, _ = io.Copy(master, keys) //nolint:errcheck // it ends when the line is read, or the pty is gone
 		if lost != nil && gone.Load() {
 			lost()
 		}
 		once.Do(func() { close(stop) })
 		<-echoed
-		_ = p.Master().Close() //nolint:errcheck // nothing to do about a failed close: if the terminal went, the reader of the slave has the end of input
+		_ = master.Close() //nolint:errcheck // nothing to do about a failed close: if the terminal went, the reader of the slave has the end of input
 	}()
 	go func() { // the terminal's echo is off, so what the pty echoes is what is shown: a password's is off too
 		defer close(echoed)
-		_, _ = io.Copy(shown, pollReader{int(p.Master().Fd()), stop}) //nolint:errcheck // it ends when stop is closed, or the pty is gone
+		_, _ = io.Copy(shown, pollReader{int(master.Fd()), stop}) //nolint:errcheck // it ends when stop is closed, or the pty is gone
 	}()
 	quit := func() { once.Do(func() { close(stop) }) }
-	return p.Slave(), quit, func() error {
+	return slave, quit, func() error {
 		quit()
-		_ = p.Slave().Close() //nolint:errcheck // a write to the pty that waits for room ends with it
+		_ = slave.Close() //nolint:errcheck // a write to the pty that waits for room ends with it
 		<-over
 		<-echoed
-		_ = p.Close() //nolint:errcheck // nothing to do about a failed close
+		closePty()
 		restore()
 		closeProbe()
 		if gone.Load() {
 			return errTerminalGone
 		}
 		return nil
-	}
+	}, nil
 }
 
 // pollReader reads fd, waiting a little at a time, until stop is closed and nothing is left to read.
@@ -121,8 +124,9 @@ func (r pollReader) Read(b []byte) (int, error) {
 }
 
 // editLike gives the pty on fd the keys and the character set the terminal was found with, so a line is edited there
-// as the terminal itself edits it.
-func editLike(fd int, found *unix.Termios) {
+// as the terminal itself edits it. hide turns the pty's echo off, for a password: no key is shown before x/term has
+// set its own mode, nor between two reads.
+func editLike(fd int, found *unix.Termios, hide bool) {
 	t, err := unix.IoctlGetTermios(fd, ioctlGetTermios)
 	if err != nil {
 		return
@@ -130,6 +134,9 @@ func editLike(fd int, found *unix.Termios) {
 	t.Iflag = t.Iflag&^iutf8 | found.Iflag&iutf8
 	for _, k := range []int{unix.VERASE, unix.VKILL, unix.VWERASE, unix.VEOF} {
 		t.Cc[k] = found.Cc[k]
+	}
+	if hide {
+		t.Lflag &^= unix.ECHO
 	}
 	_ = unix.IoctlSetTermios(fd, ioctlSetTermios, t) //nolint:errcheck // the pty's own mode stands if it cannot be set
 }
