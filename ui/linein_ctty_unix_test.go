@@ -31,6 +31,19 @@ func processor() time.Duration {
 	return time.Duration(u.Utime.Nano() + u.Stime.Nano())
 }
 
+// echoOf is the echo of the terminal f: "on", "off", or why it could not be read. The program reads its input's echo
+// itself, while it is still there: darwin revokes a controlling terminal as its session leader exits, so a parent's
+// reading made then may fail.
+func echoOf(f *os.File) string {
+	switch m, err := unix.IoctlGetTermios(int(f.Fd()), ioctlGetTermios); {
+	case err != nil:
+		return err.Error()
+	case m.Lflag&unix.ECHO != 0:
+		return "on"
+	}
+	return "off"
+}
+
 // TestCttyChild is the program the rows below run: not a test of its own. It asks a question, or a password, at its
 // controlling terminal, as /dev/tty or as its standard input, and writes what it got to the file in its directory. The
 // directory and the mode ("question" or "password", then "tty" or "stdin") come in on the command line, since the test
@@ -147,16 +160,7 @@ func TestCttyChild(t *testing.T) { //nolint:paralleltest // it is a program, run
 	for _, g := range held { // the descriptors the program was made to hold are given back, for the files below
 		_ = g.Close()
 	}
-	// The input's echo, read while the program is still there: darwin revokes a controlling terminal as its session
-	// leader exits, so a parent's reading made then may fail.
-	echo := "off"
-	switch m, err := unix.IoctlGetTermios(int(f.Fd()), ioctlGetTermios); {
-	case err != nil:
-		echo = err.Error()
-	case m.Lflag&unix.ECHO != 0:
-		echo = "on"
-	}
-	_ = os.WriteFile(dir+"/echo", []byte(echo), 0o600)
+	_ = os.WriteFile(dir+"/echo", []byte(echoOf(f)), 0o600)
 	_ = os.WriteFile(dir+"/final.tmp", []byte(strconv.FormatInt(int64(processor()), 10)), 0o600)
 	_ = os.Rename(dir+"/final.tmp", dir+"/final")
 	_ = os.WriteFile(dir+"/queries", []byte(strconv.Itoa(int(asked.Load()))), 0o600)
