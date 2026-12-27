@@ -165,6 +165,13 @@ func (p *plainInput) Fd() uintptr {
 		p.noPty = err
 		panic(cutQuestion{}) //nolint:forbidigo // as in Read: before any prompt, and huh would drop an error here
 	}
+	if stop != nil { // before the prompt: a writer that panics still has the pty closed
+		unhook := func() bool { return false }
+		if p.ctx != nil {
+			unhook = context.AfterFunc(p.ctx, stop)
+		}
+		p.endPty = func() error { unhook(); return end() }
+	}
 	if p.prompt != nil {
 		p.prompt()
 	}
@@ -174,11 +181,6 @@ func (p *plainInput) Fd() uintptr {
 		p.reading()                 // no line of this field is taken yet, and a form with its own output says so nowhere else
 		return p.fd
 	}
-	unhook := func() bool { return false }
-	if p.ctx != nil {
-		unhook = context.AfterFunc(p.ctx, stop)
-	}
-	p.endPty = func() error { unhook(); return end() }
 	return fd
 }
 
@@ -209,6 +211,12 @@ func (s *Session) leftBehind() bool {
 // askPlain runs ask, which reads p, and answers huh.ErrUserAborted when the input ended with no line typed or the
 // context ended. A read that cannot be ended is left behind, with the terminal's mode put back.
 func (s *Session) askPlain(p *plainInput, ask func() error) error {
+	var left bool
+	defer func() { // a panic in ask closes the password's pty too
+		if !left { // else p is the left read's
+			p.closePty()
+		}
+	}()
 	left, err := s.awaitPlain(p, func() error { return runCut(ask) })
 	if left {
 		return huh.ErrUserAborted // p is the left read's from here on
