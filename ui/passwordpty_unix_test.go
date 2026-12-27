@@ -381,3 +381,105 @@ func TestAQuestionWithNoOpenerAtATerminalThatWentEndsWithAnError(t *testing.T) {
 		t.Errorf("the process spent %v of processor in %v of waiting", spent, wall)
 	}
 }
+
+// promptPanics is an error stream that panics at Secret's prompt, and writes everything else.
+type promptPanics struct{ w io.Writer }
+
+func (o promptPanics) Write(b []byte) (int, error) {
+	if string(b) == "code: " {
+		panic("the caller's writer")
+	}
+	return o.w.Write(b) //nolint:wrapcheck // as the writer gave it
+}
+
+// A panic while the password's pty is up, of a field's validator or of the writer Secret puts its prompt on, reaches
+// the caller with the terminal's mode as it was.
+//
+// What it costs when this fails: a shell left with no echo after a program's own panic.
+func TestAPanicAtAPasswordPutsTheTerminalBack(t *testing.T) {
+	t.Parallel()
+	for _, q := range []struct {
+		name, typed string
+		ask         func(s *Session)
+	}{
+		{"a field's validator", "hunter" + "2\n", func(s *Session) {
+			var pw string
+			s.Ask(huh.NewForm(huh.NewGroup(huh.NewInput().EchoMode(huh.EchoModePassword).Title("Password?").Value(&pw).
+				Validate(func(string) error { panic("the caller's validator") }))), "--password")
+		}},
+		{"Secret's prompt", "", func(s *Session) {
+			s.errOut = promptPanics{s.errOut}
+			_ = askCode(s)
+		}},
+	} {
+		t.Run(q.name, func(t *testing.T) {
+			t.Parallel()
+			s, p, shown, _ := askAt(t, true, plainly(), PasswordPty(ptyopen.Open))
+			before, err := unix.IoctlGetTermios(int(p.Slave().Fd()), ioctlGetTermios)
+			if err != nil {
+				t.Fatal(err)
+			}
+			recovered := make(chan any, 1)
+			go func() {
+				defer func() { recovered <- recover() }()
+				q.ask(s)
+			}()
+			if q.typed != "" {
+				if !waitFor(func() bool { return strings.Contains(shown(), "Password?") }) {
+					t.Fatalf("the question was not shown: %q", shown())
+				}
+				_, _ = p.Write([]byte(q.typed))
+			}
+			select {
+			case r := <-recovered:
+				if r == nil {
+					t.Fatal("the panic did not reach the caller")
+				}
+			case <-time.After(6 * time.Second):
+				t.Fatal("the question did not end")
+			}
+			after, err := unix.IoctlGetTermios(int(p.Slave().Fd()), ioctlGetTermios)
+			if err != nil || *after != *before {
+				t.Errorf("the terminal's mode was not put back (%v)", err)
+			}
+		})
+	}
+}
+
+// The pty a password is read through is handed out with its echo off, and a plain line's with its echo on.
+//
+// What it costs when this fails: a key that comes before x/term has set its mode, or between a refused password and
+// the next read, is shown on the screen.
+func TestThePasswordsPtyStartsWithItsEchoOff(t *testing.T) {
+	t.Parallel()
+	for _, q := range []struct {
+		name  string
+		ended func() // given for a password alone
+		echo  bool
+	}{{"a password", func() {}, false}, {"a line", nil, true}} {
+		t.Run(q.name, func(t *testing.T) {
+			t.Parallel()
+			_, p, _, _ := askAt(t, false)
+			r, _, end, err := filterPty(p.Slave(), io.Discard, ptyopen.Open, q.ended, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				if err := end(); err != nil {
+					t.Error(err)
+				}
+			}()
+			f, ok := r.(fder)
+			if !ok {
+				t.Fatalf("filterPty gave %T, no file", r)
+			}
+			mode, err := unix.IoctlGetTermios(int(f.Fd()), ioctlGetTermios)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := mode.Lflag&unix.ECHO != 0; got != q.echo {
+				t.Errorf("the pty's echo is on: %t, want %t", got, q.echo)
+			}
+		})
+	}
+}
