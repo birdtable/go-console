@@ -86,6 +86,13 @@ exported name; this page is what a program author reads before building on them.
   colour) and `MarkGap` (the spaces before the name). `Gradient`, two stops for a dark ground and two
   for a light one, paints the wordmark in a blend from its first column to its last where the terminal has 256
   colours or more (`Terminal.ColourBits`, which `Detect` fills); on sixteen, with no colour, or with no `Gradient`, it is the action colour.
+- **A password**: on Linux, macOS and the BSDs, `Secret` at a terminal and a password
+  field asked as a plain line are read through a pty, which the program hands the session:
+  `ui.New(ui.PasswordPty(pty.Open))`, or `ui.Main(ctx, newRoot, brand,
+  ui.WithSession(ui.PasswordPty(pty.Open)))`, with `pty` the package `go-console/pty`. Every
+  session that asks a password needs it, one made with `New(ui.Held())` too, and `MainFunc` hands
+  its run no session. Without it the question ends with `ui.ErrNoPasswordPty`. A field drawn in
+  its own face needs none, and Windows needs none.
 - **Answers and a screen of its own**: a test answers a session's questions by typing them
   into the real prompt: `New(On(Terminal{Interactive: true, Accessible: true}), In(r))`, and the
   secrets it asks (`run.Secret`) are lines of `In`; `run.EndsBlank()` says whether the last line the session printed was blank.
