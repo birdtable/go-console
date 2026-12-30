@@ -33,8 +33,9 @@ func NoHeaderRule() SessionOption { return func(s *Session) { s.noHeaderRule = t
 // plain aligned columns, two spaces apart, with no box and no escape sequence
 // anywhere else. A cell is a name from outside, so its control characters are
 // shown as text (Name), and a row short of cells is padded with empty ones. A
-// cell too long for its column wraps onto lines under it, and when columns
-// were dropped for width one note line under the table says how many and which.
+// cell or a title too long for its column wraps onto lines under it, the rule
+// under the last title line, and when columns were dropped for width one note
+// line under the table says how many and which.
 func (s *Session) Table(cols []TableColumn, rows [][]string) string {
 	if len(cols) == 0 {
 		return ""
@@ -165,7 +166,19 @@ func cutCells(w string, n int) string {
 	return head
 }
 
+// richTable is lipgloss's table of heads over body. lipgloss cuts a header to
+// one line, so where a title wraps the titles go in as the first row of the
+// body, in the header's style, and the rule under them is drawn here: the
+// border, style and width of lipgloss's own.
 func richTable(out stream, heads []string, body [][]string, rule bool) string {
+	lines := 1
+	for _, h := range heads {
+		lines = max(lines, strings.Count(h, "\n")+1)
+	}
+	headRow, rows := table.HeaderRow, body
+	if lines > 1 {
+		headRow, rows = 0, append([][]string{heads}, body...)
+	}
 	pad := lipgloss.NewStyle().PaddingRight(2)
 	last := lipgloss.NewStyle()
 	t := table.New().
@@ -178,7 +191,7 @@ func richTable(out stream, heads []string, body [][]string, rule bool) string {
 			if col == len(heads)-1 {
 				st = last
 			}
-			if row == table.HeaderRow {
+			if row == headRow {
 				if c := out.colour(nameMuted); c != nil {
 					st = st.Foreground(c)
 				}
@@ -186,9 +199,16 @@ func richTable(out stream, heads []string, body [][]string, rule bool) string {
 			}
 			return st
 		}).
-		Headers(heads...).
-		Rows(body...)
-	return t.String()
+		Rows(rows...)
+	if lines == 1 {
+		return t.Headers(heads...).String()
+	}
+	drawn := strings.Split(t.String(), "\n")
+	if rule {
+		under := strings.Repeat(ruleBorder(out).Top, lipgloss.Width(drawn[0]))
+		drawn = slices.Insert(drawn, lines, mutedStyle(out).Render(under))
+	}
+	return strings.Join(drawn, "\n")
 }
 
 // plainTable is the table with no colour and no rule under the header: the same
