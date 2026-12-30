@@ -337,7 +337,6 @@ func svgRows(out string, width int, cfg *svgConfig) [][]svgCell {
 	return rows
 }
 
-// svgSGR applies one SGR sequence's parameters to st.
 // colonParts is how many parameters from the first of ps are joined by colons, the first counted.
 func colonParts(ps ansi.Params) int {
 	n := 1
@@ -347,6 +346,7 @@ func colonParts(ps ansi.Params) int {
 	return n
 }
 
+// svgSGR applies one SGR sequence's parameters to st.
 func svgSGR(st svgStyle, ps ansi.Params, paint func(color.Color) string) svgStyle {
 	if len(ps) == 0 {
 		return svgStyle{}
