@@ -52,3 +52,21 @@ func TestSVGDrawsTheStylesAndEscapesTheText(t *testing.T) {
 		}
 	}
 }
+
+// The numbers that follow SGR 58, the underline's colour, are that colour's and not styles of their own,
+// and a style after them in the same sequence still holds.
+//
+// What it costs when this fails: a coloured underline turns a run into reverse video in a picture.
+func TestSVGReadsPastAnUnderlinesColour(t *testing.T) {
+	t.Parallel()
+	for name, seq := range map[string]string{"256": "58;5;7", "true colour": "58;2;7;7;7"} {
+		got := string(uitest.SVG("demo", "\x1b["+seq+"mx", 10))
+		if want := string(uitest.SVG("demo", "x", 10)); got != want {
+			t.Errorf("%s: the underline's colour changed the drawing:\n%s", name, got)
+		}
+		got = string(uitest.SVG("demo", "\x1b["+seq+";1mx", 10))
+		if want := string(uitest.SVG("demo", "\x1b[1mx", 10)); got != want {
+			t.Errorf("%s: the bold after the underline's colour is lost:\n%s", name, got)
+		}
+	}
+}
