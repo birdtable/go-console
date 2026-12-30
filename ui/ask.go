@@ -144,6 +144,10 @@ type Choice struct {
 // Pick offers a list and returns the chosen Value. Typing narrows the list to
 // the rows that hold what was typed.
 //
+// It returns false where there is no Value to act on: nothing was asked, the
+// person backed out, the menu failed, or the row picked has an empty Value.
+// PickOutcome tells these apart.
+//
 // Off a terminal it returns false without asking, and the caller prints
 // whatever it would have printed before menus existed.
 //
@@ -151,8 +155,33 @@ type Choice struct {
 // shown under the title so a person learns the shorter way: a pick with no
 // answer a script can give is not allowed.
 func (s *Session) Pick(title string, choices []Choice, flag string) (string, bool) {
+	got, _ := s.PickOutcome(title, choices, flag)
+	return got, got != ""
+}
+
+// A PickOutcome is how a menu ended.
+type PickOutcome int
+
+const (
+	// PickNotAsked is a menu that was not shown: nobody to ask (CanAsk), or no
+	// choices. It is the zero value, so an outcome nobody set is no answer.
+	PickNotAsked PickOutcome = iota
+	// PickBackedOut is a menu left without picking. It is huh.ErrUserAborted,
+	// so it is also a signal, the end of the run's context, and an end of
+	// input at a plain question at a terminal.
+	PickBackedOut
+	// PickFailed is a menu that could not be shown or read; the warning says why.
+	PickFailed
+	// PickAnswered is a row picked.
+	PickAnswered
+)
+
+// PickOutcome is Pick, and says how the menu ended. The value is empty for
+// every outcome but PickAnswered. A picked row whose Value is empty is "",
+// PickAnswered: a row was picked.
+func (s *Session) PickOutcome(title string, choices []Choice, flag string) (string, PickOutcome) {
 	if !s.CanAsk() || len(choices) == 0 {
-		return "", false
+		return "", PickNotAsked
 	}
 	var got string
 	err := s.runField(pickField(s.outStream(), s.messages(), title, choices, flag, &got))
@@ -161,12 +190,13 @@ func (s *Session) Pick(title string, choices []Choice, flag string) (string, boo
 		// failing, and the caller's fallback is to print the help, so without
 		// this the screen goes from a list of things to do straight to a page
 		// of usage with no word about why.
-		if !errors.Is(err, huh.ErrUserAborted) {
-			s.warn("warning: ", fmt.Sprintf(s.messages().MenuCouldNotShow, err.Error()), s.answerLine(flag))
+		if errors.Is(err, huh.ErrUserAborted) {
+			return "", PickBackedOut
 		}
-		return "", false
+		s.warn("warning: ", fmt.Sprintf(s.messages().MenuCouldNotShow, err.Error()), s.answerLine(flag))
+		return "", PickFailed
 	}
-	return got, got != ""
+	return got, PickAnswered
 }
 
 // The list filters from the first key, and huh draws its filter prompt where a select's
