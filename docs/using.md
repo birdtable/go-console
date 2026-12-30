@@ -6,7 +6,7 @@ exported name; this page is what a program author reads before building on them.
 - **What it imports**: the Charm libraries and cobra that [layers.yaml](../layers.yaml) names,
   go-humanize for a count's commas, and `go-run`'s `exit`.
 - **Endings**: the program makes its codes and closing words with go-run's `exit.New` and gives the
-  table to its session as `Endings(table, EndKinds{...})`, which names the kinds `ui` ends on (failed, usage, declined, busy, not ready, refused; several may name one kind) and the colour role of each kind (`Roles`); it builds a run's ending from the table (`table.End("done", what, next)`) and hands it to the `Session`'s `End`, which prints it last and
+  table to its session as `Endings(table, EndKinds{...})`, which names the kinds `ui` ends on (failed, usage, declined, busy, not ready, refused; several may name one kind) and the colour role of each kind (`Roles`); `Symbols` names a mark for a kind, drawn before its word (`* done`) under `--accessible` or the Terminal's `Accessible`, and not under `--plain` alone; it builds a run's ending from the table (`table.End("done", what, next)`) and hands it to the `Session`'s `End`, which prints it last and
   returns its code. `ui` holds no closing word and no exit code of its own, and paints an ending
   by its kind (`Paint`), in the role the program gave the kind (`EndKinds.Roles`): good, amber for an ending that waits, red for one that did not
   get there. A done ending (code 0: done, needs you, stopped at) prints on stdout, and every
