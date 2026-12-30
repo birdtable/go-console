@@ -255,6 +255,12 @@ type EndKinds struct {
 	// with no entry is painted in none. ui names no exit code, so the colour of an ending is the
 	// program's, given with its kinds. Each name must be a kind of the table.
 	Roles map[string]EndRole
+	// Symbols is the mark a kind's ending is drawn with in accessible mode, by the kind's Name, as
+	// `<symbol> <word>`. It is drawn where --accessible or the Terminal's Accessible holds (Detect sets
+	// that for ACCESSIBLE and TERM=dumb). --plain alone draws none, though Session.Accessible is true
+	// under it. A kind with no entry has no symbol. Each name must be a kind of the table, and each
+	// symbol not empty and one Name leaves as it is.
+	Symbols map[string]string
 }
 
 // An EndRole is the theme role a closing word is painted in: none, good, attention (an ending that
@@ -302,6 +308,14 @@ func (s *Session) endsErr() error {
 		}
 		if r < EndPlain || r > EndBad {
 			return fmt.Errorf("ui: EndKinds.Roles gives %q the role %d, which is none of EndPlain, EndGood, EndAttn and EndBad", name, int(r))
+		}
+	}
+	for name, symbol := range s.kinds.Symbols {
+		if _, ok := s.kind(name); !ok {
+			return fmt.Errorf("ui: EndKinds.Symbols names %q, and the table has no kind of that name", name)
+		}
+		if symbol == "" || Name(symbol) != symbol {
+			return fmt.Errorf("ui: EndKinds.Symbols gives %q the symbol %q, which is empty or one Name would change", name, symbol)
 		}
 	}
 	return nil
@@ -494,7 +508,11 @@ func (s *Session) end(e Ending) {
 			_, _ = fmt.Fprintln(w)
 		}
 		s.lastBlank.Store(false)
-		_, _ = fmt.Fprintln(w, "  "+wrapOn(st, 2, s.markupOn(st, s.safe("%s%s", []any{Column(s.paintOn(st, e, e.Word()), 11), e.What()}))))
+		word, width := e.Word(), 11
+		if symbol := s.symbol(e); symbol != "" {
+			word, width = symbol+" "+word, width+cells(symbol)+1
+		}
+		_, _ = fmt.Fprintln(w, "  "+wrapOn(st, 2, s.markupOn(st, s.safe("%s%s", []any{Column(s.paintOn(st, e, word), width), e.What()}))))
 		if next := e.Next(); next != "" {
 			_, _ = fmt.Fprintln(w, wrapOn(st, 0, s.markupOn(st, s.safe("    %s", []any{roleAction().on(st, next)}))))
 		}
@@ -543,6 +561,20 @@ func (s *Session) endingOut(e Ending) (io.Writer, stream) {
 		return s.stdout(), s.outStream()
 	}
 	return s.stderr(), s.errStream()
+}
+
+// symbol is what e's word is drawn after (EndKinds.Symbols), "" for none. Not under Session.Accessible,
+// which --plain makes true too.
+func (s *Session) symbol(e Ending) string {
+	if !s.accessible.Load() && !s.term.Accessible {
+		return ""
+	}
+	for _, k := range s.ends.Kinds() {
+		if k.Word == e.Word() {
+			return s.kinds.Symbols[k.Name]
+		}
+	}
+	return ""
 }
 
 type nextGiven struct {
