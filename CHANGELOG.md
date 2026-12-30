@@ -2,6 +2,19 @@
 
 What each release of go-console changed.
 
+## v0.28.0 (2026-12-30)
+
+### Added
+- ui: `EndKinds.Symbols` names a mark for a kind of ending, by the kind's name. In accessible mode, under `--accessible` or the Terminal's `Accessible`, the ending is drawn as the mark, a space and its closing word. `--plain` alone draws none, and a program that names no symbol sees no change. A session is refused when a name is no kind of its table, or a symbol is empty or one `ui.Name` would change.
+
+Names added, removed or moved since v0.27.0, by package: ui adds the field `EndKinds.Symbols`. None is removed or moved.
+
+No dependency moves: go.mod is as it was at v0.27.0.
+
+Size: the non-test Go lines are 10892, at the ceiling of 10892, where v0.27.0 had 10860: 32 more (0.3 percent), for the symbols.
+
+Where the checks ran: Linux, macOS and Windows in CI on the last pull request, and the release tier at the tag; the run ids are in Tag check: The proved runs.
+
 ## v0.27.0 (2026-12-27)
 
 ### Breaking
