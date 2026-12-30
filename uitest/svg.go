@@ -2,11 +2,14 @@ package uitest
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/hex"
 	"fmt"
 	"image/color"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -86,6 +89,7 @@ func xterm256(n int) color.Color {
 type svgStyle struct {
 	fg, bg                  string // "#rrggbb", or "" for the ground's own
 	bold, faint, underlined bool
+	reverse                 bool // SVG swaps fg and bg as it draws the cell, and clears this
 }
 
 type svgCell struct {
@@ -96,8 +100,14 @@ type svgCell struct {
 
 // SVG draws out, text with ANSI escapes, at width cells as an SVG terminal window titled title, and
 // returns the file. A cell is 8.4 by 20 px in 14 px monospace; a line past width wraps to the next
-// row. Of the escapes only SGR is drawn: bold, faint, underline and the foreground and background
-// colours (sixteen, 256 and true colour); any other SGR, and every other sequence, is ignored.
+// row. Of the escapes only SGR is drawn: bold, faint, underline, reverse video and the foreground and
+// background colours (sixteen, 256 and true colour); any other SGR, and every other sequence, is ignored.
+//
+// Reverse video (SGR 7, ended by 27) swaps a cell's text and ground colours as they are at that cell; a
+// colour the text does not set is the window's own. A cell that is exactly one block element (U+2580 to
+// U+259F) or braille character (U+2800 to U+28FF) is drawn as a shape in its text colour, not by a font:
+// blocks as rectangles, the three shades as the whole cell at a quarter, a half and three quarters,
+// braille as its dots. No underline is drawn under a shape.
 func SVG(title, out string, width int, opts ...SVGOption) []byte {
 	cfg := &svgConfig{}
 	SVGOptions(opts...)(cfg)
@@ -121,12 +131,26 @@ func SVG(title, out string, width int, opts ...SVGOption) []byte {
 	fmt.Fprintf(&b, "<g font-family=\"%s\" font-size=\"14\" fill=\"%s\" xml:space=\"preserve\">\n", svgFont, text)
 	for i, row := range rows {
 		top := 480 + 200*i // the row's top, in tenths
-		for _, run := range svgRuns(row, func(s svgStyle) string { return s.bg }) {
-			if run.style.bg != "" {
-				fmt.Fprintf(&b, "<rect x=\"%s\" y=\"%s\" width=\"%s\" height=\"20\" fill=\"%s\"/>\n", tenths(160+84*run.col), tenths(top), tenths(84*run.cells), run.style.bg)
+		for j := range row {
+			if s := &row[j].style; s.reverse {
+				s.fg, s.bg, s.reverse = cmp.Or(s.bg, ground), cmp.Or(s.fg, text), false
 			}
 		}
-		for _, run := range svgRuns(row, func(s svgStyle) string { s.bg = ""; return fmt.Sprint(s) }) {
+		// Beside a shape a ground is snapped to the pixels as the shape is, so no seam shows between them.
+		var snap string
+		if slices.ContainsFunc(row, func(c svgCell) bool { return svgKind(c.text) != 0 }) {
+			snap = ` shape-rendering="crispEdges"`
+		}
+		for _, run := range svgRuns(row, func(c svgCell) string { return c.style.bg }) {
+			if run.style.bg != "" {
+				fmt.Fprintf(&b, "<rect x=\"%s\" y=\"%s\" width=\"%s\" height=\"20\"%s fill=\"%s\"/>\n", tenths(160+84*run.col), tenths(top), tenths(84*run.cells), snap, run.style.bg)
+			}
+		}
+		for _, run := range svgRuns(row, func(c svgCell) string { c.style.bg = ""; return fmt.Sprint(c.style, svgKind(c.text)) }) {
+			if run.kind != 0 {
+				writeShapes(&b, run, top)
+				continue
+			}
 			if strings.TrimLeft(run.text, " ") == "" && !run.style.underlined {
 				continue
 			}
@@ -169,19 +193,107 @@ type svgRun struct {
 	col, cells int
 	text       string
 	style      svgStyle
+	kind       int // svgKind of the run's first cell
+}
+
+// svgKind says how a cell is drawn: 0 as text, 1 as a solid shape, 2 to 4 as the light, medium or dark
+// shade. A cell is a shape only when its whole text is that one character: with a combining mark on it,
+// say, it is text.
+func svgKind(text string) int {
+	r, size := utf8.DecodeRuneInString(text)
+	switch {
+	case size != len(text):
+		return 0
+	case r >= 0x2591 && r <= 0x2593:
+		return int(r - 0x258f)
+	case r >= 0x2580 && r <= 0x259f, r >= 0x2800 && r <= 0x28ff:
+		return 1
+	}
+	return 0
+}
+
+// svgRect is a rectangle within a cell, in hundredths of a pixel from the cell's top left corner.
+type svgRect struct{ x, y, w, h int }
+
+// svgShape is what a block element or braille character covers of its 8.4 by 20 px cell.
+func svgShape(r rune) []svgRect {
+	// eighths is the rectangle from (x0, y0) to (x1, y1), each counted in eighths of the cell.
+	eighths := func(x0, y0, x1, y1 int) svgRect {
+		return svgRect{x: 105 * x0, y: 250 * y0, w: 105 * (x1 - x0), h: 250 * (y1 - y0)}
+	}
+	switch {
+	case r >= 0x2800: // braille: a bit a dot, down the left column, down the right, then the fourth row
+		var dots []svgRect
+		for bit := range 8 {
+			if (r-0x2800)&(1<<bit) != 0 {
+				col, row := bit/3, bit%3
+				if bit >= 6 {
+					col, row = bit-6, 3
+				}
+				dots = append(dots, svgRect{x: 110 + 420*col, y: 150 + 500*row, w: 200, h: 200})
+			}
+		}
+		return dots
+	case r == 0x2580:
+		return []svgRect{eighths(0, 0, 8, 4)}
+	case r <= 0x2588: // the lower one to eight eighths
+		return []svgRect{eighths(0, 8-int(r-0x2580), 8, 8)}
+	case r <= 0x258f: // the left seven to one eighths
+		return []svgRect{eighths(0, 0, int(0x2590-r), 8)}
+	case r == 0x2590:
+		return []svgRect{eighths(4, 0, 8, 8)}
+	case r <= 0x2593: // the shades
+		return []svgRect{eighths(0, 0, 8, 8)}
+	case r == 0x2594:
+		return []svgRect{eighths(0, 0, 8, 1)}
+	case r == 0x2595:
+		return []svgRect{eighths(7, 0, 8, 8)}
+	}
+	// The quadrants U+2596 to U+259F: 1 upper left, 2 upper right, 4 lower left, 8 lower right.
+	quadrants := [...]int{4, 8, 1, 13, 9, 7, 11, 2, 6, 14}[r-0x2596]
+	var rects []svgRect
+	for i := range 4 {
+		if quadrants&(1<<i) != 0 {
+			x, y := 4*(i%2), 4*(i/2)
+			rects = append(rects, eighths(x, y, x+4, y+4))
+		}
+	}
+	return rects
+}
+
+// writeShapes draws a run of shape cells as one path, on the row whose top is top tenths of a pixel.
+// crispEdges keeps a browser from showing a seam where two shapes touch.
+func writeShapes(b *bytes.Buffer, run svgRun, top int) {
+	px := func(n int) string { return strconv.FormatFloat(float64(n)/100, 'f', -1, 64) }
+	var d strings.Builder
+	col := run.col
+	for _, r := range run.text {
+		for _, q := range svgShape(r) {
+			fmt.Fprintf(&d, "M%s %sh%sv%sh-%sz", px(1600+840*col+q.x), px(10*top+q.y), px(q.w), px(q.h), px(q.w))
+		}
+		col++
+	}
+	if d.Len() == 0 {
+		return
+	}
+	a := svgAttrs(svgStyle{fg: run.style.fg, faint: run.style.faint})
+	if run.kind > 1 {
+		a += ` fill-opacity="` + px(25*(run.kind-1)) + `"`
+	}
+	fmt.Fprintf(b, "<path d=\"%s\"%s shape-rendering=\"crispEdges\"/>\n", d.String(), a)
 }
 
 // svgRuns cuts a row into runs of cells with one key.
-func svgRuns(row []svgCell, key func(svgStyle) string) []svgRun {
+func svgRuns(row []svgCell, key func(svgCell) string) []svgRun {
 	var runs []svgRun
 	col := 0
 	for i, c := range row {
-		if i > 0 && key(row[i-1].style) == key(c.style) {
+		if i > 0 && key(row[i-1]) == key(c) {
 			r := &runs[len(runs)-1]
 			r.text += c.text
 			r.cells += c.width
 		} else {
-			runs = append(runs, svgRun{col: col, cells: c.width, text: c.text, style: c.style})
+			runs = append(runs, svgRun{col: col, cells: c.width, text: c.text, style: c.style, kind: svgKind(c.text)})
 		}
 		col += c.width
 	}
@@ -241,6 +353,10 @@ func svgSGR(st svgStyle, ps ansi.Params, paint func(color.Color) string) svgStyl
 			st.faint = true
 		case v == 4:
 			st.underlined = true
+		case v == 7:
+			st.reverse = true
+		case v == 27:
+			st.reverse = false
 		case v == 22:
 			st.bold, st.faint = false, false
 		case v == 24:
