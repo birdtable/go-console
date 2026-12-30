@@ -338,6 +338,15 @@ func svgRows(out string, width int, cfg *svgConfig) [][]svgCell {
 }
 
 // svgSGR applies one SGR sequence's parameters to st.
+// colonParts is how many parameters from the first of ps are joined by colons, the first counted.
+func colonParts(ps ansi.Params) int {
+	n := 1
+	for n < len(ps) && ps[n-1].HasMore() {
+		n++
+	}
+	return n
+}
+
 func svgSGR(st svgStyle, ps ansi.Params, paint func(color.Color) string) svgStyle {
 	if len(ps) == 0 {
 		return svgStyle{}
@@ -375,7 +384,12 @@ func svgSGR(st svgStyle, ps ansi.Params, paint func(color.Color) string) svgStyl
 			case 5:
 				c, i = xterm256(get(i+2)&0xff), i+2
 			case 2:
-				c, i = color.RGBA{R: uint8(get(i + 2)), G: uint8(get(i + 3)), B: uint8(get(i + 4)), A: 0xff}, i+4 //nolint:gosec // a byte by contract
+				// In the colon form a colour space, often empty, may stand before red.
+				at := i + 2
+				if colonParts(ps[i:]) > 5 {
+					at++
+				}
+				c, i = color.RGBA{R: uint8(get(at)), G: uint8(get(at + 1)), B: uint8(get(at + 2)), A: 0xff}, at+2 //nolint:gosec // a byte by contract
 			default:
 				return st
 			}

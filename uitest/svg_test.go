@@ -53,6 +53,24 @@ func TestSVGDrawsTheStylesAndEscapesTheText(t *testing.T) {
 	}
 }
 
+// The colon form of a true colour may hold a colour space, here empty, before red. It is read whole: the
+// colour is the one of the semicolon form, and no number is left over as a style.
+//
+// What it costs when this fails: a picture draws the wrong colour, or a style nobody asked for.
+func TestSVGReadsAColonColourWithAnEmptyColourSpace(t *testing.T) {
+	t.Parallel()
+	for name, pair := range map[string][2]string{
+		"38": {"38:2::1:2:7", "38;2;1;2;7"},
+		"48": {"48:2::1:2:7", "48;2;1;2;7"},
+		"58": {"58:2::1:2:7", "0"},
+	} {
+		got := string(uitest.SVG("demo", "\x1b["+pair[0]+"mx", 10))
+		if want := string(uitest.SVG("demo", "\x1b["+pair[1]+"mx", 10)); got != want {
+			t.Errorf("%s: an empty colour space changed the drawing:\n%s", name, got)
+		}
+	}
+}
+
 // The numbers that follow SGR 58, the underline's colour, are that colour's and not styles of their own,
 // and a style after them in the same sequence still holds.
 //
