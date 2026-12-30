@@ -121,6 +121,26 @@ func TestTablePlainFace(t *testing.T) {
 	}
 }
 
+// A column title from outside shows its control characters as text, also where it wraps, painted and
+// plain: it cannot start a line of its own or paint the screen.
+//
+// What it costs when this fails: a name from a service draws a line the table never had, or colours the
+// terminal.
+func TestATableTitleFromOutsideIsDrawnAsText(t *testing.T) {
+	t.Parallel()
+	const title = "first\nforged \x1b[31mred and long enough to wrap"
+	for name, painted := range map[string]bool{"painted": true, "plain": false} {
+		out := New(screenOpt(painted, 24)).Table([]TableColumn{{Title: title}}, [][]string{{"y"}})
+		if strings.Contains(out, "\x1b[31m") {
+			t.Errorf("%s: the title's escape reaches the screen: %q", name, out)
+		}
+		shown := strings.Join(strings.Fields(ansi.Strip(out)), "")
+		if want := strings.Join(strings.Fields(Name(title)), ""); !strings.Contains(shown, want) {
+			t.Errorf("%s: the title is not drawn as text, want %q in:\n%q", name, want, out)
+		}
+	}
+}
+
 // A cell from outside shows its control characters as text, so a name cannot
 // start a line of its own or paint the screen.
 func TestATableCellCannotInjectALine(t *testing.T) {
