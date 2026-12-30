@@ -369,6 +369,73 @@ func TestWrapCellNeverBreaksAtAHyphen(t *testing.T) {
 	}
 }
 
+// A title that wraps is drawn whole, the rule under its last line and none with NoHeaderRule or in the
+// plain face, each title line in the header's style, and a title of one line beside it has an empty line
+// under it.
+//
+// What it costs when this fails: a column's title loses its last words, and a reader is left to guess them.
+func TestAWrappedTitleIsDrawnWhole(t *testing.T) {
+	t.Parallel()
+	cols := []TableColumn{{Title: "name", Priority: 9}, {Title: "what is wrong, and the fix", Priority: 5}}
+	rows := [][]string{{"aaaaaaaaaaaaaa", "broken"}}
+	rule := strings.Repeat("─", 38)
+	for _, c := range []struct {
+		name string
+		opts []SessionOption
+		rule bool
+	}{
+		{"plain", []SessionOption{screenOpt(false, 40)}, false},
+		{"plain, no rule", []SessionOption{screenOpt(false, 40), NoHeaderRule()}, false},
+		{"painted", []SessionOption{screenOpt(true, 40)}, true},
+		{"painted, no rule", []SessionOption{screenOpt(true, 40), NoHeaderRule()}, false},
+	} {
+		out := New(c.opts...).Table(cols, rows)
+		got := lines(out)
+		for i := range got {
+			got[i] = strings.TrimRight(got[i], " ")
+		}
+		want := []string{"name            what is wrong, and the", "                fix"}
+		if c.rule {
+			want = append(want, rule)
+		}
+		want = append(want, "aaaaaaaaaaaaaa  broken")
+		if strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("%s:\n%q\nwant\n%q", c.name, got, want)
+		}
+		if !strings.HasPrefix(c.name, "painted") {
+			continue
+		}
+		painted := strings.Split(out, "\n")
+		head, _, found := strings.Cut(painted[0], "name")
+		if !found || !strings.Contains(head, "\x1b[1") {
+			t.Fatalf("%s: the header has no weight: %q", c.name, painted[0])
+		}
+		for i, title := range []string{"what is wrong, and the", "fix"} {
+			if len(painted) <= i || !strings.Contains(painted[i], head+title) {
+				t.Errorf("%s: title line %d is not in the header's style %q: %q", c.name, i, head, painted)
+			}
+		}
+		if strings.Contains(out, head+"broken") {
+			t.Errorf("%s: a body cell has the header's style: %q", c.name, out)
+		}
+	}
+}
+
+// Titles that wrap to different heights are all drawn whole, and the rule is under the tallest. Table
+// wraps the last column alone today, so this hands the titles over as it would.
+func TestTitlesOfDifferentHeightsAreDrawnWhole(t *testing.T) {
+	t.Parallel()
+	heads, body := []string{"one\ntwo", "red\ngreen\nblue"}, [][]string{{"1", "2"}}
+	got := lines(richTable(stream{}, heads, body, true))
+	for i := range got {
+		got[i] = strings.TrimRight(got[i], " ")
+	}
+	want := []string{"one  red", "two  green", "     blue", strings.Repeat("─", 10), "1    2"}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got\n%q\nwant\n%q", got, want)
+	}
+}
+
 // The last column left wraps and nothing more is dropped, down to minLast.
 func TestTheLastColumnLeftWrapsBeforeAnotherGoes(t *testing.T) {
 	t.Parallel()

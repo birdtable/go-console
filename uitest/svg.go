@@ -369,7 +369,7 @@ func svgSGR(st svgStyle, ps ansi.Params, paint func(color.Color) string) svgStyl
 			st.bg = paint(SVGColour16(v - 40 - 52*(v/100)))
 		case v == 49:
 			st.bg = ""
-		case v == 38 || v == 48:
+		case v == 38 || v == 48 || v == 58: // 58, the underline's colour, is read past and not drawn
 			var c color.Color
 			switch get(i + 1) {
 			case 5:
@@ -379,9 +379,10 @@ func svgSGR(st svgStyle, ps ansi.Params, paint func(color.Color) string) svgStyl
 			default:
 				return st
 			}
-			if v == 38 {
+			switch v {
+			case 38:
 				st.fg = paint(c)
-			} else {
+			case 48:
 				st.bg = paint(c)
 			}
 		}
