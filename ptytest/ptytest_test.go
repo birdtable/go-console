@@ -142,6 +142,29 @@ func TestAProgramThatCannotStartIsErrStart(t *testing.T) {
 	}
 }
 
+// What it costs when this fails: a caller that stops reading a program that still writes never gets Close back.
+func TestCloseComesBackWhenNobodyReadsTheOutput(t *testing.T) {
+	t.Parallel()
+	ctx := within(t, 10*time.Minute)
+	term, err := ptytest.Start(ctx, program(ctx, "flood"), 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := term.Read(make([]byte, 16)); err != nil { // it is writing, and no more of it is read
+		t.Fatal(err)
+	}
+	closed := make(chan error, 1)
+	go func() { closed <- term.Close() }()
+	select {
+	case err := <-closed:
+		if err != nil {
+			t.Errorf("Close gave %v", err)
+		}
+	case <-time.After(time.Minute): // far over what Close may take, so that a Close that hangs is named
+		t.Fatal("Close has not come back")
+	}
+}
+
 // What it costs when this fails: a test reads or writes the person's own home, temp folder or settings.
 func TestTheTestsRunInAnEnvironmentOfTheirOwn(t *testing.T) {
 	t.Parallel()

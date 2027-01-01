@@ -59,10 +59,25 @@ func (p *winPort) finish(string) error {
 // hungUp has nothing to ask: the ConPTY is closed and its pipe has ended.
 func (p *winPort) hungUp(time.Duration) bool { return true }
 
+// Close reads and drops what nobody has read while the ConPTY closes: before Windows 11 24H2 its close waits for its
+// output to be taken. It waits closeWait at most, and one that has not closed by then is left to close by itself.
 func (p *winPort) Close() error {
 	p.closing.Do(func() {
-		p.shutPty()
-		_ = p.out.Close()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			var drain sync.WaitGroup
+			drain.Go(func() { _, _ = io.Copy(io.Discard, p.out) }) // it ends with the pipe, which the ConPTY's close ends
+			p.shutPty()
+			drain.Wait()
+			_ = p.out.Close()
+		}()
+		late := time.NewTimer(closeWait)
+		defer late.Stop()
+		select {
+		case <-done:
+		case <-late.C:
+		}
 	})
 	return nil
 }
