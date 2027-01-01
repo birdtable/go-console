@@ -54,7 +54,7 @@ too.
 
 On Linux and macOS the program runs in a session of its own with no controlling terminal: `/dev/tty` doesn't open, and
 a typed Ctrl-C signals nobody. On Linux, a program that opens its own terminal by name, without `O_NOCTTY`, may get
-it as its controlling one. The command's `SysProcAttr` changes that:
+it as its controlling one. A session of its own is no wall: a program that knows a terminal's path can still open it. The command's `SysProcAttr` changes that:
 
 - `Setsid` and `Setctty` make the terminal the program's controlling one.
 - `Setpgid` is the way back into the caller's session, in a process group of its own.
