@@ -1,6 +1,7 @@
 package ptytest_test
 
 import (
+	"io"
 	"regexp"
 	"strconv"
 	"testing"
@@ -53,5 +54,38 @@ func TestAChildInTheJobIsEndedByClose(t *testing.T) {
 	}
 	if state, err := windows.WaitForSingleObject(h, 10_000); state != windows.WAIT_OBJECT_0 {
 		t.Errorf("the child %d is still running after Close: %d, %v", pid, state, err)
+	}
+}
+
+// The console is closed after Wait, and the program's output has ended with it: nothing takes what is typed then.
+//
+// What it costs when this fails: bytes are typed into whatever has the handle's number by then.
+func TestAWriteAfterWaitGivesAnError(t *testing.T) {
+	t.Parallel()
+	ctx := within(t, time.Minute)
+	term, err := ptytest.Start(ctx, program(ctx, "menu"), 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = term.Close() })
+	read := make(chan struct{})
+	go func() {
+		defer close(read)
+		_, _ = io.Copy(io.Discard, term)
+	}()
+	if _, err := term.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	<-read
+	// The console's host may go a moment after its output has ended.
+	for {
+		if _, err := term.Write([]byte("x")); err != nil {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("a Write after Wait still gives no error")
+		case <-time.After(10 * time.Millisecond):
+		}
 	}
 }
