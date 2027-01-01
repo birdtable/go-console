@@ -53,8 +53,23 @@ func TestTheOutputHoldsWhatTheProgramWroteAndNoMarkOfOurs(t *testing.T) {
 // What it costs when this fails: a test leaves what its program started running on the machine.
 func TestAChildLeftInTheGroupIsGoneAfterAndTheExitCodeIsTheProgramsOwn(t *testing.T) {
 	t.Parallel()
+	childIsGone(t, nil)
+}
+
+// What it costs when this fails: as above, for a program kept in its caller's session.
+func TestAChildIsGoneAfterWhereTheCommandAsksForAGroup(t *testing.T) {
+	t.Parallel()
+	childIsGone(t, &syscall.SysProcAttr{Setpgid: true})
+}
+
+// childIsGone runs a program that leaves a child in its group, started with attr, and sees both the exit code and the
+// child's end.
+func childIsGone(t *testing.T, attr *syscall.SysProcAttr) {
+	t.Helper()
 	ctx := within(t, time.Minute)
-	res, err := ptytest.Run(ctx, program(ctx, "child", releaseVar+"="+releaseFile(t)), options())
+	cmd := program(ctx, "child", releaseVar+"="+releaseFile(t))
+	cmd.SysProcAttr = attr
+	res, err := ptytest.Run(ctx, cmd, options())
 	if err != nil || res.ExitCode != 3 {
 		t.Fatalf("Run gave exit %d and %v, want 3 and no error:\n%s", res.ExitCode, err, res.Output)
 	}

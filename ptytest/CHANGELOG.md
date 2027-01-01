@@ -6,6 +6,14 @@
 
 - On Windows, a `Read` that starts after `Close` gives an error and uses no handle. Before, it read at a handle number that Windows may have given to something else.
 
+## ptytest/v0.2.0
+
+### Changed
+
+- **The default is a session of its own.** On Linux and macOS a command that asks for no session and no process group now runs as the leader of its own session, with no controlling terminal, so `/dev/tty` doesn't open, also where the caller has a terminal. Before, it ran in a group of its own in the caller's session. To keep that, set `Setpgid` in the command's `SysProcAttr`. On Windows nothing changes.
+
+Where the checks ran: Linux, macOS and Windows in CI on the last pull request, and the release tier at the tag; the run ids are in Tag check: The proved runs.
+
 ## ptytest/v0.1.0
 
 ### Added
