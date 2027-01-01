@@ -130,7 +130,7 @@ func (p *pipeEnd) Write(b []byte) (int, error) {
 	}
 	var written uint32
 	err := syscall.WriteFile(p.h, b, &written, nil)
-	return int(written), err //nolint:wrapcheck // syscall's words say it
+	return int(written), err
 }
 
 func (p *pipeEnd) Close() error {
