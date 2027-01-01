@@ -5,6 +5,7 @@
 ### Fixed
 
 - On Windows, a `Read` that starts after `Close` gives an error and uses no handle. Before, it read at a handle number that Windows may have given to something else.
+- On Windows, a `Write` after `Close` does the same, also one that comes after the program has exited. Before, what was typed could go to whatever had the handle's number by then.
 
 Where the checks ran: Linux, macOS and Windows in CI on the last pull request, and the release tier at the tag; the run ids are in Tag check: The proved runs.
 
