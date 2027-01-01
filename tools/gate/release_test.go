@@ -19,12 +19,12 @@ func gitIn(t *testing.T, args ...string) {
 	}
 }
 
-// tagged makes a repository of one commit holding files, with a bare repository beside it as origin, and moves the
-// test into it. Nothing is tagged yet.
+// tagged makes a repository of one commit holding files in the test's folder, with a bare repository as origin.
+// Nothing is tagged yet. The caller moves into an empty folder first, with its own t.Chdir, which is also what tells
+// paralleltest that it runs alone.
 func tagged(t *testing.T, files map[string]string) {
 	t.Helper()
-	origin, work := t.TempDir(), t.TempDir()
-	t.Chdir(work)
+	origin := t.TempDir()
 	gitIn(t, "init", "-q", "--bare", origin)
 	gitIn(t, "init", "-q")
 	for name, body := range files {
@@ -86,16 +86,17 @@ func TestAPtytestTagNeedsTextUnderItsHeading(t *testing.T) {
 		{"only a lower heading", "## ptytest/v0.3.0\n\n### Fixed\n\n## ptytest/v0.2.0\n\n- b\n", 1},
 		{"the heading of a longer version", "## ptytest/v0.3.01\n\n- b\n", 1},
 	} {
-		t.Run(c.name, func(t *testing.T) {
-			tagged(t, batched(c.log))
-			tag(t, "ptytest/v0.3.0")
-			checked(t, "v1.2.0", c.code, "## ptytest/v0.3.0")
-		})
+		t.Log(c.name)
+		t.Chdir(t.TempDir())
+		tagged(t, batched(c.log))
+		tag(t, "ptytest/v0.3.0")
+		checked(t, "v1.2.0", c.code, "## ptytest/v0.3.0")
 	}
 }
 
 // What it costs when this fails: a ptytest release is red for an entry that waits for the root module's.
 func TestARootEntryDoesNotCountAtAPtytestTag(t *testing.T) {
+	t.Chdir(t.TempDir())
 	files := batched(ptytestLog)
 	files[".changes/unreleased/a.yaml"] = "kind: Fixed\n"
 	tagged(t, files)
@@ -105,6 +106,7 @@ func TestARootEntryDoesNotCountAtAPtytestTag(t *testing.T) {
 
 // What it costs when this fails: the root module is tagged over an entry that was not batched.
 func TestARootTagIsRedWhileAnEntryWaits(t *testing.T) {
+	t.Chdir(t.TempDir())
 	files := batched(ptytestLog)
 	files[".changes/unreleased/a.yaml"] = "kind: Fixed\n"
 	tagged(t, files)
@@ -114,6 +116,7 @@ func TestARootTagIsRedWhileAnEntryWaits(t *testing.T) {
 
 // What it costs when this fails: the root module is tagged as a version its changelog was never batched for.
 func TestARootTagMustBeTheLastVersionBatched(t *testing.T) {
+	t.Chdir(t.TempDir())
 	tagged(t, batched(ptytestLog))
 	tag(t, "v1.3.0")
 	checked(t, "v1.2.0", 1, "the last version batched is v1.2.0, and the tag is v1.3.0")
@@ -121,6 +124,7 @@ func TestARootTagMustBeTheLastVersionBatched(t *testing.T) {
 
 // What it costs when this fails: a batched release is refused, or an annotated tag is not seen at its commit.
 func TestAnAnnotatedRootTagIsReadAtItsCommit(t *testing.T) {
+	t.Chdir(t.TempDir())
 	tagged(t, batched(ptytestLog))
 	gitIn(t, "tag", "-a", "-m", "m", "v1.2.0")
 	gitIn(t, "push", "-q", "origin", "refs/tags/v1.2.0")
@@ -129,6 +133,7 @@ func TestAnAnnotatedRootTagIsReadAtItsCommit(t *testing.T) {
 
 // What it costs when this fails: of two modules tagged at one commit, one is released unread.
 func TestBothTagsAtOneCommitAreBothChecked(t *testing.T) {
+	t.Chdir(t.TempDir())
 	tagged(t, batched("# Changelog\n"))
 	tag(t, "ptytest/v0.3.0")
 	tag(t, "v1.2.0")
@@ -137,6 +142,7 @@ func TestBothTagsAtOneCommitAreBothChecked(t *testing.T) {
 
 // What it costs when this fails: the check is green with no module read, on a guess by the tree.
 func TestACommitWithNoVersionTagIsRed(t *testing.T) {
+	t.Chdir(t.TempDir())
 	tagged(t, batched(ptytestLog))
 	tag(t, "v1.2.0")
 	gitIn(t, "commit", "-q", "--allow-empty", "-m", "d")
@@ -147,6 +153,7 @@ func TestACommitWithNoVersionTagIsRed(t *testing.T) {
 // What it costs when this fails: an origin that does not answer reads as a commit with no tag, and nobody looks at
 // the network.
 func TestAnOriginThatDoesNotAnswerIsRed(t *testing.T) {
+	t.Chdir(t.TempDir())
 	tagged(t, batched(ptytestLog))
 	gitIn(t, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "gone"))
 	checked(t, "v1.2.0", 1, "origin did not answer for its tags")
