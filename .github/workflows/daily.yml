@@ -25,6 +25,7 @@ jobs:
   nightly:
     uses: birdtable/ci/.github/workflows/go-nightly.yml@main
     with:
+      modules: '[".", "ptytest"]'
       no-test-packages: '["github.com/birdtable/go-console/cmd/probe", "github.com/birdtable/go-console/internal/english"]'
       race: all
       count: '3'

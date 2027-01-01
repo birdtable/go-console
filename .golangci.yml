@@ -322,7 +322,7 @@ linters:
         # cli.look.1, go-console: the shared base no longer names the Charm styling packages in owner-ui, so
         # this keeps them in the UI module and its pure measures.
         register-charm-style:
-          files: ["$all", "!**/ui/**", "!**/uitest/**", "!**/measure/**", "!**/pty/**"]
+          files: ["$all", "!**/ui/**", "!**/uitest/**", "!**/measure/**", "!**/pty/**", "!**/ptytest/**"]
           deny:
             - pkg: github.com/charmbracelet
               desc: "cli.look.1: terminal styling belongs to the shared UI module"
@@ -830,8 +830,21 @@ linters:
       # program's: no error of those is a result of a test.
       - path: ^uitest/pty\.go$
         linters: [errcheck]
+      # The same of ptytest's terminal, whose path is ptytest/ from the root and bare from its own module.
+      - path: ^ptytest/(terminal|port_(linux|unix|windows))\.go$
+        linters: [errcheck]
+      # ptytest starts the program under test, as uitest does, and its test programs write the process's streams.
+      - path: ^ptytest/(ptytest|terminal|group_(other|windows))\.go$
+        linters: [forbidigo]
+        text: "cli\\.process\\.1:"
+      - path: ^ptytest/(main|helper_unix)_test\.go$
+        linters: [forbidigo]
+        text: "cli\\.errors\\.3:"
       # The group of a program at a pty is ended and closed when it may already be gone: no error of that is a result
       # of a test.
       - path: ^uitest/ptygroup_(windows|other)\.go$
+        linters: [errcheck]
+        text: "Error return value of `(syscall\\.Kill|windows\\.(CloseHandle|TerminateJobObject))`"
+      - path: ^ptytest/group_(windows|other)\.go$
         linters: [errcheck]
         text: "Error return value of `(syscall\\.Kill|windows\\.(CloseHandle|TerminateJobObject))`"

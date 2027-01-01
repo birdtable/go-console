@@ -28,6 +28,7 @@ jobs:
     uses: birdtable/ci/.github/workflows/go-lib.yml@main
     with:
       select: 'off'
+      modules: '[".", "ptytest"]'
       no-test-packages: '["github.com/birdtable/go-console/cmd/probe", "github.com/birdtable/go-console/internal/english"]'
       api: false
       gragas: blocking
