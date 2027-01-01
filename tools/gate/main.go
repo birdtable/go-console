@@ -7,7 +7,7 @@
 //	go run ./tools/gate help-pty             the pty help bound and the exits-at-once stress, each held to a PASS line
 //	go run ./tools/gate marks                no name of api/marks.txt has a doc that says Experimental
 //	go run ./tools/gate contract             api/contract.txt against the last tag's, by internal/contract/removed
-//	go run ./tools/gate changelog           nothing waits in .changes/unreleased, and CHANGELOG.md holds the last version's heading
+//	go run ./tools/gate changelog            the changelog of the module tagged at HEAD holds the version (release.go)
 //	go run ./tools/gate notices             LICENSE and NOTICE are not empty
 //	go tool gate tier <tier> <member>...   a tier: the time and the load taken, the members run side by side, the budget judged
 //

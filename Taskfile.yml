@@ -120,7 +120,7 @@ tasks:
         timeout: 5m
 
   changelog:
-    desc: the tree is batched (no entry waits, CHANGELOG.md holds the last version); release-tier runs it
+    desc: "the changelog of the module origin tags at HEAD holds the version; release-tier runs it"
     cmds:
       - cmd: go tool gate changelog
         timeout: 5m
