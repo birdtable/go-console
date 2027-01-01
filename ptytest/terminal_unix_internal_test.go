@@ -5,6 +5,7 @@ package ptytest
 import (
 	"io"
 	"os/exec"
+	"strings"
 	"testing"
 )
 
@@ -33,8 +34,37 @@ func TestAProgramThatExitedAndIsNotReapedIsClosedWithNoError(t *testing.T) {
 // What it costs when this fails: a program that learns the mark cuts the output of a later run short.
 func TestEachTerminalHasAMarkOfItsOwn(t *testing.T) {
 	t.Parallel()
-	if a, b := newMark(), newMark(); a == b {
-		t.Errorf("two marks are the same: %q", a)
+	var marks [2]string
+	for i := range marks {
+		term, err := Start(t.Context(), exec.CommandContext(t.Context(), "true"), 80, 24)
+		if err != nil {
+			t.Fatal(err)
+		}
+		marks[i] = term.mark
+		if err := term.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if marks[0] == marks[1] {
+		t.Errorf("two terminals have the same mark: %q", marks[0])
+	}
+}
+
+// What it costs when this fails: a program that exits before its output is read loses the end of it. The exit is
+// seen before the first read here, which a run of a real program cannot be made to do every time.
+func TestOutputNotYetReadWhenTheExitIsSeenIsNotLost(t *testing.T) {
+	t.Parallel()
+	// Short enough for every system to hold with nobody reading.
+	term, err := Start(t.Context(), exec.CommandContext(t.Context(), "printf", "%0500d", "0"), 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = term.Close() }()
+	<-term.reap()
+	r := &run{o: Options{MaxOutput: 1 << 20}}
+	code, err := r.follow(t.Context(), term)
+	if want := strings.Repeat("0", 500); err != nil || code != 0 || string(r.out) != want {
+		t.Errorf("follow gave exit %d, %v and %d bytes, want 0, no error and %d", code, err, len(r.out), len(want))
 	}
 }
 
