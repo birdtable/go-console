@@ -111,9 +111,9 @@ func PtyLog(path string) PtyOption { return func(o *ptyOptions) { o.logPath = pa
 // waits for an answer waits out its own timeout. ctx ends the command.
 //
 // On a system but Windows the program starts in a session of its own with no controlling terminal, so /dev/tty does
-// not open; on Windows it starts in a job object. Either way what it starts ends with it. The caller ends with Close;
-// a test registers it, t.Cleanup(p.Close), as soon as StartPty returns, so a test that fails or returns early leaves
-// no process behind.
+// not open, unless the command's SysProcAttr sets Setpgid, which keeps the caller's session; on Windows it starts in
+// a job object. Either way what it starts ends with it. The caller ends with Close; a test registers it,
+// t.Cleanup(p.Close), as soon as StartPty returns, so a test that fails or returns early leaves no process behind.
 func StartPty(ctx context.Context, cmd *exec.Cmd, cols, rows int, mute bool, opts ...PtyOption) (*Pty, error) {
 	t, err := ptytest.Start(ctx, cmd, cols, rows)
 	if err != nil {
