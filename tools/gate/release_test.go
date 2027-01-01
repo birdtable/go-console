@@ -75,6 +75,7 @@ const ptytestLog = "# Changelog\n\n## ptytest/v0.3.0\n\n### Fixed\n\n- b\n"
 
 // What it costs when this fails: ptytest is tagged with no word in its changelog on what the version holds.
 func TestAPtytestTagNeedsTextUnderItsHeading(t *testing.T) {
+	t.Chdir(t.TempDir()) // each case moves again; paralleltest reads only a call that stands here
 	for _, c := range []struct {
 		name, log string
 		code      int
