@@ -66,7 +66,7 @@ func unixHelper(what string) int {
 			return 1
 		}
 	default:
-		return 2
+		return sessionHelper(what)
 	}
 	return 0
 }

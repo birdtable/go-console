@@ -59,13 +59,14 @@ func newMark() string {
 	return fmt.Sprintf("\x1b]9999;ptytest-%x\a", b)
 }
 
-// Start starts cmd at a terminal cols wide and rows high. The program starts in a process group of its own (on
-// Windows, in a job object), so what it starts ends with it, and the end of ctx ends it. The caller reads the output
+// Start starts cmd at a terminal cols wide and rows high. On Unix the program starts in a session of its own, and on
+// Windows in a job object, so what it starts ends with it, and the end of ctx ends it. The caller reads the output
 // with Read while the program runs, and ends with Close. Start changes cmd: its SysProcAttr, its nil streams, and a
 // zero WaitDelay.
 //
-// The terminal is not the program's controlling terminal unless cmd asks for that (SysProcAttr's Setsid and Setctty),
-// so without it a typed Ctrl-C signals nobody.
+// On Unix the session has no controlling terminal: /dev/tty doesn't open, and a typed Ctrl-C signals nobody. A cmd
+// whose SysProcAttr asks for Setsid and Setctty takes the terminal as its controlling one. One that asks for Setpgid
+// stays in the caller's session, in a group of its own. On Windows the program's console is the terminal.
 //
 // An error is ErrStart, and then nothing is left running.
 func Start(ctx context.Context, cmd *exec.Cmd, cols, rows int) (*Terminal, error) {

@@ -16,18 +16,23 @@ type group struct {
 	id int        // 0 where the terminal has no group of its own to end, and once the program may have been reaped
 }
 
-// prepare sets cmd to start as the leader of a group of its own. A command already set to lead a session leads its
-// group too. One the caller set to join another group is left there, and Close ends the program alone.
+// prepare sets cmd to start as the leader of a session of its own, and so of a group, with no controlling terminal.
+// A command the caller set to lead a session or a group keeps that: Foreground counts as a group, which Go makes for
+// it, and that fails in a session's leader. One set to join another group is left there, and Close ends the program
+// alone.
 func (g *group) prepare(cmd *exec.Cmd) {
 	var attr syscall.SysProcAttr
 	if cmd.SysProcAttr != nil {
 		attr = *cmd.SysProcAttr
 	}
-	if !attr.Setsid {
-		if attr.Setpgid && attr.Pgid != 0 {
-			return
-		}
+	switch {
+	case attr.Setsid:
+	case attr.Setpgid && attr.Pgid != 0:
+		return
+	case attr.Setpgid || attr.Foreground:
 		attr.Setpgid = true
+	default:
+		attr.Setsid = true
 	}
 	cmd.SysProcAttr = &attr
 }
