@@ -224,10 +224,9 @@ func (t *Terminal) end() bool {
 
 // Close ends the program and every process of its group, if any is still running, waits for the program to be gone,
 // for 5 s at most, and closes the terminal. On Windows it waits for the group too, and for the console to close, for
-// 5 s more at most. A second call does nothing and
-// gives what the first gave. On a system but Windows, the group is signalled only before the program is reaped, so
-// after Wait there is nothing left to signal, and a process the program started in a session or a group of its own is
-// not of its group and is left running.
+// 5 s more at most. A second call does nothing and gives what the first gave. On a system but Windows, the group is
+// signalled only before the program is reaped, so after Wait there is nothing left to signal, and a process the
+// program started in a session or a group of its own is not of its group and is left running.
 func (t *Terminal) Close() error {
 	t.closing.Do(func() {
 		if t.stop != nil {

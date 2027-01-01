@@ -4,6 +4,10 @@ Runs a program at a terminal, types at it, and gives the raw bytes it wrote and 
 programs that behave differently at a terminal than at a pipe. It holds no terminal emulator: to read the screen a
 program draws, use [`uitest`](../uitest).
 
+- **Built on:** [`x/xpty`](https://github.com/charmbracelet/x/tree/main/xpty), which opens the Unix pty or the ConPTY; `golang.org/x/sys` for the system calls beside it.
+- **Adds:** the steps typed, the output limit, the end of everything in the program's group, and a return in bounded time.
+- **The program configures:** the size, the steps, the output limit and, by the context, the deadline.
+
 `github.com/birdtable/go-console/ptytest` is a module of its own, so that a program that takes it links six modules
 on Linux beside it, listed in [`modules.txt`](modules.txt):
 
