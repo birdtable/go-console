@@ -91,7 +91,7 @@ At a terminal, the same table is drawn and painted. To run it, add
 
 Under the hood: `bubbletea`, `bubbles`, `huh` and `lipgloss` draw the screens, `fang`, `cobra` and `pflag` run
 your commands and flags, and `log` is your logger. `colorprofile`, `x/term`, `x/ansi` and `ultraviolet` handle
-the terminal and text widths, `x/vt` and `x/xpty` power `uitest` (`x/xpty` powers `pty` too), `go-humanize` formats counts, `x/sys` makes
+the terminal and text widths, `x/vt` powers `uitest`, `x/xpty` powers `pty` and `ptytest`, which `uitest` stands on, `go-humanize` formats counts, `x/sys` makes
 system calls, `go-run` supplies exit codes and `go-shell` quotes and splits command lines. Our tests also use `go-testkit` and its `taskfile` package.
 
 ## Platforms

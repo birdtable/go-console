@@ -1,5 +1,13 @@
 # Changelog
 
+## ptytest/v0.2.1
+
+### Fixed
+
+- On Windows, a `Read` that starts after `Close` gives an error and uses no handle. Before, it read at a handle number that Windows may have given to something else.
+
+Where the checks ran: Linux, macOS and Windows in CI on the last pull request, and the release tier at the tag; the run ids are in Tag check: The proved runs.
+
 ## ptytest/v0.2.0
 
 ### Changed

@@ -43,9 +43,6 @@ func TestWaitEndsWhatTheProgramLeftInItsGroup(t *testing.T) {
 	if _, err := r.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
 		t.Errorf("the helper still holds the pipe after Wait: read error %v", err)
 	}
-	if p.group.id != 0 {
-		t.Errorf("Wait left the group %d, want it forgotten", p.group.id)
-	}
 }
 
 // The context ends a program while Wait watches for its exit. The program ends by itself after 60 s, with code 0.

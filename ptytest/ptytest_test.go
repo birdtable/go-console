@@ -153,6 +153,9 @@ func TestCloseComesBackWhenNobodyReadsTheOutput(t *testing.T) {
 	if _, err := term.Read(make([]byte, 16)); err != nil { // it is writing, and no more of it is read
 		t.Fatal(err)
 	}
+	// Time for the output nobody reads to fill the pipe: with room left in it, a Windows from before build 26100
+	// closes at once, and nothing is tried.
+	time.Sleep(3 * time.Second)
 	closed := make(chan error, 1)
 	go func() { closed <- term.Close() }()
 	select {

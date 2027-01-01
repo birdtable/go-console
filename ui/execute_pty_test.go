@@ -66,12 +66,12 @@ func waitPty(t *testing.T, p *uitest.Pty, cmd *exec.Cmd) int {
 // them waits for another.
 func waitWithin(p *uitest.Pty, cmd *exec.Cmd, d time.Duration) (int, error) {
 	code, err := boundedWait(p.Wait, func() { _ = cmd.Process.Kill() }, d, realTimer)
-	if err != nil { // PROBE: where the goroutines of uitest are, as they stand when the grace has run out
+	if err != nil { // PROBE: where the goroutines of uitest and of what it stands on are, as they stand when the grace has run out
 		var b bytes.Buffer
 		_ = pprof.Lookup("goroutine").WriteTo(&b, 2)
 		var keep []string
 		for g := range strings.SplitSeq(b.String(), "\n\n") {
-			if strings.Contains(g, "go-console/uitest.") || strings.Contains(g, "x/xpty.") {
+			if strings.Contains(g, "go-console/uitest.") || strings.Contains(g, "go-console/ptytest.") || strings.Contains(g, "x/xpty.") {
 				keep = append(keep, g)
 			}
 		}

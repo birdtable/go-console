@@ -837,14 +837,11 @@ linters:
       - path: ^ptytest/(ptytest|terminal|group_(other|windows))\.go$
         linters: [forbidigo]
         text: "cli\\.process\\.1:"
-      - path: ^ptytest/(main|helper_unix)_test\.go$
+      - path: ^ptytest/(main|helper_(unix|windows))_test\.go$
         linters: [forbidigo]
         text: "cli\\.errors\\.3:"
       # The group of a program at a pty is ended and closed when it may already be gone: no error of that is a result
       # of a test.
-      - path: ^uitest/ptygroup_(windows|other)\.go$
-        linters: [errcheck]
-        text: "Error return value of `(syscall\\.Kill|windows\\.(CloseHandle|TerminateJobObject))`"
       - path: ^ptytest/group_(windows|other)\.go$
         linters: [errcheck]
         text: "Error return value of `(syscall\\.Kill|windows\\.(CloseHandle|TerminateJobObject))`"

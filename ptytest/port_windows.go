@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"sync"
 	"syscall" //nolint:depguard // the console is a handle the system gives (arch.ports.24)
 	"time"
@@ -39,7 +40,7 @@ func openPort(p xpty.Pty) (port, error) { //nolint:iface // each system gives a 
 	if err = syscall.DuplicateHandle(self, syscall.Handle(c.OutPipeReadFd()), self, &dup, 0, false, syscall.DUPLICATE_SAME_ACCESS); err != nil {
 		return nil, err //nolint:wrapcheck // syscall's words say it
 	}
-	return &winPort{pty: p, out: pipeEnd(dup)}, nil
+	return &winPort{pty: p, out: &pipeEnd{h: dup}}, nil
 }
 
 func (p *winPort) Read(b []byte) (int, error) {
@@ -82,14 +83,32 @@ func (p *winPort) Close() error {
 	return nil
 }
 
-type pipeEnd syscall.Handle
+// pipeEnd is the read end of a pipe. Once closed, its handle's number may be another's, so a Read then uses none.
+type pipeEnd struct {
+	h    syscall.Handle
+	mu   sync.RWMutex // held by a Read over its call, so that Close gives the handle back only after it
+	shut bool
+}
 
-func (h pipeEnd) Read(b []byte) (n int, err error) {
+func (p *pipeEnd) Read(b []byte) (n int, err error) {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if p.shut {
+		return 0, os.ErrClosed
+	}
 	var read uint32
-	if err = syscall.ReadFile(syscall.Handle(h), b, &read, nil); errors.Is(err, syscall.ERROR_BROKEN_PIPE) {
+	if err = syscall.ReadFile(p.h, b, &read, nil); errors.Is(err, syscall.ERROR_BROKEN_PIPE) {
 		err = io.EOF
 	}
 	return int(read), err
 }
 
-func (h pipeEnd) Close() error { return syscall.CloseHandle(syscall.Handle(h)) } //nolint:wrapcheck // an io.Closer over a handle
+func (p *pipeEnd) Close() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.shut {
+		return nil
+	}
+	p.shut = true
+	return syscall.CloseHandle(p.h) //nolint:wrapcheck // an io.Closer over a handle
+}
