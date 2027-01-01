@@ -1,0 +1,80 @@
+package ptytest
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"sync"
+	"syscall" //nolint:depguard // the console is a handle the system gives (arch.ports.24)
+	"time"
+
+	"github.com/charmbracelet/x/xpty"
+)
+
+// maxSide is the most columns or rows a ConPTY's size holds.
+const maxSide = 1<<15 - 1
+
+// winPort writes at the ConPTY and reads its own copy of the output pipe's read end: the pty closes its end with
+// itself and loses what is unread, and the copy reads on until the pipe ends, after the last frame.
+type winPort struct {
+	pty     xpty.Pty
+	out     io.ReadCloser
+	shut    sync.Once // the ConPTY is closed once, by finish or Close
+	closing sync.Once
+}
+
+func (p *winPort) shutPty() { p.shut.Do(func() { _ = p.pty.Close() }) }
+
+// openPort opens the port of pty.
+func openPort(p xpty.Pty) (port, error) {
+	c, ok := p.(*xpty.ConPty)
+	if !ok {
+		return nil, fmt.Errorf("a terminal of type %T", p)
+	}
+	self, err := syscall.GetCurrentProcess()
+	if err != nil {
+		return nil, err //nolint:wrapcheck // syscall's words say it
+	}
+	var dup syscall.Handle
+	if err = syscall.DuplicateHandle(self, syscall.Handle(c.OutPipeReadFd()), self, &dup, 0, false, syscall.DUPLICATE_SAME_ACCESS); err != nil {
+		return nil, err //nolint:wrapcheck // syscall's words say it
+	}
+	return &winPort{pty: p, out: pipeEnd(dup)}, nil
+}
+
+func (p *winPort) Read(b []byte) (int, error) {
+	return p.out.Read(b) //nolint:wrapcheck // syscall's words say it
+}
+
+func (p *winPort) Write(b []byte) (int, error) {
+	return p.pty.Write(b) //nolint:wrapcheck // xpty's words say it
+}
+
+// finish closes the ConPTY: it gives no end of output while it is open, and closing it flushes its last frame.
+func (p *winPort) finish(string) error {
+	p.shutPty()
+	return nil
+}
+
+// hungUp has nothing to ask: the ConPTY is closed and its pipe has ended.
+func (p *winPort) hungUp(time.Duration) bool { return true }
+
+func (p *winPort) Close() error {
+	p.closing.Do(func() {
+		p.shutPty()
+		_ = p.out.Close()
+	})
+	return nil
+}
+
+type pipeEnd syscall.Handle
+
+func (h pipeEnd) Read(b []byte) (n int, err error) {
+	var read uint32
+	if err = syscall.ReadFile(syscall.Handle(h), b, &read, nil); errors.Is(err, syscall.ERROR_BROKEN_PIPE) {
+		err = io.EOF
+	}
+	return int(read), err
+}
+
+func (h pipeEnd) Close() error { return syscall.CloseHandle(syscall.Handle(h)) }

@@ -85,6 +85,7 @@ At a terminal, the same table is drawn and painted. To run it, add
 | [`pty`](https://pkg.go.dev/github.com/birdtable/go-console/pty) | Opens the pseudo-terminal a password is read through, for a program that asks for one. Built on `x/xpty`. |
 | [`measure`](https://pkg.go.dev/github.com/birdtable/go-console/measure) | Pads text to terminal columns and checks the contrast of two colours. |
 | [`uitest`](https://pkg.go.dev/github.com/birdtable/go-console/uitest) | Drives a screen with keys in a test and reads back what's drawn. |
+| [`ptytest`](ptytest) | Runs a program at a terminal and gives its raw output and exit code. A module of its own. Built on `x/xpty`. |
 | [`uitest/golden`](https://pkg.go.dev/github.com/birdtable/go-console/uitest/golden) | Compares test output with saved files, byte for byte. |
 | [`uitest/uisvg`](https://pkg.go.dev/github.com/birdtable/go-console/uitest/uisvg) | Draws a screen as an SVG, for the pictures in your docs. |
 

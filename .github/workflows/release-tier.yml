@@ -29,6 +29,7 @@ jobs:
     uses: birdtable/ci/.github/workflows/go-release-proof.yml@main
     with:
       tag-sha: ${{ inputs.sha }}
+      modules: '[".", "ptytest"]'
       workflow-paths: '[".github/workflows/test.yml"]'
       os-proof-paths: '[".github/workflows/daily.yml"]'
       build-targets: '["darwin/amd64", "darwin/arm64", "freebsd/amd64", "linux/amd64", "linux/arm64", "windows/amd64", "windows/arm64"]'

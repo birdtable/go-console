@@ -1,0 +1,3 @@
+kind: Added
+body: "`ptytest`, a new module (`github.com/birdtable/go-console/ptytest`): runs a program at a terminal, types at it, and gives the raw bytes it wrote and its exit code. It links six modules on Linux beside itself."
+time: 2027-01-01T09:30:00Z

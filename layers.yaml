@@ -59,6 +59,16 @@ layers:
       - github.com/charmbracelet/x/xpty
     holds: "the pty a password is read through"
     why: "so that ui links no pty module: a program that asks a password imports it"
+  - layer: program-at-a-terminal
+    packages:
+      - ptytest
+    may: []
+    external:
+      - github.com/charmbracelet/x/xpty
+      - golang.org/x/sys/unix
+      - golang.org/x/sys/windows
+    holds: "a program run at a terminal: its raw bytes and its exit code, with nothing of its screen; a module of its own"
+    why: "so that a program that tests another at a terminal links a handful of modules, and none of Charm's styling"
   - layer: driver
     packages:
       - uitest

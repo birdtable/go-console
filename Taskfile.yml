@@ -24,11 +24,17 @@ tasks:
     cmds:
       - cmd: go build ./...
         timeout: 5m
+      - cmd: go build ./...
+        dir: ptytest
+        timeout: 5m
 
   vet:
     desc: go vet for this system
     cmds:
       - cmd: go vet ./...
+        timeout: 5m
+      - cmd: go vet ./...
+        dir: ptytest
         timeout: 5m
 
   second-consumer:
@@ -49,11 +55,18 @@ tasks:
       - for: [linux/amd64, darwin/arm64, windows/amd64, freebsd/amd64]
         cmd: CGO_ENABLED=0 GOOS={{index (splitList "/" .ITEM) 0}} GOARCH={{index (splitList "/" .ITEM) 1}} go build ./... && CGO_ENABLED=0 GOOS={{index (splitList "/" .ITEM) 0}} GOARCH={{index (splitList "/" .ITEM) 1}} go vet ./...
         timeout: 5m
+      - for: [linux/amd64, darwin/arm64, windows/amd64, freebsd/amd64]
+        cmd: CGO_ENABLED=0 GOOS={{index (splitList "/" .ITEM) 0}} GOARCH={{index (splitList "/" .ITEM) 1}} go build ./... && CGO_ENABLED=0 GOOS={{index (splitList "/" .ITEM) 0}} GOARCH={{index (splitList "/" .ITEM) 1}} go vet ./...
+        dir: ptytest
+        timeout: 5m
 
   lint:
     desc: golangci-lint with .golangci.yml
     cmds:
       - cmd: go tool -modfile=tools/golangci-lint.mod golangci-lint run ./...
+        timeout: 10m
+      - cmd: go tool -modfile=../tools/golangci-lint.mod golangci-lint run ./...
+        dir: ptytest
         timeout: 10m
 
   test:
@@ -69,14 +82,17 @@ tasks:
     cmds:
       - cmd: go mod tidy -diff
         timeout: 2m
+      - cmd: go mod tidy -diff
+        dir: ptytest
+        timeout: 2m
 
   size:
     silent: true
-    desc: print the non-test Go lines of the module, and fail above the ceiling of 11073
+    desc: print the non-test Go lines of the module, and fail above the ceiling of 12051
     cmds:
       # The measure and its exclusions are tools/gate's: every *.go file git knows that is not
       # *_test.go, outside tools/, ui/testdata and uitest/golden.
-      - cmd: go tool gate size 11073
+      - cmd: go tool gate size 12051
         timeout: 2m
 
   api:
@@ -137,6 +153,9 @@ tasks:
     cmds:
       - cmd: go mod verify
         timeout: 5m
+      - cmd: go mod verify
+        dir: ptytest
+        timeout: 5m
 
   help-pty:
     desc: the pty help bound, which waits out two terminal queries nobody answers, and the 50-run exits-at-once stress
@@ -164,7 +183,7 @@ tasks:
   release:
     desc: "every check and test, the module graph verified, and the pty help bound, by hand (CI splits these over test.yml and daily.yml; release-tier.yml reads the verdict)"
     cmds:
-      - cmd: go tool gate tier release fmt build vet secrets vet-systems lint test tidy size:11073 apigate marks contract verify help-pty
+      - cmd: go tool gate tier release fmt build vet secrets vet-systems lint test tidy size:12051 apigate marks contract verify help-pty
         timeout: 30m
 
   # The jobs birdtable/ci tools/callers moved out of the workflows, each run by go-lib's extra-checks.

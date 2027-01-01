@@ -1,0 +1,7 @@
+github.com/birdtable/go-console/ptytest
+github.com/charmbracelet/x/conpty
+github.com/charmbracelet/x/term
+github.com/charmbracelet/x/termios
+github.com/charmbracelet/x/xpty
+github.com/creack/pty
+golang.org/x/sys
