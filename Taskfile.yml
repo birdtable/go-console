@@ -190,9 +190,9 @@ tasks:
 
   old-windows-close:
     desc: "ptytest's Close with nobody reading, on a Windows from before build 26100 (daily.yml, windows-2022)"
+    dir: ptytest
     cmds:
       - cmd: go test -v -count=1 -run '^TestCloseComesBackWhenNobodyReadsTheOutput$' .
-        dir: ptytest
         timeout: 10m
 
   # The jobs birdtable/ci tools/callers moved out of the workflows, each run by go-lib's extra-checks.
