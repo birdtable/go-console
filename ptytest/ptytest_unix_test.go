@@ -92,7 +92,7 @@ func TestAProcessOutsideTheGroupThatHoldsTheTerminalIsErrHeld(t *testing.T) {
 func TestAStoppedTerminalDoesNotHoldRunForEver(t *testing.T) {
 	t.Parallel()
 	ctx := within(t, time.Minute)
-	res, err := ptytest.Run(ctx, program(ctx, "stopped"), options(ptytest.Step{Await: "ready", Send: "\x13x\r"}))
+	res, err := ptytest.Run(ctx, program(ctx, "stopped", "PATH="+os.Getenv("PATH")), options(ptytest.Step{Await: "ready", Send: "\x13x\r"}))
 	if !errors.Is(err, ptytest.ErrHeld) {
 		t.Fatalf("Run gave %v, want ErrHeld", err)
 	}

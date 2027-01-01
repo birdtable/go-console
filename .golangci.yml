@@ -834,7 +834,7 @@ linters:
       - path: ^ptytest/(terminal|port_(linux|unix|windows))\.go$
         linters: [errcheck]
       # ptytest starts the program under test, as uitest does, and its test programs write the process's streams.
-      - path: ^ptytest/(ptytest|terminal|group_other)\.go$
+      - path: ^ptytest/(ptytest|terminal|group_(other|windows))\.go$
         linters: [forbidigo]
         text: "cli\\.process\\.1:"
       - path: ^ptytest/(main|helper_unix)_test\.go$
