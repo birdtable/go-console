@@ -1,5 +1,11 @@
 # Changelog
 
+## Not yet released
+
+### Fixed
+
+- On Windows, a `Read` that starts after `Close` gives an error and uses no handle. Before, it read at a handle number that Windows may have given to something else.
+
 ## ptytest/v0.1.0
 
 ### Added

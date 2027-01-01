@@ -9,6 +9,7 @@ require (
 	charm.land/huh/v2 v2.0.3
 	charm.land/lipgloss/v2 v2.1.0
 	charm.land/log/v2 v2.0.1
+	github.com/birdtable/go-console/ptytest v0.1.0
 	github.com/birdtable/go-run v0.9.1
 	github.com/birdtable/go-shell v0.5.0
 	github.com/birdtable/go-testkit v0.3.1

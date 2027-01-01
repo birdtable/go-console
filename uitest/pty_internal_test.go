@@ -2,23 +2,19 @@ package uitest
 
 import (
 	"io"
-	"os/exec"
 	"testing"
 	"time"
-
-	"github.com/charmbracelet/x/xpty"
 )
 
-// stuck is a pty whose program has stopped reading its input: a write waits for release.
+// stuck is a terminal whose program has stopped reading its input: a write waits for release.
 type stuck struct {
-	xpty.Pty
 	out     *io.PipeReader
 	release chan struct{}
 }
 
-func (s *stuck) Start(*exec.Cmd) error      { return nil }
 func (s *stuck) Read(b []byte) (int, error) { return s.out.Read(b) }
 func (s *stuck) Close() error               { return nil }
+func (s *stuck) Wait() (int, error)         { return 0, nil }
 func (s *stuck) Write(b []byte) (int, error) {
 	<-s.release
 	return len(b), nil
@@ -36,10 +32,7 @@ func TestAProgramThatReadsNoAnswersDoesNotHoldTheDriver(t *testing.T) {
 	s := &stuck{out: out, release: make(chan struct{})}
 	defer close(s.release)
 	defer in.Close()
-	p, err := startOn(t.Context(), exec.CommandContext(t.Context(), "none"), s, 20, false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := startOn(s, 20, false)
 	t.Cleanup(p.Close)
 	// Two device attributes queries, which the screen answers. The first answer is taken by the reader of the
 	// screen's replies before its write at the pty blocks; the second waits in the screen, and the call that draws
