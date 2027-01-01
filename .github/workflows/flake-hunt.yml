@@ -37,6 +37,7 @@ jobs:
     uses: birdtable/ci/.github/workflows/go-flake-hunt.yml@main
     with:
       test: ${{ inputs.test }}
+      modules: '[".", "ptytest"]'
       count: ${{ inputs.count }}
       shards: 5
       systems: ${{ format('["{0}"]', inputs.os) }}
