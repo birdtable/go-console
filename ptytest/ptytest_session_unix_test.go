@@ -3,7 +3,6 @@
 package ptytest_test
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -65,7 +64,7 @@ func TestTheProgramOpensNoTerminalOfItsCallers(t *testing.T) {
 	cmd := program(ctx, "caller", answerVar+"="+answer)
 	cmd.SysProcAttr = controlling()
 	res, err := ptytest.Run(ctx, cmd, options())
-	got, rerr := os.ReadFile(answer) //nolint:gosec // a file in the test's own folder
+	got, rerr := os.ReadFile(answer)
 	if rerr != nil || string(got) != ownSession {
 		t.Fatalf("the program said %q (%v), want %q; its caller gave exit %d, %v and %q",
 			got, rerr, ownSession, res.ExitCode, err, res.Output)
@@ -83,34 +82,4 @@ func TestACommandMayTakeTheTerminalAsItsControllingOne(t *testing.T) {
 	if err != nil || res.ExitCode != 0 || strings.TrimSpace(string(res.Output)) != want {
 		t.Fatalf("Run gave exit %d, %v and %q, want %q", res.ExitCode, err, res.Output, want)
 	}
-}
-
-// sessionHelper is the programs of this file.
-func sessionHelper(what string) int {
-	switch what {
-	case "session":
-		path := os.Getenv(answerVar)
-		if path == "" {
-			fmt.Println(session())
-			return 0
-		}
-		if err := os.WriteFile(path, []byte(session()), 0o600); err != nil { //nolint:gosec // the test's own file
-			return 1
-		}
-	case "caller":
-		if !opensTTY() {
-			fmt.Println("the caller has no terminal")
-			return 1
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		cmd := program(ctx, "session", answerVar+"="+os.Getenv(answerVar))
-		if _, err := ptytest.Run(ctx, cmd, ptytest.Options{Cols: 80, Rows: 24, MaxOutput: 1 << 16}); err != nil {
-			fmt.Println(err)
-			return 1
-		}
-	default:
-		return 2
-	}
-	return 0
 }
