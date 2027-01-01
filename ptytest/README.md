@@ -50,5 +50,12 @@ out of reach and may run on. Where it holds the terminal, the call ends with `Er
 terminal, nothing tells of it. On Windows, a process the program starts before it is put in its job is out of reach
 too.
 
-The terminal is not the program's controlling terminal unless the command asks for that (`SysProcAttr`'s `Setsid` and
-`Setctty`), so without it a typed Ctrl-C signals nobody.
+## The program's session
+
+On Linux and macOS the program runs in a session of its own with no controlling terminal: `/dev/tty` doesn't open, and
+a typed Ctrl-C signals nobody. The command's `SysProcAttr` changes that:
+
+- `Setsid` and `Setctty` make the terminal the program's controlling one.
+- `Setpgid` is the way back into the caller's session, in a process group of its own.
+
+On Windows the program's console is the terminal.

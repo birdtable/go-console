@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"syscall" //nolint:depguard // the helper leaves a process in a session of its own (arch.ports.24)
 	"time"
+
+	"github.com/birdtable/go-console/ptytest"
 )
 
 // releaseVar names the file whose coming ends a helper that "waits".
@@ -63,6 +65,36 @@ func unixHelper(what string) int {
 		}
 		fmt.Println("ready")
 		if _, err := bufio.NewReader(os.Stdin).ReadString('\n'); err != nil {
+			return 1
+		}
+	default:
+		return sessionHelper(what)
+	}
+	return 0
+}
+
+// sessionHelper is the programs of ptytest_session_unix_test.go.
+func sessionHelper(what string) int {
+	switch what {
+	case "session":
+		path := os.Getenv(answerVar)
+		if path == "" {
+			fmt.Println(session())
+			return 0
+		}
+		if err := os.WriteFile(path, []byte(session()), 0o600); err != nil {
+			return 1
+		}
+	case "caller":
+		if !opensTTY() {
+			fmt.Println("the caller has no terminal")
+			return 1
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		cmd := program(ctx, "session", answerVar+"="+os.Getenv(answerVar))
+		if _, err := ptytest.Run(ctx, cmd, ptytest.Options{Cols: 80, Rows: 24, MaxOutput: 1 << 16}); err != nil {
+			fmt.Println(err)
 			return 1
 		}
 	default:

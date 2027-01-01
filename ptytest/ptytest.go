@@ -5,6 +5,8 @@
 // It is built on x/xpty, and adds typed steps, an output limit, the end of the program's group and a return in
 // bounded time. The caller sets the size, the steps, the output limit and, by the context, the deadline.
 //
+// On Unix the program runs in a session of its own, with no controlling terminal unless the command asks for one.
+//
 // Nothing is left running of what the program started and the package can reach: its process group, on Windows its
 // job. A process that left the program's group or session is out of reach and may run on. Where such a process holds
 // the terminal, the call still ends and gives ErrHeld; where it let go of the terminal, nothing tells of it.
