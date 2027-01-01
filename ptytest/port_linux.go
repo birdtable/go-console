@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/charmbracelet/x/xpty"
-	"golang.org/x/sys/unix" //nolint:depguard // a handle that takes a deadline is made where the system keeps it (arch.ports.24)
+	"github.com/charmbracelet/x/xpty" //nolint:depguard // the one pseudoconsole library uitest stands on, and this code came from there
+	"golang.org/x/sys/unix"           //nolint:depguard // a handle that takes a deadline is made where the system keeps it (arch.ports.24)
 )
 
 // maxSide is the most columns or rows the system's window size holds.
@@ -24,7 +24,7 @@ type linuxPort struct {
 }
 
 // openPort opens the port of pty.
-func openPort(p xpty.Pty) (port, error) {
+func openPort(p xpty.Pty) (port, error) { //nolint:iface // each system gives a port of its own
 	u, ok := p.(*xpty.UnixPty)
 	if !ok {
 		return nil, fmt.Errorf("a terminal of type %T", p)

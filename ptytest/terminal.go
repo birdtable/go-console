@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/charmbracelet/x/xpty"
+	"github.com/charmbracelet/x/xpty" //nolint:depguard // the one pseudoconsole library uitest stands on, and this code came from there
 )
 
 // closeWait is the most an end waits: for the program and its group to be gone once they are ended, for the

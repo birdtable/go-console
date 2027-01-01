@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/charmbracelet/x/xpty"
+	"github.com/charmbracelet/x/xpty" //nolint:depguard // the one pseudoconsole library uitest stands on, and this code came from there
 )
 
 // maxSide is the most columns or rows the system's window size holds.
@@ -21,7 +21,7 @@ type unixPort struct {
 }
 
 // openPort opens the port of pty.
-func openPort(p xpty.Pty) (port, error) {
+func openPort(p xpty.Pty) (port, error) { //nolint:iface // each system gives a port of its own
 	u, ok := p.(*xpty.UnixPty)
 	if !ok {
 		return nil, fmt.Errorf("a terminal of type %T", p)
@@ -46,7 +46,7 @@ func (p *unixPort) hungUp(wait time.Duration) bool {
 		defer close(gone)
 		buf := make([]byte, 4096)
 		for !late.Load() {
-			if _, err := p.UnixPty.Read(buf); err != nil {
+			if _, err := p.Read(buf); err != nil {
 				return
 			}
 		}

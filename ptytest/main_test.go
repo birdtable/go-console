@@ -68,7 +68,7 @@ func helper(what string) int {
 
 // program is the test binary as the program what.
 func program(ctx context.Context, what string, env ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, os.Args[0])
+	cmd := exec.CommandContext(ctx, os.Args[0]) //nolint:gosec // the test binary, started again
 	// A race build sleeps a second at its exit unless told not to.
 	cmd.Env = append([]string{helperVar + "=" + what, "GORACE=atexit_sleep_ms=0", "TERM=xterm-256color"}, env...)
 	return cmd

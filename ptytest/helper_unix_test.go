@@ -4,6 +4,7 @@ package ptytest_test
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -22,7 +23,7 @@ const oldMark = "\x1b]9999;go-console-end\a"
 func unixHelper(what string) int {
 	switch what {
 	case "size":
-		cmd := exec.Command("stty", "size")
+		cmd := exec.CommandContext(context.Background(), "stty", "size")
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 		if err := cmd.Run(); err != nil {
 			return 1
@@ -31,7 +32,7 @@ func unixHelper(what string) int {
 		fmt.Print("before" + oldMark + "after")
 	case "child", "outsider":
 		// "child" leaves a process in its group, and "outsider" one in a session of its own; each holds the terminal.
-		cmd := exec.Command(os.Args[0])
+		cmd := exec.CommandContext(context.Background(), os.Args[0]) //nolint:gosec // the test binary, started again
 		cmd.Env = append(os.Environ(), helperVar+"=waits")
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 		if what == "outsider" {
@@ -54,6 +55,12 @@ func unixHelper(what string) int {
 			time.Sleep(10 * time.Millisecond)
 		}
 	case "stopped":
+		// macOS lets any key start stopped output again, unless told not to.
+		ixany := exec.CommandContext(context.Background(), "stty", "-ixany")
+		ixany.Stdin = os.Stdin
+		if err := ixany.Run(); err != nil {
+			return 1
+		}
 		fmt.Println("ready")
 		if _, err := bufio.NewReader(os.Stdin).ReadString('\n'); err != nil {
 			return 1

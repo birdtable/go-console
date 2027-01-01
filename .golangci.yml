@@ -831,8 +831,15 @@ linters:
       - path: ^uitest/pty\.go$
         linters: [errcheck]
       # The same of ptytest's terminal, whose path is ptytest/ from the root and bare from its own module.
-      - path: ^ptytest/terminal\.go$
+      - path: ^ptytest/(terminal|port_(linux|unix|windows))\.go$
         linters: [errcheck]
+      # ptytest starts the program under test, as uitest does, and its test programs write the process's streams.
+      - path: ^ptytest/(ptytest|terminal|group_other)\.go$
+        linters: [forbidigo]
+        text: "cli\\.process\\.1:"
+      - path: ^ptytest/(main|helper_unix)_test\.go$
+        linters: [forbidigo]
+        text: "cli\\.errors\\.3:"
       # The group of a program at a pty is ended and closed when it may already be gone: no error of that is a result
       # of a test.
       - path: ^uitest/ptygroup_(windows|other)\.go$

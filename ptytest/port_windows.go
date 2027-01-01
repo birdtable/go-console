@@ -8,7 +8,7 @@ import (
 	"syscall" //nolint:depguard // the console is a handle the system gives (arch.ports.24)
 	"time"
 
-	"github.com/charmbracelet/x/xpty"
+	"github.com/charmbracelet/x/xpty" //nolint:depguard // the one pseudoconsole library uitest stands on, and this code came from there
 )
 
 // maxSide is the most columns or rows a ConPTY's size holds.
@@ -26,7 +26,7 @@ type winPort struct {
 func (p *winPort) shutPty() { p.shut.Do(func() { _ = p.pty.Close() }) }
 
 // openPort opens the port of pty.
-func openPort(p xpty.Pty) (port, error) {
+func openPort(p xpty.Pty) (port, error) { //nolint:iface // each system gives a port of its own
 	c, ok := p.(*xpty.ConPty)
 	if !ok {
 		return nil, fmt.Errorf("a terminal of type %T", p)
@@ -77,4 +77,4 @@ func (h pipeEnd) Read(b []byte) (n int, err error) {
 	return int(read), err
 }
 
-func (h pipeEnd) Close() error { return syscall.CloseHandle(syscall.Handle(h)) }
+func (h pipeEnd) Close() error { return syscall.CloseHandle(syscall.Handle(h)) } //nolint:wrapcheck // an io.Closer over a handle

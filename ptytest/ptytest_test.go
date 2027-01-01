@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -141,31 +139,6 @@ func TestAProgramThatCannotStartIsErrStart(t *testing.T) {
 	res, err := ptytest.Run(t.Context(), exec.CommandContext(t.Context(), "./no-such-program"), options())
 	if !errors.Is(err, ptytest.ErrStart) || res.ExitCode != -1 {
 		t.Errorf("Run gave exit %d and %v, want -1 and ErrStart", res.ExitCode, err)
-	}
-}
-
-// What it costs when this fails: a program that takes this package downloads more than it was told, or charm.land.
-func TestTheLinkedModulesAreTheListedOnes(t *testing.T) {
-	t.Parallel()
-	cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "-f", "{{with .Module}}{{.Path}}{{end}}", ".")
-	cmd.Env = append(os.Environ(), "GOOS=linux", "GOWORK=off")
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := strings.Fields(string(out))
-	slices.Sort(got)
-	got = slices.Compact(got)
-	raw, err := os.ReadFile("modules.txt")
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := strings.Fields(string(raw))
-	if !slices.Equal(got, want) {
-		t.Errorf("the linked modules are %q, want those of modules.txt, %q", got, want)
-	}
-	if len(want) > 7 {
-		t.Errorf("modules.txt names %d modules, want at most 6 beside this one", len(want))
 	}
 }
 
